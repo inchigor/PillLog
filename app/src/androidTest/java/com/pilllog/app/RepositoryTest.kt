@@ -256,22 +256,44 @@ class RepositoryTest {
         assertEquals(expected, repo.medications.first().map { it.id })
     }
 
-    @Test fun futureEventsCannotBeMarkedAndForecastFollowsActualCourseDays() = runBlocking {
+    @Test fun futureEventsCannotBeMarked() = runBlocking {
         val (med, plan) = create()
-        val date = day.toEpochDay()
-        val future = plan.occurrences(date).last()
+        val future = plan.occurrences(day.toEpochDay()).last()
         assertTrue(repo.markEvents(listOf(future), MarkKind.TAKEN).isEmpty())
         assertTrue(repo.markEvents(listOf(future), MarkKind.SKIPPED).isEmpty())
         assertEquals(2_000_000L, repo.dao.medication(med.id)?.stock)
+    }
 
-        val schedule = plan.copy(quantity = 125_000, weekdays = 0b0000101, endDay = date + 3)
+    @Test fun stockForecastCoversOnlyWholeDaysAndUsesExactQuantities() = runBlocking {
+        val (med, plan) = create()
+        val date = day.toEpochDay()
+        now += 30 * 60_000
         val supply = med.copy(stock = 375_001)
-        val projection = stockForecast(supply, schedule, now, emptyList())
-        assertEquals(StockForecast(3, day.plusDays(3)), projection)
-        assertNull(stockForecast(supply, schedule, now, listOf(schedule.occurrences(date + 1).first().id)))
-        assertNull(stockForecast(supply, schedule.copy(endDay = date + 2), now, emptyList()))
+
+        // The unresolved 08:00 event still belongs to today's schedule.
+        assertEquals(StockForecast(1, day), stockForecast(supply, plan, now, emptyList()))
+        val firstIntake = plan.occurrences(date).first()
+        repo.markEvents(listOf(firstIntake), MarkKind.TAKEN)
+        val confirmed = listOf(firstIntake.id)
+        assertEquals(StockForecast(2, day.plusDays(1)), stockForecast(supply, plan, now, confirmed))
+        assertEquals(StockForecast(0, null), stockForecast(supply.copy(stock = 249_999), plan, now, emptyList()))
+        assertEquals(StockForecast(1, day), stockForecast(supply.copy(stock = 250_000), plan, now, emptyList()))
+    }
+
+    @Test fun stockForecastFollowsWeekdaysCourseEndAndPause() = runBlocking {
+        val (med, plan) = create()
+        val date = day.toEpochDay()
+        val schedule = plan.copy(weekdays = 0b0000101, endDay = date + 4)
+        val supply = med.copy(stock = 375_001)
+
+        assertEquals(StockForecast(2, day.plusDays(1)), stockForecast(supply, schedule, now, emptyList()))
+        val marked = schedule.occurrences(date + 1).first().id
+        assertEquals(StockForecast(4, day.plusDays(3)), stockForecast(supply, schedule, now, listOf(marked)))
+        assertEquals(StockForecast(2, day.plusDays(1)),
+            stockForecast(supply, schedule.copy(endDay = date + 2), now, emptyList()))
         assertNull(stockForecast(supply.copy(schedulePaused = true), schedule, now, emptyList()))
-        assertEquals(StockForecast(0, day), stockForecast(supply.copy(stock = 0), schedule, now, emptyList()))
+        assertNull(stockForecast(supply, schedule.copy(endDay = date - 1), now, emptyList()))
+        assertNull(stockForecast(supply, schedule.copy(endDay = date), now, emptyList()))
     }
 
     @Test fun historyExportsRetainStatusTimeAndEscapeSpreadsheetCells() = runBlocking {

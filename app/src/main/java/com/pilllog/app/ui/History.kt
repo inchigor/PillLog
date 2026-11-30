@@ -1,7 +1,6 @@
 package com.pilllog.app.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -54,16 +53,16 @@ fun HistoryScreen(
         if (journal) HistoryJournal(ui, day, clock, medications, filter, onFilter, onDay)
         else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item("settings") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onSettings, enabled = prefs != null) { Text(stringResource(R.string.history_configure)) }
-                }
-            }
             if (days.isEmpty() || prefs == null) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             else if (cards.isEmpty()) item("empty") { GroupCard { EmptyState(stringResource(R.string.history_no_cards)) } }
             else items(cards, key = { it.id }) { med ->
                 MedicationWeek(med, schedules[med.id], prefs, first, today, clock, byMedication[med.id].orEmpty(),
                     onOpen = { onOpen(med, today) }, onDay = { onOpen(med, it) })
+            }
+            item("settings") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onSettings, enabled = prefs != null) { Text(stringResource(R.string.history_configure)) }
+                }
             }
         }
     }
@@ -158,7 +157,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.journalItems(
 ) {
     val days = rows.entries.filter { it.value.isNotEmpty() }.sortedByDescending { it.key }
     if (!loaded) item("journal-loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-    else if (days.isEmpty()) item("journal-empty") { GroupCard { EmptyState(stringResource(R.string.journal_empty)) } }
+    else if (days.isEmpty()) item("journal-empty") { GroupCard { EmptyState(stringResource(R.string.journal_period_empty)) } }
     days.forEach { (date, events) ->
         item("date/$date") { HistoryDateHeader(localDate(LocalDate.ofEpochDay(date))) }
         item("events/$date") { HistoryDayCard(events.asReversed(), clock, open) }
@@ -199,7 +198,7 @@ private fun MedicationWeek(
     val byDay = entries.groupBy { it.event.day }
     GroupCard {
         Row(Modifier.fillMaxWidth().then(if (onOpen == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onOpen))
-            .padding(horizontal = 13.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 13.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FormIcon(med.form, med.color, 36, iconShape = med.iconShape)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -213,9 +212,7 @@ private fun MedicationWeek(
             if (onOpen != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(stringResource(R.string.history_last_seven), Modifier.padding(start = 13.dp),
-            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 5.dp)) {
             repeat(7) { offset ->
                 val date = start.plusDays(offset.toLong())
                 val statuses = byDay[date.toEpochDay()].orEmpty().map { it.status(clock) }
@@ -224,23 +221,19 @@ private fun MedicationWeek(
                     counts[EventStatus.TAKEN] ?: 0, counts[EventStatus.SKIPPED] ?: 0,
                     counts[EventStatus.UNCONFIRMED] ?: 0, counts[EventStatus.SCHEDULED] ?: 0)
                 val shape = RoundedCornerShape(10.dp)
-                Column(Modifier.weight(1f).heightIn(min = 76.dp).clip(shape)
+                Column(Modifier.weight(1f).heightIn(min = 66.dp).clip(shape)
                     .clickable(enabled = date.year in 1900..9999, role = Role.Button) { onDay(date) }
                     .semantics { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                     Text(date.dayOfWeek.getDisplayName(TextStyle.SHORT_STANDALONE, locale()).trimEnd('.'),
                         style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     Text(date.dayOfMonth.toString(),
-                        modifier = Modifier.then(if (date == selected) {
+                        modifier = Modifier.then(if (date == selected || date == today) {
                             Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
                         } else Modifier).padding(horizontal = 5.dp),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (date == selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
-                    Box(Modifier.size(38.dp).then(if (date == today) {
-                        Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                    } else Modifier), contentAlignment = Alignment.Center) {
-                        HistoryIndicator(statuses, Modifier.size(32.dp), weekly = true)
-                    }
+                        color = if (date == selected || date == today) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+                    HistoryIndicator(statuses, Modifier.size(32.dp), weekly = true)
                 }
             }
         }

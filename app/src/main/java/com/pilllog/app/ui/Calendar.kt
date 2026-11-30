@@ -3,7 +3,10 @@ package com.pilllog.app.ui
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -11,6 +14,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,8 +23,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -39,6 +46,7 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
+import kotlin.math.abs
 
 fun weekStart(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
@@ -64,26 +72,47 @@ fun centeredWeekStart(date: LocalDate): LocalDate =
     date.minusDays(3).coerceIn(LocalDate.of(1900, 1, 1), LocalDate.of(9999, 12, 25))
 
 @Composable
-fun weekSwipe(day: LocalDate, onDay: (LocalDate) -> Unit): Modifier {
-    val previous = day.minusWeeks(1)
-    val following = day.plusWeeks(1)
+private fun calendarGestures(
+    previous: LocalDate, following: LocalDate, monthly: Boolean,
+    onDay: (LocalDate) -> Unit, onExpand: (Boolean) -> Unit,
+): Modifier {
     val navigate by rememberUpdatedState(onDay)
+    val expand by rememberUpdatedState(onExpand)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val previousLabel = stringResource(R.string.previous_week)
-    val nextLabel = stringResource(R.string.next_week)
+    val previousLabel = stringResource(if (monthly) R.string.previous_month else R.string.previous_week)
+    val nextLabel = stringResource(if (monthly) R.string.next_month else R.string.next_week)
     return Modifier
-        .pointerInput(day, rtl) {
-            var drag = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { drag = 0f },
-                onDragEnd = {
-                    val direction = if (rtl) -drag else drag
-                    when {
-                        direction > 36.dp.toPx() && previous.year >= 1900 -> navigate(previous)
-                        direction < -36.dp.toPx() && following.year <= 9999 -> navigate(following)
+        .pointerInput(previous, following, monthly, rtl) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                var drag = Offset.Zero
+                val start = awaitTouchSlopOrCancellation(down.id) { change, offset ->
+                    // Leave vertical swipes in the other direction to the schedule list.
+                    val horizontal = abs(offset.x) > abs(offset.y)
+                    if (horizontal || (offset.y > 0f) != monthly) {
+                        drag = offset
+                        change.consume()
                     }
-                },
-            ) { _, amount -> drag += amount }
+                } ?: return@awaitEachGesture
+                val horizontal = abs(drag.x) > abs(drag.y)
+                do {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == start.id }
+                        ?: return@awaitEachGesture
+                    if (change.isConsumed) return@awaitEachGesture
+                    drag += change.positionChange()
+                    change.consume()
+                } while (change.pressed)
+                val x = if (rtl) -drag.x else drag.x
+                val threshold = 36.dp.toPx()
+                if (horizontal) {
+                    when {
+                        x > threshold && previous.year >= 1900 -> navigate(previous)
+                        x < -threshold && following.year <= 9999 -> navigate(following)
+                    }
+                } else if ((!monthly && drag.y > threshold) || (monthly && drag.y < -threshold)) {
+                    expand(!monthly)
+                }
+            }
         }
         .semantics {
             customActions = buildList {
@@ -101,25 +130,22 @@ fun CalendarCard(
     clock: Long,
     rows: Map<Long, List<DayEntry>>,
     onDay: (LocalDate) -> Unit,
-    compactFirst: LocalDate? = null,
+    compactFirst: LocalDate,
+    onExpand: (Boolean) -> Unit,
 ) {
-    val previous = if (monthly) day.minusMonths(1) else day.minusWeeks(1)
-    val following = if (monthly) day.plusMonths(1) else day.plusWeeks(1)
+    val previous = if (monthly) day.minusMonths(1) else compactFirst.plusDays(3).minusWeeks(1)
+    val following = if (monthly) day.plusMonths(1) else compactFirst.plusDays(3).plusWeeks(1)
     val currentMonth = YearMonth.from(day)
-    val compact = compactFirst != null
-    val start = compactFirst ?: weekStart(if (monthly) currentMonth.atDay(1) else day)
-    val last = if (monthly) currentMonth.atEndOfMonth() else day
+    val compact = !monthly
+    val start = if (monthly) weekStart(currentMonth.atDay(1)) else compactFirst
+    val last = currentMonth.atEndOfMonth()
     val weeks = if (monthly) ((last.toEpochDay() - start.toEpochDay()) / 7 + 1).toInt() else 1
     val locale = locale()
-    val monthHeader = if (monthly) day.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale))
-    else {
-        val end = start.plusDays(6)
-        val firstLabel = start.format(DateTimeFormatter.ofPattern(if (start.month == end.month) "d" else "d MMM", locale))
-        val lastLabel = end.format(DateTimeFormatter.ofPattern("d MMM", locale))
-        "$firstLabel – $lastLabel"
-    }
-    val weekNavigation = if (compact) weekSwipe(start.plusDays(3), onDay) else Modifier
-    GroupCard(modifier = weekNavigation, cornerRadius = if (compact) 14.dp else 19.dp) {
+    val monthHeader = day.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale))
+    GroupCard(
+        modifier = Modifier.animateContentSize().then(calendarGestures(previous, following, monthly, onDay, onExpand)),
+        cornerRadius = 14.dp,
+    ) {
         if (!compact) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { onDay(previous) }, enabled = previous.year >= 1900) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.previous))
@@ -153,7 +179,6 @@ fun CalendarCard(
                         val description = if (cell == today) {
                             stringResource(R.string.calendar_today_description, statusDescription)
                         } else statusDescription
-                        val statuses = rows[cell.toEpochDay()].orEmpty().map { it.status(clock) }
                         val foreground = when {
                             active -> MaterialTheme.colorScheme.onPrimaryContainer
                             cell == today -> MaterialTheme.colorScheme.primary
@@ -180,8 +205,7 @@ fun CalendarCard(
                             Text(cell.dayOfMonth.toString(), color = foreground,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = if (active || cell == today) FontWeight.Bold else FontWeight.Normal)
-                            if (!compact) HistoryIndicator(statuses, Modifier.size(11.dp))
-                            else Row(Modifier.height(7.dp), horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            Row(Modifier.height(7.dp), horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 EventStatus.entries.filter { it in counts }.forEach {
                                     Box(Modifier.size(4.dp).background(statusColor(it), CircleShape))
@@ -190,6 +214,15 @@ fun CalendarCard(
                         }
                     }
                 }
+            }
+        }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            IconButton(onClick = { onExpand(!monthly) }) {
+                Icon(
+                    if (monthly) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    stringResource(if (monthly) R.string.calendar_collapse else R.string.calendar_expand),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

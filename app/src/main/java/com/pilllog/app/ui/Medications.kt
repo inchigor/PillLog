@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -47,7 +48,7 @@ fun MedicationsScreen(meds: List<Medication>, schedules: List<Schedule>, today: 
     val archived = meds.filter { it.archived }
     val scheduleIndex = remember(schedules) { schedules.associateBy { it.medicationId } }
     val day = today.toEpochDay()
-    val marked by remember(day) { ui.repo.dao.observeMarkIdsFrom(day) }.collectAsStateWithLifecycle(emptyList())
+    val marked by remember(day) { ui.repo.dao.observeMarkIdsFrom(day) }.collectAsStateWithLifecycle(null)
     var showPaused by rememberSaveable { mutableStateOf(false) }
     var showArchive by rememberSaveable { mutableStateOf(false) }
     var refillId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -58,7 +59,9 @@ fun MedicationsScreen(meds: List<Medication>, schedules: List<Schedule>, today: 
         item("list-header") {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (meds.size > 1) TextButton(onOrder) { Text(stringResource(R.string.medication_order)) }
+                    if (meds.size > 1) FilledTonalIconButton(onOrder) {
+                        Icon(painterResource(R.drawable.ic_medication_sort), stringResource(R.string.medication_order))
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 FilledTonalButton(onAdd) {
@@ -81,7 +84,7 @@ fun MedicationsScreen(meds: List<Medication>, schedules: List<Schedule>, today: 
                 med.paused -> stringResource(R.string.paused)
                 else -> null
             }
-            val forecast = remember(med, schedule, clock, marked) { stockForecast(med, schedule, clock, marked) }
+            val forecast = remember(med, schedule, clock, marked) { marked?.let { stockForecast(med, schedule, clock, it) } }
             MedicationCard(med, schedule, status, forecast, Modifier.animateItem(),
                 onRefill = if (med.stockEnabled) { { refillId = med.id } } else null) { onOpen(med.id) }
         }
@@ -128,12 +131,17 @@ private fun MedicationCard(
                     MedicationSummary(summary)
                     if (!compact) {
                         MedicationSummary(scheduleTimes(it))
-                        MedicationSummary(courseSummary(it))
+                        courseSummary(it)?.let { end -> MedicationSummary(end) }
                     }
                 }
-                if (med.stockEnabled) StockBadge(med)
-                forecast?.let { MedicationSummary(forecastLabel(it)) }
                 if (status != null) Text(status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                if (med.stockEnabled) {
+                    Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (schedule != null) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceContainerHigh)
+                        StockBadge(med)
+                        forecast?.let { Text(forecastLabel(it), style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
             }
             if (onRefill != null) {
                 IconButton(onClick = onRefill) {
@@ -167,15 +175,15 @@ private fun scheduleTimes(schedule: Schedule): String {
 }
 
 @Composable
-private fun courseSummary(schedule: Schedule): String {
-    val end = schedule.endDay?.let(LocalDate::ofEpochDay) ?: return stringResource(R.string.course_open)
+private fun courseSummary(schedule: Schedule): String? {
+    val end = schedule.endDay?.let(LocalDate::ofEpochDay) ?: return null
     return if (schedule.courseDays != null) stringResource(R.string.course_days_end, schedule.courseDays, localDate(end))
     else stringResource(R.string.course_calculated_end, localDate(end))
 }
 
 @Composable
 private fun forecastLabel(forecast: StockForecast): String =
-    if (forecast.days == 0L) stringResource(R.string.stock_forecast_today)
+    if (forecast.date == null) stringResource(R.string.stock_forecast_insufficient)
     else pluralStringResource(R.plurals.stock_forecast, forecast.days.toInt(), forecast.days, localDate(forecast.date))
 
 @Composable
@@ -196,8 +204,8 @@ fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiAc
     var archiveDialog by remember { mutableStateOf(false) }
     var pauseDialog by remember { mutableStateOf(false) }
     val today = localDateTime(clock).toLocalDate().toEpochDay()
-    val marked by remember(today) { ui.repo.dao.observeMarkIdsFrom(today) }.collectAsStateWithLifecycle(emptyList())
-    val forecast = remember(med, schedule, clock, marked) { stockForecast(med, schedule, clock, marked) }
+    val marked by remember(today) { ui.repo.dao.observeMarkIdsFrom(today) }.collectAsStateWithLifecycle(null)
+    val forecast = remember(med, schedule, clock, marked) { marked?.let { stockForecast(med, schedule, clock, it) } }
     val editSchedule = if (med.archived) null else onEdit
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -230,7 +238,10 @@ fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiAc
                 MedicationDetail(R.string.schedule, "${scheduleDays(schedule)} · ${scheduleTimes(schedule)}", editSchedule)
                 RowDivider()
                 MedicationDetail(R.string.course_duration,
-                    "${stringResource(R.string.schedule_since, localDate(LocalDate.ofEpochDay(schedule.startDay)))}\n${courseSummary(schedule)}",
+                    listOfNotNull(
+                        stringResource(R.string.schedule_since, localDate(LocalDate.ofEpochDay(schedule.startDay))),
+                        courseSummary(schedule),
+                    ).joinToString("\n"),
                     editSchedule)
                 if (med.notes.isNotBlank()) {
                     RowDivider()
@@ -238,20 +249,22 @@ fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiAc
                 }
             }
         }
+        SectionLabel(stringResource(R.string.stock), Modifier.padding(start = 4.dp))
         GroupCard {
-            SettingRow(stringResource(R.string.stock),
-                if (med.stockEnabled) stringResource(R.string.stock_value, stockAmount(med.form, med.stock)) else stringResource(R.string.stock_off),
+            SettingRow(stringResource(R.string.stock_balance),
+                if (med.stockEnabled) stockAmount(med.form, med.stock) else stringResource(R.string.stock_off),
                 onClick = onStock)
             if (forecast != null) {
                 RowDivider()
                 MedicationDetail(R.string.stock_forecast_title, forecastLabel(forecast), null)
             }
+        }
+        GroupCard {
             if (!med.archived) {
-                RowDivider()
                 SettingRow(stringResource(R.string.reminders),
                     if (med.paused) stringResource(R.string.paused) else stringResource(alertLabel(med.alertMode)), onClick = onAlerts)
+                RowDivider()
             }
-            RowDivider()
             SettingRow(stringResource(R.string.review_history), onClick = onHistory)
         }
         FlowRowCompat {

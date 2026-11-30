@@ -56,6 +56,13 @@ fun TodayScreen(
     val first = if (day == today || day !in previousFirst..previousFirst.plusDays(6)) centeredWeekStart(day) else previousFirst
     LaunchedEffect(first) { periodStart = first.toEpochDay() }
     val days = calendarRows(ui, first, first.plusDays(6))
+    var monthExpanded by rememberSaveable { mutableStateOf(false) }
+    val monthDays = if (monthExpanded) {
+        val month = java.time.YearMonth.from(day)
+        val start = weekStart(month.atDay(1))
+        val end = weekStart(month.atEndOfMonth()).plusDays(6)
+        calendarRows(ui, start, end)
+    } else emptyMap()
     val expanded by ui.app.completedExpanded.collectAsStateWithLifecycle(true)
     val rows = days[day.toEpochDay()].orEmpty()
     val haptic = LocalHapticFeedback.current
@@ -124,7 +131,9 @@ fun TodayScreen(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 12.dp),
     ) {
-        item("calendar") { CalendarCard(day, today, false, clock, days, onDay, compactFirst = first) }
+        item("calendar") {
+            CalendarCard(day, today, monthExpanded, clock, days + monthDays, onDay, first) { monthExpanded = it }
+        }
         if (day.toEpochDay() !in days) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         if (day.toEpochDay() in days && rows.isEmpty()) {
             item("empty") {

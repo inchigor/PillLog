@@ -293,12 +293,6 @@
     <string name="schedule_resumed">Schedule resumed</string>
     <string name="schedule_daily">Every day</string>
     <string name="course_days_end">Calendar days: %1$d · ends %2$s</string>
-    <string name="stock_forecast_title">Estimated stock depletion</string>
-    <string name="stock_forecast_today">Stock may run out today</string>
-    <plurals name="stock_forecast">
-        <item quantity="one">About %1$d day of stock · %2$s</item>
-        <item quantity="other">About %1$d days of stock · %2$s</item>
-    </plurals>
     <string name="medication_order">Medication order</string>
     <string name="medication_order_help">Drag by the handle or use the arrows. The order also applies to groups on Today.</string>
     <string name="move_medication_up">Move %1$s up</string>
@@ -312,11 +306,9 @@
     <string name="history_no_schedule">No schedule</string>
     <string name="history_cards">Cards</string>
     <string name="history_configure">Customize history</string>
-    <string name="history_last_seven">Last 7 days</string>
     <string name="history_no_cards">No cards to display</string>
     <string name="history_visible">Show in history</string>
     <string name="history_hidden">Hidden</string>
-    <string name="history_no_hidden">No hidden cards</string>
     <string name="history_hide">Hide %1$s</string>
     <string name="history_restore">Show %1$s</string>
     <string name="history_sort">Card order</string>
@@ -373,4 +365,18 @@
     <string name="app_language">App language</string>
     <string name="stock_fractional_drops">%1$s drops</string>
     <string name="stock_fractional_doses">%1$s doses</string>
+    <string name="calendar_expand">Show month</string>
+    <string name="calendar_collapse">Show week</string>
+    <string name="previous_month">Previous month</string>
+    <string name="next_month">Next month</string>
+    <string name="journal_period_empty">No entries for this period</string>
+    <string name="stock_balance">Current balance</string>
+    <string name="stock_forecast_title">Stock coverage</string>
+    <string name="stock_forecast_insufficient">Stock does not cover the next full day of scheduled intakes</string>
+    <string name="language_english">English</string>
+    <string name="language_russian">Russian</string>
+    <plurals name="stock_forecast">
+        <item quantity="one">%1$d day covered\nLast day %2$s</item>
+        <item quantity="other">%1$d days covered\nLast day %2$s</item>
+    </plurals>
 </resources>

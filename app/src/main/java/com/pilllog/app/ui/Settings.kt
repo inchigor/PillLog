@@ -38,24 +38,30 @@ fun SettingsScreen(prefs: Preferences, empty: Boolean, ui: UiActions, onAlerts: 
     val context = LocalContext.current
     var theme by remember { mutableStateOf(false) }
     var demo by remember { mutableStateOf(false) }
+    val language = stringResource(if (locale().language == "ru") R.string.language_russian else R.string.language_english)
     SettingsColumn {
         SectionLabel(stringResource(R.string.appearance), Modifier.padding(start = 4.dp))
         GroupCard {
             SettingRow(stringResource(R.string.theme), stringResource(themeLabel(prefs.theme))) { theme = true }
+            RowDivider()
             if (Build.VERSION.SDK_INT >= 33) {
-                RowDivider()
-                SettingRow(stringResource(R.string.app_language)) {
+                SettingRow(stringResource(R.string.app_language), language) {
                     ui.update {
                         context.startActivity(Intent(Settings.ACTION_APP_LOCALE_SETTINGS,
                             Uri.fromParts("package", context.packageName, null)))
                     }
                 }
+            } else {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 9.dp)) {
+                    Text(stringResource(R.string.app_language), style = MaterialTheme.typography.bodyLarge)
+                    Text(language, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         GroupCard {
-            SettingRow(stringResource(R.string.reminders), stringResource(R.string.reminders_help), onClick = onAlerts)
+            SettingRow(stringResource(R.string.reminders), onClick = onAlerts)
             RowDivider()
-            SettingRow(stringResource(R.string.backup), stringResource(R.string.backup_summary), onClick = onBackup)
+            SettingRow(stringResource(R.string.backup), onClick = onBackup)
             RowDivider()
             SettingRow(stringResource(R.string.history_export), onClick = onExport)
         }

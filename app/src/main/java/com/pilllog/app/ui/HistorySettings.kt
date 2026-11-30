@@ -134,10 +134,8 @@ fun HistorySettingsScreen(
                     }
                 }
             }
-            item("hidden") { SectionLabel(stringResource(R.string.history_hidden), Modifier.padding(4.dp)) }
-            if (hidden.isEmpty()) item("no-hidden") {
-                Text(stringResource(R.string.history_no_hidden), Modifier.padding(horizontal = 4.dp),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (hidden.isNotEmpty()) item("hidden") {
+                SectionLabel(stringResource(R.string.history_hidden), Modifier.padding(4.dp))
             }
             items(hidden, key = { it.id }) { med ->
                 GroupCard(Modifier.animateItem()) {

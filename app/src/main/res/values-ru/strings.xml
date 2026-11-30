@@ -297,14 +297,6 @@
     <string name="schedule_resumed">Расписание возобновлено</string>
     <string name="schedule_daily">Ежедневно</string>
     <string name="course_days_end">Дней курса: %1$d · до %2$s</string>
-    <string name="stock_forecast_title">Прогноз исчерпания запаса</string>
-    <string name="stock_forecast_today">Запас может закончиться сегодня</string>
-    <plurals name="stock_forecast">
-        <item quantity="one">Запаса примерно на %1$d день · %2$s</item>
-        <item quantity="few">Запаса примерно на %1$d дня · %2$s</item>
-        <item quantity="many">Запаса примерно на %1$d дней · %2$s</item>
-        <item quantity="other">Запаса примерно на %1$d дня · %2$s</item>
-    </plurals>
     <string name="medication_order">Порядок лекарств</string>
     <string name="medication_order_help">Перетащите за маркер или воспользуйтесь стрелками. Этот порядок действует и в группах на экране «Сегодня».</string>
     <string name="move_medication_up">Переместить «%1$s» выше</string>
@@ -318,11 +310,9 @@
     <string name="history_no_schedule">Нет расписания</string>
     <string name="history_cards">Карточки</string>
     <string name="history_configure">Настроить историю</string>
-    <string name="history_last_seven">Последние 7 дней</string>
     <string name="history_no_cards">Нет карточек для показа</string>
     <string name="history_visible">Показывать в истории</string>
     <string name="history_hidden">Скрытые</string>
-    <string name="history_no_hidden">Скрытых карточек нет</string>
     <string name="history_hide">Скрыть «%1$s»</string>
     <string name="history_restore">Вернуть «%1$s»</string>
     <string name="history_sort">Порядок карточек</string>
@@ -379,4 +369,20 @@
     <string name="app_language">Язык приложения</string>
     <string name="stock_fractional_drops">%1$s капли</string>
     <string name="stock_fractional_doses">%1$s дозы</string>
+    <string name="calendar_expand">Показать месяц</string>
+    <string name="calendar_collapse">Показать неделю</string>
+    <string name="previous_month">Предыдущий месяц</string>
+    <string name="next_month">Следующий месяц</string>
+    <string name="journal_period_empty">За выбранный период записей нет</string>
+    <string name="stock_balance">Текущий остаток</string>
+    <string name="stock_forecast_title">На сколько хватит запаса</string>
+    <string name="stock_forecast_insufficient">Запаса не хватает на все приёмы ближайшего дня по расписанию</string>
+    <string name="language_english">Английский</string>
+    <string name="language_russian">Русский</string>
+    <plurals name="stock_forecast">
+        <item quantity="one">Хватит на %1$d день\nПоследний день %2$s</item>
+        <item quantity="few">Хватит на %1$d дня\nПоследний день %2$s</item>
+        <item quantity="many">Хватит на %1$d дней\nПоследний день %2$s</item>
+        <item quantity="other">Хватит на %1$d дня\nПоследний день %2$s</item>
+    </plurals>
 </resources>
