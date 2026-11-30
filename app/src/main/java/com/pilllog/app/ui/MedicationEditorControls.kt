@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -135,7 +136,9 @@ fun MedicationAppearanceSheet(
                                         contentAlignment = Alignment.Center) {
                                         if (selected) Box(Modifier.size(43.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape))
                                         Box(Modifier.size(34.dp).background(swatch, CircleShape)
-                                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                                            .then(if (group == R.string.palette_light && swatch.luminance() >= .65f) {
+                                                Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                            } else Modifier),
                                             contentAlignment = Alignment.Center) {
                                             if (selected) Icon(Icons.Default.Check, null, Modifier.size(17.dp), tint = medicationColorInk(swatch))
                                         }

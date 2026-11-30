@@ -6,7 +6,6 @@ import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,10 +27,13 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -174,32 +176,60 @@ internal fun medicationColorInk(color: Color): Color = if (color.luminance() > .
     IconShape.OTHER -> R.string.form_other
 }
 
+private fun iconOutline(base: Color, background: Color, isDark: Boolean): Color {
+    if (base == Color.White) return if (isDark) Color(0xFF9CA39E) else Color(0xFF68716B)
+    val shade = Color(0xFF182820)
+    var edge = lerp(base, shade, .28f)
+    val backgroundLightness = background.luminance()
+    val target = if (isDark) Color.White else shade
+    repeat(8) {
+        val lightness = edge.luminance()
+        val contrast = (maxOf(lightness, backgroundLightness) + .05f) /
+            (minOf(lightness, backgroundLightness) + .05f)
+        if (contrast >= 3f) return edge
+        edge = lerp(edge, target, .22f)
+    }
+    return edge
+}
+
 @Composable
 fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, iconShape: IconShape? = null) {
     val isDark = MaterialTheme.colorScheme.background == dark.background
     val base = medicationColor(index)
     val legacy = index in legacyMedicationColors.indices
-    val ink = if (!legacy) medicationColorInk(base)
-        else if (isDark) androidx.compose.ui.graphics.lerp(base, Color.White, .38f) else base
-    val tile = RoundedCornerShape(cornerRadius)
-    val fill = if (legacy) base.copy(alpha = if (isDark) .23f else .12f) else base
-    Canvas(Modifier.size(size.dp).background(fill, tile).then(
-        if (legacy) Modifier else Modifier.border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = .65f), tile),
-    )) {
+    val tileTint = if (base == Color.White) Color(0xFF8A968E) else base
+    val tile = tileTint.copy(alpha = if (isDark) .22f else .14f)
+    val ink = if (legacy) {
+        if (isDark) lerp(base, Color.White, .38f) else base
+    } else iconOutline(base, tile.compositeOver(MaterialTheme.colorScheme.surface), isDark)
+    val shapeFill = if (legacy) Color.Transparent else base
+    val detail = when {
+        legacy || base == Color.White -> ink
+        base.luminance() >= .23f -> lerp(base, Color(0xFF182820), .56f)
+        else -> lerp(base, Color.White, .63f)
+    }
+    val background = if (legacy) base.copy(alpha = if (isDark) .23f else .12f) else tile
+    Canvas(Modifier.size(size.dp).background(background, RoundedCornerShape(cornerRadius))) {
         val unit = this.size.width / 40
         fun p(x: Float, y: Float) = Offset(x * unit, y * unit)
         fun s(w: Float, h: Float) = Size(w * unit, h * unit)
         val line = 1.7f * unit
         when (iconShape ?: form.defaultIcon) {
             IconShape.CAPSULE -> rotate(-42f) {
-                drawRoundRect(ink, p(8f, 14f), s(24f, 12f), CornerRadius(6 * unit), style = Stroke(line))
-                drawRoundRect(ink.copy(alpha = .6f), p(9.5f, 15.5f), s(11f, 9f), CornerRadius(4.5f * unit))
-                drawLine(ink, p(20f, 14f), p(20f, 26f), line)
+                val capsuleSize = s(24f, 12f)
+                val radius = CornerRadius(6 * unit)
+                drawRoundRect(shapeFill, p(8f, 14f), capsuleSize, radius)
+                if (!legacy) clipRect(left = 20 * unit) {
+                    drawRoundRect(lerp(base, Color.White, .46f), p(8f, 14f), capsuleSize, radius)
+                }
+                drawRoundRect(ink, p(8f, 14f), capsuleSize, radius, style = Stroke(line))
+                if (legacy) drawRoundRect(ink.copy(alpha = .6f), p(9.5f, 15.5f), s(11f, 9f), CornerRadius(4.5f * unit))
+                drawLine(detail, p(20f, 14f), p(20f, 26f), line)
             }
             IconShape.SCORED -> {
-                drawCircle(ink.copy(alpha = .16f), 10f * unit, p(20f, 20f))
+                drawCircle(if (legacy) ink.copy(alpha = .16f) else shapeFill, 10f * unit, p(20f, 20f))
                 drawCircle(ink, 10f * unit, p(20f, 20f), style = Stroke(line))
-                drawLine(ink, p(14f, 26f), p(26f, 14f), line, StrokeCap.Round)
+                drawLine(detail, p(14f, 26f), p(26f, 14f), line, StrokeCap.Round)
             }
             IconShape.DROPS -> {
                 val drop = Path().apply {
@@ -209,10 +239,11 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
                     cubicTo(29 * unit, 20 * unit, 23 * unit, 15 * unit, 20 * unit, 9 * unit)
                     close()
                 }
-                drawPath(drop, ink.copy(alpha = .16f))
+                drawPath(drop, if (legacy) ink.copy(alpha = .16f) else shapeFill)
                 drawPath(drop, ink, style = Stroke(line))
             }
             IconShape.SPRAY -> {
+                drawRoundRect(shapeFill, p(15f, 16f), s(13f, 15f), CornerRadius(3 * unit))
                 drawRoundRect(ink, p(15f, 16f), s(13f, 15f), CornerRadius(3 * unit), style = Stroke(line))
                 drawLine(ink, p(21f, 15f), p(21f, 10f), line, StrokeCap.Round)
                 drawLine(ink, p(13f, 10f), p(24f, 10f), line, StrokeCap.Round)
@@ -220,26 +251,28 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
                 drawCircle(ink, unit, p(8f, 13f))
             }
             IconShape.INJECTION -> rotate(42f) {
+                drawRoundRect(shapeFill, p(16f, 12f), s(8f, 13f), CornerRadius(unit))
                 drawRoundRect(ink, p(16f, 12f), s(8f, 13f), CornerRadius(unit), style = Stroke(line))
                 drawLine(ink, p(20f, 25f), p(20f, 32f), line, StrokeCap.Round)
                 drawLine(ink, p(20f, 8f), p(20f, 12f), line, StrokeCap.Round)
                 drawLine(ink, p(16f, 8f), p(24f, 8f), line, StrokeCap.Round)
-                drawLine(ink, p(17f, 19f), p(21f, 19f), line, StrokeCap.Round)
+                drawLine(detail, p(17f, 19f), p(21f, 19f), line, StrokeCap.Round)
             }
             IconShape.ROUND -> {
-                drawCircle(ink.copy(alpha = .20f), 10 * unit, p(20f, 20f))
+                drawCircle(if (legacy) ink.copy(alpha = .20f) else shapeFill, 10 * unit, p(20f, 20f))
                 drawCircle(ink, 10 * unit, p(20f, 20f), style = Stroke(line))
             }
             IconShape.OVAL -> rotate(-32f) {
-                drawOval(ink.copy(alpha = .18f), p(7f, 13f), s(26f, 14f))
+                drawOval(if (legacy) ink.copy(alpha = .18f) else shapeFill, p(7f, 13f), s(26f, 14f))
                 drawOval(ink, p(7f, 13f), s(26f, 14f), style = Stroke(line))
             }
             IconShape.OBLONG -> rotate(-32f) {
-                drawRoundRect(ink.copy(alpha = .18f), p(6f, 14f), s(28f, 12f), CornerRadius(4 * unit))
+                drawRoundRect(if (legacy) ink.copy(alpha = .18f) else shapeFill, p(6f, 14f), s(28f, 12f), CornerRadius(4 * unit))
                 drawRoundRect(ink, p(6f, 14f), s(28f, 12f), CornerRadius(4 * unit), style = Stroke(line))
             }
             IconShape.DRAGEE -> {
-                drawCircle(ink, 9 * unit, p(20f, 20f))
+                drawCircle(if (legacy) ink else shapeFill, 9 * unit, p(20f, 20f))
+                if (!legacy) drawCircle(ink, 9 * unit, p(20f, 20f), style = Stroke(line))
                 drawOval(Color.White.copy(alpha = .68f), p(15f, 15f), s(5f, 3f))
             }
             IconShape.POWDER -> {
@@ -250,9 +283,10 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
                     lineTo(9 * unit, 31 * unit)
                     close()
                 }
+                drawPath(packet, shapeFill)
                 drawPath(packet, ink, style = Stroke(line))
-                drawLine(ink, p(11f, 13f), p(29f, 13f), line)
-                listOf(p(17f, 25f), p(21f, 21f), p(25f, 26f)).forEach { drawCircle(ink, unit, it) }
+                drawLine(detail, p(11f, 13f), p(29f, 13f), line)
+                listOf(p(17f, 25f), p(21f, 21f), p(25f, 26f)).forEach { drawCircle(detail, unit, it) }
             }
             IconShape.SOLUTION -> {
                 drawLine(ink, p(12f, 10f), p(28f, 10f), line, StrokeCap.Round)
@@ -263,18 +297,22 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
                     lineTo(28 * unit, 10 * unit)
                     close()
                 }
+                clipRect(top = 21 * unit) { drawPath(glass, shapeFill) }
                 drawPath(glass, ink, style = Stroke(line))
-                drawLine(ink, p(14f, 21f), p(26f, 21f), line)
+                drawLine(detail, p(14f, 21f), p(26f, 21f), line)
             }
             IconShape.BOTTLE -> {
+                drawRoundRect(shapeFill, p(11f, 14f), s(18f, 18f), CornerRadius(4 * unit))
+                drawRoundRect(shapeFill, p(15f, 8f), s(10f, 6f), CornerRadius(unit))
                 drawRoundRect(ink, p(11f, 14f), s(18f, 18f), CornerRadius(4 * unit), style = Stroke(line))
                 drawRoundRect(ink, p(15f, 8f), s(10f, 6f), CornerRadius(unit), style = Stroke(line))
-                drawRect(ink.copy(alpha = .25f), p(12f, 21f), s(16f, 6f))
+                drawRect(detail.copy(alpha = .25f), p(12f, 21f), s(16f, 6f))
             }
             IconShape.OTHER -> {
+                drawRoundRect(shapeFill, p(10f, 10f), s(20f, 20f), CornerRadius(6 * unit))
                 drawRoundRect(ink, p(10f, 10f), s(20f, 20f), CornerRadius(6 * unit), style = Stroke(line))
-                drawLine(ink, p(15f, 20f), p(25f, 20f), line, StrokeCap.Round)
-                drawLine(ink, p(20f, 15f), p(20f, 25f), line, StrokeCap.Round)
+                drawLine(detail, p(15f, 20f), p(25f, 20f), line, StrokeCap.Round)
+                drawLine(detail, p(20f, 15f), p(20f, 25f), line, StrokeCap.Round)
             }
         }
     }
