@@ -13,7 +13,7 @@ PillLog is free and open source. Every feature is available without ads, account
 - **Today** shows scheduled intakes and stock. Confirm an individual intake or a group, undo a mistake, and explicitly record a missed intake. An unconfirmed intake stays unconfirmed.
 - **History** gives each medication a seven-day card and a detailed journal. Export a chosen period and selected medications to PDF or CSV.
 - **Medications** supports recurring schedules, finite courses, pauses, archive, fractional stock, and optional low-stock alerts.
-- **Reminders** support snooze, repeat notifications, notification sound settings, and a diagnostics screen. Android controls actual delivery, sound, and lock-screen presentation.
+- **Reminders** group intakes scheduled for the same time, offer selective confirmation and snooze, and support repeat notifications, sound settings, and diagnostics. Android controls actual delivery, sound, and lock-screen presentation.
 - **Backups** can be exported and restored locally. Optional encrypted automatic backups run daily or weekly to a local folder you choose.
 
 PillLog records the information you enter. It provides no medication catalog, prescribing advice, or dose recommendations. Android 8.0 or newer is required. English and Russian, light and dark themes are supported.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased · 1.0.4
+## 1.0.4 · 2026-11-30
 
 - Group reminders by scheduled date and time. Mark selected intakes in a dedicated confirmation panel or snooze the group.
 - Tap a reminder to open and highlight its time on Today.
