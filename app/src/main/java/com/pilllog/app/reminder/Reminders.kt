@@ -157,7 +157,6 @@ class Reminders(
         }
         if (saved.isNotEmpty()) {
             sound.stop(group.tag)
-            notifications.cancel(group.tag, REMINDER_ID)
             // Marks are committed already. A failed system update can be retried on resume.
             try {
                 reconcile(setOf(group))
