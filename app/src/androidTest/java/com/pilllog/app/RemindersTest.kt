@@ -157,6 +157,58 @@ class RemindersTest {
         }
     }
 
+    @Test fun earlyGroupConfirmationRemovesAlarmsAndUndoRestoresInitialDeliveryAndRepeats() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, PillDatabase::class.java).build()
+        val date = localDateTime(System.currentTimeMillis()).toLocalDate().plusDays(1)
+        var clock = date.atTime(8, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val repo = PillRepository(database) { clock }
+        val reminders = Reminders(context, repo) { clock }
+        try {
+            repo.updatePreferences { it.copy(repeats = 2, repeatMinutes = 5, sound = false) }
+            val day = date.toEpochDay()
+            val events = (1..2).map { number ->
+                val med = Medication(UUID.randomUUID().toString(), "Fictional early intake $number", Form.TABLET, 0)
+                repo.saveMedication(med, Schedule("", med.id, med.name, med.form, med.color, "",
+                    1_000_000, day, day, 127, listOf(540), 0))
+                requireNotNull(repo.dao.currentSchedule(med.id)).occurrences(day).single()
+            }
+            val ids = events.map { it.id }
+            val planned = events.first().timestamp()
+            reminders.refresh()
+            assertEquals(planned, reminders.nextScheduled.value)
+            assertEquals(ids, repo.markEvents(events, MarkKind.TAKEN, allowEarlyToday = true))
+            reminders.refresh()
+            assertNull(reminders.nextScheduled.value)
+            ids.forEach { assertNull(repo.dao.delivery(it)) }
+
+            repo.undo(listOf(ids.first()))
+            reminders.refresh()
+            assertEquals(planned, reminders.nextScheduled.value)
+
+            clock = planned
+            reminders.refresh()
+            assertEquals(1, repo.dao.delivery(ids.first())?.sent)
+            assertNull(repo.dao.delivery(ids.last()))
+            repo.undo(listOf(ids.last()))
+            reminders.refresh()
+            val repeat = planned + 5 * 60_000L
+            ids.forEach { id ->
+                val delivery = requireNotNull(repo.dao.delivery(id))
+                assertEquals(1, delivery.sent)
+                assertEquals(repeat, delivery.nextAt)
+            }
+            assertEquals(repeat, reminders.nextScheduled.value)
+        } finally {
+            try {
+                repo.updatePreferences { it.copy(reminders = false) }
+                reminders.refresh()
+            } finally {
+                database.close()
+            }
+        }
+    }
+
     @Test fun unlimitedRepeatsStopAtLocalMidnight() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val notifications = context.getSystemService(NotificationManager::class.java)

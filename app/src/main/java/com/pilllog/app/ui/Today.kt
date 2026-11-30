@@ -95,12 +95,15 @@ fun TodayScreen(
     val done = rows.filter { it.mark?.kind == MarkKind.TAKEN && it.event.id !in staged && it.event.id !in working && it.event.id !in arrivingPending }
     val missed = rows.filter { it.mark?.kind == MarkKind.SKIPPED }
     val pending = rows.filter { it.mark == null || it.event.id in staged || it.event.id in working || it.event.id in arrivingPending }
-    val commitIntake: (List<Event>) -> Unit = { events ->
-        val available = events.filter { it.timestamp() <= System.currentTimeMillis() && it.id !in working && it.id !in staged }
+    val commitIntake: (List<Event>, Boolean) -> Unit = { events, earlyApproved ->
+        val at = System.currentTimeMillis()
+        val available = events.filter {
+            it.canConfirmAt(at, earlyApproved) && it.id !in working && it.id !in staged
+        }
         if (available.isNotEmpty()) {
             val ids = available.map { it.id }.toSet()
             working = working + ids
-            val job = ui.mark(available, MarkKind.TAKEN, onUndo = ::restoreRows) { saved ->
+            val job = ui.mark(available, MarkKind.TAKEN, allowEarlyToday = earlyApproved, onUndo = ::restoreRows) { saved ->
                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                 val elapsed = Animatable(0f)
                 saved.forEach { arrivingPending.remove(it); staged[it] = elapsed }
@@ -116,7 +119,9 @@ fun TodayScreen(
         }
     }
 
-    val confirm: (List<Event>) -> Unit = { events -> ui.requestIntake(events) { commitIntake(events) } }
+    val confirm: (List<Event>) -> Unit = { events ->
+        ui.requestIntake(events, allowEarlyToday = true, onApproved = commitIntake)
+    }
     LaunchedEffect(reminderEvent, day) {
         val event = reminderEvent?.takeIf { it.day == day.toEpochDay() } ?: return@LaunchedEffect
         onReminderEventConsumed()
@@ -182,7 +187,7 @@ fun TodayScreen(
                                 color = warningInk())
                         }
                     }
-                    if (available.size > 1 && past) {
+                    if (available.size > 1 && group.first().event.canConfirmAt(clock, allowEarlyToday = true)) {
                         TextButton(onClick = { confirm(available.map { it.event }) }) {
                             Text(stringResource(R.string.confirm_all))
                         }
@@ -198,7 +203,8 @@ fun TodayScreen(
                     TodayEventRow(row, clock, motion,
                         first = index == 0, last = index == group.lastIndex, confirmation = confirming, restoring = returning != null,
                         enabled = confirming == null && row.event.id !in working, onClick = { detail = row.event.id },
-                        onConfirm = if (row.mark == null && row.event.timestamp() <= clock && row.event.id !in working && row.event.id !in staged) {
+                        onConfirm = if (row.mark == null && row.event.canConfirmAt(clock, allowEarlyToday = true) &&
+                            row.event.id !in working && row.event.id !in staged) {
                             { confirm(listOf(row.event)) }
                         } else null)
                 }
@@ -273,7 +279,7 @@ private fun TodayEventRow(
     val event = row.event
     val status = when {
         confirmation != null -> EventStatus.TAKEN
-        restoring -> EventStatus.UNCONFIRMED
+        restoring -> row.copy(mark = null).status(clock)
         else -> row.status(clock)
     }
     val statusLabel = stringResource(status.label)
@@ -398,10 +404,10 @@ fun EventDialog(
             }
         },
         confirmButton = {
-            if (mark == null && event.timestamp() <= clock) TextButton(onClick = {
+            if (mark == null && event.canConfirmAt(clock, allowEarlyToday = onConfirm != null)) TextButton(onClick = {
                 if (onConfirm != null) onConfirm()
-                else ui.requestIntake(listOf(event)) {
-                    ui.mark(listOf(event), MarkKind.TAKEN) { haptic.performHapticFeedback(HapticFeedbackType.Confirm) }
+                else ui.requestIntake(listOf(event)) { approved, _ ->
+                    ui.mark(approved, MarkKind.TAKEN) { haptic.performHapticFeedback(HapticFeedbackType.Confirm) }
                 }
                 onClose()
             }) { Text(stringResource(R.string.confirm)) }

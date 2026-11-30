@@ -264,6 +264,28 @@ class RepositoryTest {
         assertEquals(2_000_000L, repo.dao.medication(med.id)?.stock)
     }
 
+    @Test fun earlyIntakeIsLimitedToTodayAndPreservesPlannedTimeAndStock() = runBlocking {
+        val (med, plan) = create()
+        val today = plan.occurrences(day.toEpochDay()).last()
+        val tomorrow = plan.occurrences(day.plusDays(1).toEpochDay()).first()
+        assertEquals(listOf(today.id),
+            repo.markEvents(listOf(today, today, tomorrow), MarkKind.TAKEN, allowEarlyToday = true))
+
+        val saved = requireNotNull(repo.dao.mark(today.id))
+        assertEquals(today.timestamp(), saved.plannedAt)
+        assertEquals(now, saved.actualAt)
+        assertTrue(saved.actualAt!! < saved.plannedAt)
+        assertEquals(1_875_000L, repo.dao.medication(med.id)?.stock)
+        assertNull(repo.dao.mark(tomorrow.id))
+        assertEquals(plan, repo.dao.currentSchedule(med.id))
+
+        repo.undo(listOf(today.id))
+        assertNull(repo.dao.mark(today.id))
+        assertNull(repo.dao.delivery(today.id))
+        assertEquals(2_000_000L, repo.dao.medication(med.id)?.stock)
+        assertTrue(repo.markEvents(listOf(today), MarkKind.SKIPPED, allowEarlyToday = true).isEmpty())
+    }
+
     @Test fun stockForecastCoversOnlyWholeDaysAndUsesExactQuantities() = runBlocking {
         val (med, plan) = create()
         val date = day.toEpochDay()

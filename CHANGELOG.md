@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased · 1.0.2
+
+- Let users record an intake already taken before its scheduled time on Today, after an explicit confirmation. Undo restores the upcoming reminder.
+
 ## 1.0.1 · 2026-11-30
 
 - Expand the Today calendar from a week to a month and swipe between periods.

@@ -114,11 +114,15 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
         dao.savePreferences(change(dao.preferences() ?: Preferences()))
     }
 
-    suspend fun markEvents(events: List<Event>, kind: MarkKind, actualAt: Long? = null): List<String> =
+    suspend fun markEvents(
+        events: List<Event>, kind: MarkKind, actualAt: Long? = null, allowEarlyToday: Boolean = false,
+    ): List<String> =
         database.withTransaction {
             val at = now()
             events.distinctBy { it.id }.mapNotNull { event ->
-                if (event.timestamp() > at || dao.mark(event.id) != null) return@mapNotNull null
+                if (!event.canConfirmAt(at, allowEarlyToday && kind == MarkKind.TAKEN) || dao.mark(event.id) != null) {
+                    return@mapNotNull null
+                }
                 val live = dao.schedules(event.day, event.day)
                     .asSequence().filter { it.medicationId == event.medicationId }
                     .flatMap { it.occurrences(event.day).asSequence() }.firstOrNull { it.id == event.id }
@@ -154,8 +158,13 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
                 recordStock(med, StockKind.UNDO, balance, id)
             }
             dao.deleteMark(id)
-            // Suppress an immediate duplicate alert when a delivered event is reopened from history.
-            dao.saveDelivery(Delivery(id, mark.day, sent = 1, nextAt = null))
+            if (mark.recordedAt < mark.plannedAt) {
+                // An early intake had no initial delivery. Let reconciliation schedule it again.
+                dao.deleteDelivery(id)
+            } else {
+                // Suppress an immediate duplicate alert when a delivered event is reopened from history.
+                dao.saveDelivery(Delivery(id, mark.day, sent = 1, nextAt = null))
+            }
         }
     }
 
@@ -202,7 +211,7 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
         val zone = ZoneId.systemDefault()
         val date = localDateTime(after).toLocalDate().toEpochDay()
         val meds = dao.medications().associateBy { it.id }
-        // Only confirmed future entries can keep a schedule from producing a candidate in its next week.
+        // Already marked events must not be scheduled again.
         val marked = dao.markIdsFrom(date).toHashSet()
         dao.currentSchedules().mapNotNull { schedule ->
             val med = meds[schedule.medicationId] ?: return@mapNotNull null

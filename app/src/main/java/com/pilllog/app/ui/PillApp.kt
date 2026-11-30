@@ -38,7 +38,7 @@ class UiActions(
     private val snackbar: SnackbarHostState,
     private val snackbarScope: CoroutineScope,
     internal val calendarCache: LinkedHashMap<Pair<LocalDate, LocalDate>, Map<Long, List<DayEntry>>>,
-    private val reviewIntake: (List<Event>, () -> Unit) -> Unit,
+    private val reviewIntake: (List<Event>, Boolean, () -> Unit) -> Unit,
 ) {
     val repo get() = app.repository
 
@@ -69,15 +69,21 @@ class UiActions(
         }
     }
 
-    fun requestIntake(events: List<Event>, onApproved: () -> Unit) {
-        if (events.isNotEmpty()) reviewIntake(events, onApproved)
+    fun requestIntake(
+        events: List<Event>, allowEarlyToday: Boolean = false, onApproved: (List<Event>, Boolean) -> Unit,
+    ) {
+        val at = System.currentTimeMillis()
+        val available = events.filter { it.canConfirmAt(at, allowEarlyToday) }
+        if (available.isEmpty()) return
+        val early = available.any { it.timestamp() > at }
+        reviewIntake(available, early) { onApproved(available, early) }
     }
 
     fun mark(
-        events: List<Event>, kind: MarkKind, onUndo: (List<String>) -> Unit = {},
+        events: List<Event>, kind: MarkKind, allowEarlyToday: Boolean = false, onUndo: (List<String>) -> Unit = {},
         onSuccess: suspend (List<String>) -> Unit = {},
     ) = update {
-        val ids = repo.markEvents(events, kind)
+        val ids = repo.markEvents(events, kind, allowEarlyToday = allowEarlyToday)
         if (ids.isEmpty()) return@update
         refreshReminders()
         snackbarScope.launch {
@@ -131,8 +137,8 @@ fun PillApp(
     val protectIntake by rememberUpdatedState(prefs.confirmIntake)
     var confirmation by remember { mutableStateOf<IntakeConfirmation?>(null) }
     val ui = remember(app, context, scope, snackbar) {
-        UiActions(app, scope, context, snackbar, snackbarScope, calendarCache) { events, commit ->
-            if (!protectIntake) commit()
+        UiActions(app, scope, context, snackbar, snackbarScope, calendarCache) { events, early, commit ->
+            if (!early && !protectIntake) commit()
             else if (confirmation == null) confirmation = IntakeConfirmation(events, commit)
         }
     }

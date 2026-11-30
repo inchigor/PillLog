@@ -133,6 +133,11 @@ data class Event(
     val id get() = "$medicationId/$day/$minute"
     val dateTime get() = LocalDate.ofEpochDay(day).atTime(LocalTime.ofSecondOfDay(minute * 60L))
     fun timestamp(zone: ZoneId = ZoneId.systemDefault()) = dateTime.atZone(zone).toInstant().toEpochMilli()
+
+    fun canConfirmAt(at: Long, allowEarlyToday: Boolean = false): Boolean {
+        val today = localDateTime(at).toLocalDate().toEpochDay()
+        return day <= today && (timestamp() <= at || (allowEarlyToday && day == today))
+    }
 }
 
 @Serializable
