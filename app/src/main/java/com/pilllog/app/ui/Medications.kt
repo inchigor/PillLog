@@ -208,9 +208,10 @@ private fun SectionDisclosure(title: String, expanded: Boolean, onClick: () -> U
 
 @Composable
 fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiActions, onEdit: () -> Unit, onStock: () -> Unit,
-                     onAlerts: () -> Unit, onHistory: () -> Unit) {
+                     onAlerts: () -> Unit, onHistory: () -> Unit, onDeleted: () -> Unit) {
     var archiveDialog by remember { mutableStateOf(false) }
     var pauseDialog by remember { mutableStateOf(false) }
+    var deleteDialog by rememberSaveable { mutableStateOf(false) }
     val today = localDateTime(clock).toLocalDate().toEpochDay()
     val marked by remember(today) { ui.repo.dao.observeMarkIdsFrom(today) }.collectAsStateWithLifecycle(null)
     val forecast = remember(med, schedule, clock, marked) { marked?.let { stockForecast(med, schedule, clock, it) } }
@@ -290,7 +291,33 @@ fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiAc
                 } else archiveDialog = true
             }) { Text(stringResource(if (med.archived) R.string.unarchive else R.string.archive)) }
         }
+        TextButton(
+            onClick = { deleteDialog = true },
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) { Text(stringResource(R.string.delete_medication)) }
     }
+    if (deleteDialog) AlertDialog(
+        onDismissRequest = { deleteDialog = false },
+        title = { Text(stringResource(R.string.delete_medication_title)) },
+        text = { Text(stringResource(R.string.delete_medication_body, med.name)) },
+        confirmButton = {
+            Button(
+                onClick = {
+                    deleteDialog = false
+                    ui.update(R.string.medication_deleted) {
+                        ui.repo.deleteMedication(med.id)
+                        ui.refreshReminders()
+                        onDeleted()
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) { Text(stringResource(R.string.delete_medication_action)) }
+        },
+        dismissButton = { TextButton(onClick = { deleteDialog = false }) { Text(stringResource(R.string.cancel)) } },
+    )
     if (pauseDialog) AlertDialog(
         onDismissRequest = { pauseDialog = false },
         title = { Text(stringResource(R.string.schedule_pause)) },

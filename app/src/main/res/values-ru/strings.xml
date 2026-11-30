@@ -436,4 +436,9 @@
         <item quantity="many">Запланировано %d приёмов</item>
         <item quantity="other">Запланировано %d приёма</item>
     </plurals>
+    <string name="delete_medication">Удалить лекарство</string>
+    <string name="delete_medication_title">Удалить лекарство?</string>
+    <string name="delete_medication_body">«%1$s» и вся его история, расписание, записи о запасах и напоминания будут удалены без возможности отмены.</string>
+    <string name="delete_medication_action">Удалить</string>
+    <string name="medication_deleted">Лекарство удалено</string>
 </resources>

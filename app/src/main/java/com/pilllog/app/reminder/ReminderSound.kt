@@ -6,7 +6,6 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.media.RingtoneManager
 import android.os.Build
 import com.pilllog.app.PillLogApplication
 import com.pilllog.app.data.SOUND_PLAY_COUNTS
@@ -16,6 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -28,21 +29,18 @@ internal class ReminderSound(private val context: Context, private val manager: 
 
     @Synchronized
     fun play(tag: String?, id: Int, channel: NotificationChannel, count: Int) {
-        stopAll()
         val uri = channel.sound ?: return
         if (count !in SOUND_PLAY_COUNTS || count == 1 || !audible(channel.id)) return
+        stopAll()
         activeTag = tag
         session = scope.launch(Dispatchers.Main) {
-            val source = runCatching {
-                if (RingtoneManager.isDefault(uri))
-                    RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_NOTIFICATION) else uri
-            }.getOrNull() ?: return@launch
+            // Keep the symbolic default URI so MediaPlayer can use Android's cached copy.
             val player = runCatching { MediaPlayer() }.getOrNull() ?: return@launch
             try {
                 player.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                player.setDataSource(context, source)
-                suspendCancellableCoroutine { ready ->
+                player.setDataSource(context, uri)
+                suspendCancellableCoroutine<Unit> { ready ->
                     player.setOnPreparedListener { if (ready.isActive) ready.resume(Unit) }
                     player.setOnErrorListener { _, _, _ ->
                         if (ready.isActive) ready.resumeWithException(IllegalStateException("Audio unavailable"))
@@ -54,22 +52,40 @@ internal class ReminderSound(private val context: Context, private val manager: 
                 fun stillActive() = audible(channel.id) && manager.activeNotifications.any {
                     it.id == id && it.tag == tag && it.notification.channelId == channel.id
                 }
-                suspend fun waitWhileActive(milliseconds: Long): Boolean {
-                    var left = milliseconds
-                    while (left > 0) {
-                        val step = minOf(left, 100)
-                        delay(step)
-                        if (!stillActive()) return false
-                        left -= step
-                    }
-                    return true
-                }
+                // The first play is owned by Android. Allow its full duration before starting our player.
+                delay(duration.toLong() + 250)
                 repeat(count - 1) {
-                    if (!waitWhileActive(duration + 250L)) return@launch
-                    player.seekTo(0)
-                    player.start()
+                    // Android may start the channel tone later than notify() returns.
+                    // Its active playback is visible through AudioManager without microphone access.
+                    while (audio.activePlaybackConfigurations.any {
+                        it.audioAttributes.usage == AudioAttributes.USAGE_NOTIFICATION ||
+                            it.audioAttributes.usage == AudioAttributes.USAGE_NOTIFICATION_RINGTONE
+                    }) {
+                        if (!stillActive()) return@launch
+                        delay(50)
+                    }
+                    if (!stillActive()) return@launch
+                    coroutineScope {
+                        val guard = launch {
+                            while (stillActive()) delay(100)
+                            this@coroutineScope.cancel()
+                        }
+                        try {
+                            suspendCancellableCoroutine<Unit> { done ->
+                                player.setOnCompletionListener { if (done.isActive) done.resume(Unit) }
+                                player.setOnErrorListener { _, _, _ ->
+                                    if (done.isActive) done.resumeWithException(IllegalStateException("Audio unavailable"))
+                                    true
+                                }
+                                // PlaybackCompleted restarts from the beginning on start().
+                                player.start()
+                            }
+                        } finally {
+                            guard.cancel()
+                        }
+                    }
+                    delay(250)
                 }
-                waitWhileActive(duration.toLong())
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -78,6 +94,10 @@ internal class ReminderSound(private val context: Context, private val manager: 
                 player.release()
             }
         }
+    }
+
+    fun beforeAlert(channel: NotificationChannel) {
+        if (audible(channel.id)) stopAll()
     }
 
     @Synchronized fun stop(tag: String?) {

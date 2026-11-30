@@ -18,6 +18,7 @@ import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.ZoneId
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.room.withTransaction
 import com.pilllog.app.MainActivity
@@ -49,6 +50,7 @@ private const val MINUTE_MS = 60_000L
 private const val GRACE_MS = 65 * MINUTE_MS
 private const val REMINDER_ID = 17
 private const val TEST_ID = 18
+private const val MEMBER_IDS = "com.pilllog.app.REMINDER_MEMBER_IDS"
 
 data class ReminderAccess(
     val notifications: Boolean,
@@ -155,6 +157,7 @@ class Reminders(
         }
         if (saved.isNotEmpty()) {
             sound.stop(group.tag)
+            notifications.cancel(group.tag, REMINDER_ID)
             // Marks are committed already. A failed system update can be retried on resume.
             try {
                 reconcile(setOf(group))
@@ -172,6 +175,7 @@ class Reminders(
         val channel = ensureChannel(mode, prefs)
         if (!mayNotify() || !isChannelEnabled(channel)) return false
         return try {
+            sound.beforeAlert(channel)
             notifications.notify(TEST_ID, builder(prefs, channel.id)
                 .setContentTitle(context.getString(R.string.test_notification))
                 .setContentText(context.getString(R.string.test_notification_body))
@@ -282,6 +286,10 @@ class Reminders(
                         ?: groupChannel(members, prefs)
                 } else groupChannel(due, prefs)
                 if (quiet && legacy.isEmpty() && matches(current, group, members, prefs, channel)) continue
+                val memberIds = members.map { it.event.id }.toSet()
+                if (current?.extras?.getStringArrayList(MEMBER_IDS)?.any { it !in memberIds } == true) {
+                    sound.stop(group.tag)
+                }
                 if (post(group, members, prefs, channel, quiet)) {
                     legacy.forEach { notifications.cancel(it.tag, REMINDER_ID) }
                     due.forEach { member ->
@@ -366,6 +374,7 @@ class Reminders(
         current.visibility == visibility(prefs) &&
         (current.flags and Notification.FLAG_ONGOING_EVENT != 0) == prefs.ongoingReminders &&
         current.channelId == channel.id &&
+        current.extras.getStringArrayList(MEMBER_IDS) == members.map { it.event.id } &&
         current.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() == groupTitle(group) &&
         current.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() == groupCount(members.size) &&
         current.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString() == details(members, prefs)
@@ -386,6 +395,7 @@ class Reminders(
                 .setContentTitle(groupTitle(group))
                 .setContentText(count)
                 .setNumber(members.size)
+                .addExtras(Bundle().apply { putStringArrayList(MEMBER_IDS, ArrayList(members.map { it.event.id })) })
                 .setContentIntent(group.openIntent(context))
                 .setOngoing(prefs.ongoingReminders)
                 .setAutoCancel(false)
@@ -400,6 +410,7 @@ class Reminders(
                 .addAction(intake)
                 .addAction(snooze)
             details(members, prefs)?.let { notification.setStyle(NotificationCompat.BigTextStyle().bigText(it).setSummaryText(count)) }
+            if (!quiet) sound.beforeAlert(channel)
             notifications.notify(group.tag, REMINDER_ID, notification.build())
             if (!quiet) runCatching { sound.play(group.tag, REMINDER_ID, channel, prefs.soundPlays) }
             true

@@ -342,6 +342,7 @@ fun PillApp(
                                     onEdit = { go("edit/$id") },
                                     onStock = { go("stock/$id") },
                                     onAlerts = { go("medAlerts/$id") },
+                                    onDeleted = { if (routes.lastOrNull() == "med/$id") back() },
                                     onHistory = {
                                         historyJournal = true
                                         historyMed = id

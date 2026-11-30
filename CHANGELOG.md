@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased · 1.0.5
+
+- Fix sequential reminder sound playback.
+- Clear outstanding reminders when archiving a medication.
+- Allow permanent deletion of a medication and its related records after confirmation.
+
 ## 1.0.4 · 2026-11-30
 
 - Group reminders by scheduled date and time. Mark selected intakes in a dedicated confirmation panel or snooze the group.

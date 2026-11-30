@@ -252,6 +252,85 @@ class RemindersTest {
         }
     }
 
+    @Test fun archivingAndDeletingUpdateGroupWithoutAffectingOtherMedication() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val database = Room.inMemoryDatabaseBuilder(context, PillDatabase::class.java).build()
+        val date = localDateTime(System.currentTimeMillis()).toLocalDate().plusDays(1)
+        val group = ReminderGroup(date.toEpochDay(), 600)
+        var clock = group.timestamp() - 3_600_000L
+        val repo = PillRepository(database) { clock }
+        val reminders = Reminders(context, repo) { clock }
+        try {
+            repo.updatePreferences { it.copy(sound = false, vibration = false, privateNotifications = false) }
+            val (first, second, survivor) = (1..3).map { index ->
+                val med = Medication(UUID.randomUUID().toString(), "Fictional medication $index",
+                    Form.TABLET, index, stockEnabled = true, repeats = 2, repeatMinutes = 5)
+                repo.saveMedication(med, Schedule("", med.id, med.name, med.form, med.color, "",
+                    1_000_000, group.day, null, 127,
+                    if (index == 3) listOf(570, group.minute) else listOf(570, group.minute, 660), 0),
+                    openingStock = 3_000_000)
+                requireNotNull(repo.dao.currentSchedule(med.id)).occurrences(group.day)
+            }
+            clock = group.timestamp()
+            val past = listOf(first.first(), second.first(), survivor.first())
+            assertEquals(3, repo.markEvents(past, MarkKind.TAKEN).size)
+            reminders.refresh()
+            suspend fun awaitMembers(count: Int): Notification = withTimeout(3_000) {
+                while (true) {
+                    val active = manager.activeNotifications.singleOrNull { it.tag == group.tag }
+                    if (active?.notification?.number == count) return@withTimeout active.notification
+                    delay(25)
+                }
+                error("Unreachable")
+            }
+            awaitMembers(3)
+            val survivorDelivery = repo.dao.delivery(survivor[1].id)
+            val before = repo.snapshot()
+            repo.setArchived(first[0].medicationId, true)
+            reminders.refresh()
+            awaitMembers(2)
+            assertNull(repo.dao.delivery(first[1].id))
+            assertNull(repo.dao.mark(first[2].id))
+            val archived = requireNotNull(repo.dao.latestSchedule(first[0].medicationId))
+            assertEquals(listOf(570, group.minute), archived.occurrences(group.day).map { it.minute })
+            assertTrue(archived.occurrences(group.day + 1).isEmpty())
+            assertTrue(repo.nextEvents(clock, remindersOnly = true).none { it.entry.event.medicationId == first[0].medicationId })
+            assertEquals(before.marks.first { it.id == first[0].id }, repo.dao.mark(first[0].id))
+
+            assertTrue(reminders.snooze(group.tag, 10))
+            clock += 10 * 60_000L
+            reminders.refresh()
+            awaitMembers(2)
+            val removed = second[0].medicationId
+            val unaffected = survivor[0].medicationId
+            val remainingDelivery = repo.dao.delivery(survivor[1].id)
+            repo.deleteMedication(removed)
+            reminders.refresh()
+            val card = awaitMembers(1)
+            assertEquals(survivor[1].name, card.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString())
+            assertNotNull(survivorDelivery)
+            assertEquals(remainingDelivery, repo.dao.delivery(survivor[1].id))
+            assertTrue(second.none { repo.dao.delivery(it.id) != null })
+            assertEquals(clock + 5 * 60_000L, reminders.nextScheduled.value)
+            val after = repo.snapshot()
+            assertTrue(after.medications.none { it.id == removed })
+            assertTrue(after.schedules.none { it.medicationId == removed })
+            assertTrue(after.stock.none { it.medicationId == removed })
+            assertTrue(after.marks.none { it.medicationId == removed })
+            assertEquals(before.medications.first { it.id == unaffected }, after.medications.first { it.id == unaffected })
+            assertEquals(before.stock.filter { it.medicationId == unaffected }, after.stock.filter { it.medicationId == unaffected })
+            assertEquals(before.marks.filter { it.medicationId == unaffected }, after.marks.filter { it.medicationId == unaffected })
+        } finally {
+            try {
+                repo.updatePreferences { it.copy(reminders = false) }
+                reminders.refresh()
+            } finally {
+                database.close()
+            }
+        }
+    }
+
     @Test fun firstGroupedRefreshRestoresRecentLegacyDeliveriesWithoutSpendingRepeats() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val manager = context.getSystemService(NotificationManager::class.java)

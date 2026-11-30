@@ -428,4 +428,9 @@
         <item quantity="one">%d scheduled intake</item>
         <item quantity="other">%d scheduled intakes</item>
     </plurals>
+    <string name="delete_medication">Delete medication</string>
+    <string name="delete_medication_title">Delete medication?</string>
+    <string name="delete_medication_body">“%1$s” and its entire history, schedule, stock records, and reminders will be deleted permanently.</string>
+    <string name="delete_medication_action">Delete</string>
+    <string name="medication_deleted">Medication deleted</string>
 </resources>

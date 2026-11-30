@@ -29,6 +29,7 @@ interface PillDao {
     @Upsert suspend fun saveMedication(value: Medication)
     @Insert suspend fun insertMedications(values: List<Medication>)
     @Query("DELETE FROM Medication") suspend fun clearMedications()
+    @Query("DELETE FROM Medication WHERE id = :id") suspend fun deleteMedication(id: String)
 
     @Query("SELECT * FROM Schedule WHERE startDay <= :last AND (endDay IS NULL OR endDay >= :first) AND effectiveFrom < (:last + 1) * 1440 AND (effectiveUntil IS NULL OR effectiveUntil > :first * 1440)")
     fun observeSchedules(first: Long, last: Long): Flow<List<Schedule>>
@@ -48,6 +49,7 @@ interface PillDao {
     suspend fun closeSchedule(id: String, until: Long)
     @Insert suspend fun insertSchedules(values: List<Schedule>)
     @Query("DELETE FROM Schedule") suspend fun clearSchedules()
+    @Query("DELETE FROM Schedule WHERE medicationId = :id") suspend fun deleteScheduleForMedication(id: String)
 
     @Query("SELECT * FROM EventMark WHERE day BETWEEN :first AND :last")
     fun observeMarks(first: Long, last: Long): Flow<List<EventMark>>
@@ -60,6 +62,7 @@ interface PillDao {
     @Insert suspend fun insertMarks(values: List<EventMark>)
     @Query("DELETE FROM EventMark WHERE id = :id") suspend fun deleteMark(id: String)
     @Query("DELETE FROM EventMark") suspend fun clearMarks()
+    @Query("DELETE FROM EventMark WHERE medicationId = :id") suspend fun deleteEventMarkForMedication(id: String)
 
     @Query("SELECT * FROM StockChange WHERE medicationId = :id ORDER BY seq DESC")
     fun observeStock(id: String): Flow<List<StockChange>>
@@ -70,6 +73,7 @@ interface PillDao {
     @Insert suspend fun insertStock(values: List<StockChange>)
     @Insert suspend fun insertStock(value: StockChange): Long
     @Query("DELETE FROM StockChange") suspend fun clearStock()
+    @Query("DELETE FROM StockChange WHERE medicationId = :id") suspend fun deleteStockChangeForMedication(id: String)
 
     @Query("SELECT * FROM Preferences WHERE id = 0") fun observePreferences(): Flow<Preferences?>
     @Query("SELECT * FROM Preferences WHERE id = 0") suspend fun preferences(): Preferences?
@@ -79,6 +83,8 @@ interface PillDao {
     @Query("SELECT * FROM Delivery WHERE eventId = :id") suspend fun delivery(id: String): Delivery?
     @Upsert suspend fun saveDelivery(value: Delivery)
     @Query("DELETE FROM Delivery WHERE eventId = :id") suspend fun deleteDelivery(id: String)
+    @Query("DELETE FROM Delivery WHERE substr(eventId, 1, length(:id) + 1) = :id || '/'")
+    suspend fun deleteDeliveriesForMedication(id: String)
     @Query("DELETE FROM Delivery WHERE day < :day") suspend fun pruneDeliveries(day: Long)
     @Query("DELETE FROM Delivery") suspend fun clearDeliveries()
 }

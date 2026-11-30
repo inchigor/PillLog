@@ -75,6 +75,15 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
         if (med.archived == archived) return@withTransaction
         dao.saveMedication(med.copy(archived = archived))
         if (!med.schedulePaused) setScheduleRunning(id, !archived)
+        if (archived) dao.deleteDeliveriesForMedication(id)
+    }
+
+    suspend fun deleteMedication(id: String) = database.withTransaction {
+        dao.deleteDeliveriesForMedication(id)
+        dao.deleteEventMarkForMedication(id)
+        dao.deleteStockChangeForMedication(id)
+        dao.deleteScheduleForMedication(id)
+        dao.deleteMedication(id)
     }
 
     suspend fun setSchedulePaused(id: String, paused: Boolean) = database.withTransaction {
