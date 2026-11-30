@@ -1,0 +1,138 @@
+package com.pilllog.app.data
+
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
+import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.Json
+
+class Converters {
+    @TypeConverter fun minutesToString(value: List<Int>): String = value.joinToString(",")
+    @TypeConverter fun stringToMinutes(value: String): List<Int> =
+        if (value.isEmpty()) emptyList() else value.split(',').map(String::toInt)
+    @TypeConverter fun eventToString(value: Event): String = Json.encodeToString(value)
+    @TypeConverter fun stringToEvent(value: String): Event = Json.decodeFromString(value)
+}
+
+@Dao
+interface PillDao {
+    @Query("SELECT * FROM Medication ORDER BY sortOrder IS NULL, sortOrder, name COLLATE NOCASE, id") fun observeMedications(): Flow<List<Medication>>
+    @Query("SELECT * FROM Medication") suspend fun medications(): List<Medication>
+    @Query("SELECT * FROM Medication WHERE id = :id") suspend fun medication(id: String): Medication?
+    @Upsert suspend fun saveMedication(value: Medication)
+    @Insert suspend fun insertMedications(values: List<Medication>)
+    @Query("DELETE FROM Medication") suspend fun clearMedications()
+
+    @Query("SELECT * FROM Schedule WHERE startDay <= :last AND (endDay IS NULL OR endDay >= :first) AND effectiveFrom < (:last + 1) * 1440 AND (effectiveUntil IS NULL OR effectiveUntil > :first * 1440)")
+    fun observeSchedules(first: Long, last: Long): Flow<List<Schedule>>
+    @Query("SELECT * FROM Schedule WHERE startDay <= :last AND (endDay IS NULL OR endDay >= :first) AND effectiveFrom < (:last + 1) * 1440 AND (effectiveUntil IS NULL OR effectiveUntil > :first * 1440)")
+    suspend fun schedules(first: Long, last: Long): List<Schedule>
+    @Query("""SELECT s.* FROM Schedule s WHERE s.rowid = (
+        SELECT rowid FROM Schedule WHERE medicationId = s.medicationId
+        ORDER BY effectiveFrom DESC, rowid DESC LIMIT 1)""")
+    fun observeLatestSchedules(): Flow<List<Schedule>>
+    @Query("SELECT * FROM Schedule WHERE medicationId = :id AND effectiveUntil IS NULL")
+    suspend fun currentSchedule(id: String): Schedule?
+    @Query("SELECT * FROM Schedule ORDER BY rowid") suspend fun schedules(): List<Schedule>
+    @Query("SELECT * FROM Schedule WHERE medicationId = :id ORDER BY effectiveFrom DESC, rowid DESC LIMIT 1")
+    suspend fun latestSchedule(id: String): Schedule?
+    @Query("SELECT * FROM Schedule WHERE effectiveUntil IS NULL") suspend fun currentSchedules(): List<Schedule>
+    @Query("UPDATE Schedule SET effectiveUntil = MAX(effectiveFrom, :until) WHERE id = :id")
+    suspend fun closeSchedule(id: String, until: Long)
+    @Insert suspend fun insertSchedules(values: List<Schedule>)
+    @Query("DELETE FROM Schedule") suspend fun clearSchedules()
+
+    @Query("SELECT * FROM EventMark WHERE day BETWEEN :first AND :last")
+    fun observeMarks(first: Long, last: Long): Flow<List<EventMark>>
+    @Query("SELECT * FROM EventMark WHERE day BETWEEN :first AND :last")
+    suspend fun marks(first: Long, last: Long): List<EventMark>
+    @Query("SELECT * FROM EventMark") suspend fun marks(): List<EventMark>
+    @Query("SELECT id FROM EventMark WHERE day >= :day") fun observeMarkIdsFrom(day: Long): Flow<List<String>>
+    @Query("SELECT id FROM EventMark WHERE day >= :day") suspend fun markIdsFrom(day: Long): List<String>
+    @Query("SELECT * FROM EventMark WHERE id = :id") suspend fun mark(id: String): EventMark?
+    @Insert suspend fun insertMarks(values: List<EventMark>)
+    @Query("DELETE FROM EventMark WHERE id = :id") suspend fun deleteMark(id: String)
+    @Query("DELETE FROM EventMark") suspend fun clearMarks()
+
+    @Query("SELECT * FROM StockChange WHERE medicationId = :id ORDER BY seq DESC")
+    fun observeStock(id: String): Flow<List<StockChange>>
+    @Query("SELECT * FROM StockChange ORDER BY seq") suspend fun stock(): List<StockChange>
+    @Query("SELECT * FROM StockChange WHERE seq = :seq") suspend fun stockChange(seq: Long): StockChange
+    @Query("SELECT MAX(seq) FROM StockChange WHERE medicationId = :id AND kind = 'COUNT'")
+    suspend fun lastCount(id: String): Long?
+    @Insert suspend fun insertStock(values: List<StockChange>)
+    @Insert suspend fun insertStock(value: StockChange): Long
+    @Query("DELETE FROM StockChange") suspend fun clearStock()
+
+    @Query("SELECT * FROM Preferences WHERE id = 0") fun observePreferences(): Flow<Preferences?>
+    @Query("SELECT * FROM Preferences WHERE id = 0") suspend fun preferences(): Preferences?
+    @Upsert suspend fun savePreferences(value: Preferences)
+
+    @Query("SELECT * FROM Delivery") suspend fun deliveries(): List<Delivery>
+    @Query("SELECT * FROM Delivery WHERE eventId = :id") suspend fun delivery(id: String): Delivery?
+    @Upsert suspend fun saveDelivery(value: Delivery)
+    @Query("DELETE FROM Delivery WHERE eventId = :id") suspend fun deleteDelivery(id: String)
+    @Query("DELETE FROM Delivery WHERE day < :day") suspend fun pruneDeliveries(day: Long)
+    @Query("DELETE FROM Delivery") suspend fun clearDeliveries()
+}
+
+@Database(
+    entities = [Medication::class, Schedule::class, EventMark::class, StockChange::class, Preferences::class, Delivery::class],
+    version = 7,
+    exportSchema = true,
+)
+@TypeConverters(Converters::class)
+abstract class PillDatabase : RoomDatabase() {
+    abstract fun dao(): PillDao
+}
+
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Preferences ADD COLUMN ongoingReminders INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE Preferences ADD COLUMN confirmIntake INTEGER NOT NULL DEFAULT 1")
+    }
+}
+
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Medication ADD COLUMN iconShape TEXT")
+        db.execSQL("ALTER TABLE Medication ADD COLUMN lastPackageSize INTEGER")
+        db.execSQL("ALTER TABLE Schedule ADD COLUMN iconShape TEXT")
+        db.execSQL("ALTER TABLE Schedule ADD COLUMN courseDays INTEGER")
+        db.execSQL("ALTER TABLE Preferences ADD COLUMN popupReminders INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Preferences ADD COLUMN reminderSoundUri TEXT")
+    }
+}
+
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Medication ADD COLUMN schedulePaused INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE Medication ADD COLUMN sortOrder INTEGER")
+    }
+}
+
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Preferences ADD COLUMN soundPlays INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE Preferences ADD COLUMN snoozeOnDismiss INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Medication ADD COLUMN lowStockNotified INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE Preferences ADD COLUMN lowStockAlerts INTEGER NOT NULL DEFAULT 0")
+    }
+}

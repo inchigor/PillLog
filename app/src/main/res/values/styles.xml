@@ -1,0 +1,13 @@
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">#F6F3ED</item>
+    </style>
+    <style name="PickerLight" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#42654F</item>
+    </style>
+    <style name="PickerDark" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#A9CDB1</item>
+    </style>
+</resources>

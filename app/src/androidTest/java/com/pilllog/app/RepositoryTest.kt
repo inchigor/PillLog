@@ -1,0 +1,329 @@
+package com.pilllog.app
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.pilllog.app.data.*
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class RepositoryTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val dbName = "test-${UUID.randomUUID()}.db"
+    private val day = LocalDate.of(2026, 11, 29)
+    private var now = day.atTime(8, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    private lateinit var db: PillDatabase
+    private lateinit var repo: PillRepository
+
+    @Before fun open() {
+        db = Room.databaseBuilder(context, PillDatabase::class.java, dbName).build()
+        repo = PillRepository(db) { now }
+    }
+
+    @After fun close() {
+        db.close()
+        context.deleteDatabase(dbName)
+    }
+
+    private suspend fun create(
+        name: String = "Fictional A",
+        minutes: List<Int> = listOf(480, 540),
+    ): Pair<Medication, Schedule> {
+        val med = Medication(UUID.randomUUID().toString(), name, Form.TABLET, 1, stockEnabled = true)
+        val plan = Schedule("", med.id, med.name, med.form, med.color, "Example only",
+            125_000, day.toEpochDay(), null, 127, minutes, 0)
+        repo.saveMedication(med, plan, 2_000_000)
+        return med to requireNotNull(repo.dao.currentSchedule(med.id))
+    }
+
+    @Test fun concurrentConfirmDebitsOnceAndUndoPersistsAcrossReopen() = runBlocking {
+        val (med, plan) = create()
+        val event = plan.occurrences(day.toEpochDay()).first()
+        assertEquals(2_000_000L, repo.dao.medication(med.id)?.stock)
+        val results = (1..12).map { async { repo.markEvents(listOf(event, event), MarkKind.TAKEN) } }.awaitAll()
+        assertEquals(1, results.sumOf { it.size })
+        assertEquals(1_875_000L, repo.dao.medication(med.id)?.stock)
+        assertEquals(2, repo.dao.stock().size)
+        assertEquals(event.timestamp(), repo.dao.mark(event.id)?.plannedAt)
+        db.close()
+        open()
+        assertEquals(MarkKind.TAKEN, repo.dao.mark(event.id)?.kind)
+        assertEquals(1_875_000L, repo.dao.medication(med.id)?.stock)
+        repo.undo(listOf(event.id, event.id))
+        assertNull(repo.dao.mark(event.id))
+        assertEquals(2_000_000L, repo.dao.medication(med.id)?.stock)
+        assertEquals(3, repo.dao.stock().size)
+    }
+
+    @Test fun groupFailureRollsBackPriorMarkAndStock() = runBlocking {
+        val (first, plan1) = create()
+        val (second, plan2) = create("Fictional B")
+        repo.dao.saveMedication(second.copy(stock = Long.MIN_VALUE))
+        val events = (plan1.occurrences(day.toEpochDay()) + plan2.occurrences(day.toEpochDay()))
+        try {
+            repo.markEvents(events, MarkKind.TAKEN)
+            fail("Expected arithmetic overflow")
+        } catch (_: ArithmeticException) {
+            assertTrue(repo.dao.marks().isEmpty())
+            assertEquals(2_000_000L, repo.dao.medication(first.id)?.stock)
+            assertEquals(2, repo.dao.stock().size)
+        }
+    }
+
+    @Test fun editArchiveAndReopenPreserveHistoricalPrescription() = runBlocking {
+        val (med, plan) = create()
+        val occurrence = plan.occurrences(day.toEpochDay()).first()
+        repo.markEvents(listOf(occurrence), MarkKind.SKIPPED)
+        val intended = med.copy(name = "Fictional revised")
+        repo.saveMedication(intended, plan.copy(minutes = listOf(570)))
+        repo.saveMedication(intended, plan.copy(minutes = listOf(590)))
+        repo.setArchived(med.id, true)
+        val rows = repo.days(day, day).first().getValue(day.toEpochDay())
+        assertEquals(listOf(480), rows.map { it.event.minute })
+        assertEquals(med.name, rows.single().event.name)
+        assertEquals(MarkKind.SKIPPED, rows.single().mark?.kind)
+        assertEquals(2_000_000L, repo.dao.medication(med.id)?.stock)
+        assertTrue(repo.nextEvents(now, false).isEmpty())
+        repo.setArchived(med.id, false)
+        val next = repo.nextEvents(now, false).single()
+        assertEquals(590, next.entry.event.minute)
+        assertEquals("Fictional revised", next.entry.event.name)
+        repo.undo(listOf(occurrence.id))
+        assertNull(repo.days(day, day).first().getValue(day.toEpochDay()).first().mark)
+    }
+
+    @Test fun undoAfterPhysicalCountLeavesCountAndTimeEditDoesNotDebit() = runBlocking {
+        val (med, plan) = create()
+        val event = plan.occurrences(day.toEpochDay()).first()
+        repo.markEvents(listOf(event), MarkKind.TAKEN)
+        repo.editActualTime(event.id, now - 300_000)
+        assertEquals(now - 300_000, repo.dao.mark(event.id)?.actualAt)
+        assertEquals(now, repo.dao.mark(event.id)?.plannedAt)
+        assertEquals(1_875_000L, repo.dao.medication(med.id)?.stock)
+        repo.changeStock(med.id, StockKind.COUNT, 7_250_000)
+        repo.changeStock(med.id, StockKind.ADD, 125_000)
+        repo.undo(listOf(event.id))
+        assertEquals(7_375_000L, repo.dao.medication(med.id)?.stock)
+        assertEquals(0L, repo.dao.stock().last().delta)
+        assertEquals(125_000L, parseQuantity("0,125"))
+    }
+
+    @Test fun courseDaysIconsAndPackageMemoryPreserveHistoryAndBackup() = runBlocking {
+        val (med, plan) = create()
+        val first = plan.occurrences(day.toEpochDay()).first()
+        repo.markEvents(listOf(first), MarkKind.TAKEN)
+        val start = day.toEpochDay()
+        val end = courseEndDay(start, 3)
+        assertEquals(start + 2, end)
+        assertEquals(start, courseEndDay(start, 1))
+        assertNull(courseEndDay(start, 0))
+        repo.changeStock(med.id, StockKind.ADD, 10_000_000, packageSize = 10)
+        repo.changeStock(med.id, StockKind.ADD, 125_000)
+        repo.saveMedication(med.copy(iconShape = IconShape.BOTTLE, color = 15),
+            plan.copy(dosage = "", startDay = start, endDay = end, courseDays = 3))
+        val current = requireNotNull(repo.dao.currentSchedule(med.id))
+        assertEquals(3, current.courseDays)
+        assertEquals(IconShape.BOTTLE, current.occurrences(start + 2).first().iconShape)
+        assertEquals(med.form, current.occurrences(start + 2).first().form)
+        assertTrue(current.occurrences(start + 3).isEmpty())
+        assertEquals(first, repo.dao.mark(first.id)?.event)
+        assertEquals(10, repo.dao.medication(med.id)?.lastPackageSize)
+
+        repo.updatePreferences { it.copy(popupReminders = true) }
+        val snapshot = repo.snapshot()
+        val output = ByteArrayOutputStream()
+        Backup.write(snapshot, output, null)
+        assertEquals(snapshot, Backup.decode(output.toByteArray(), null))
+
+        fun base64(bytes: ByteArray) = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        val legacyPayload = """{"medications":[],"schedules":[],"marks":[],"stock":[],"preferences":{"id":0,"repeats":2}}"""
+            .encodeToByteArray()
+        val hash = base64(java.security.MessageDigest.getInstance("SHA-256").digest(legacyPayload))
+        val legacy = """{"format":"PillLog","version":1,"payload":"${base64(legacyPayload)}","sha256":"$hash"}"""
+        val preferences = Backup.decode(legacy.encodeToByteArray(), null).preferences
+        assertFalse(preferences.popupReminders)
+        assertEquals(2, preferences.repeats)
+        // Authenticate a version 1 envelope as the old app did.
+        val salt = ByteArray(16) { 3 }
+        val nonce = ByteArray(12) { 7 }
+        val password = "fictional legacy key"
+        val spec = javax.crypto.spec.PBEKeySpec(password.toCharArray(), salt, 310_000, 256)
+        val key = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        val encrypted = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").run {
+            init(javax.crypto.Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"),
+                javax.crypto.spec.GCMParameterSpec(128, nonce))
+            updateAAD("PillLog/1".encodeToByteArray())
+            doFinal(legacyPayload)
+        }
+        val encryptedHash = base64(java.security.MessageDigest.getInstance("SHA-256").digest(encrypted))
+        val oldEncrypted = """{"format":"PillLog","version":1,"payload":"${base64(encrypted)}","sha256":"$encryptedHash","salt":"${base64(salt)}","nonce":"${base64(nonce)}"}"""
+        assertTrue(Backup.requiresPassword(oldEncrypted.encodeToByteArray()))
+        assertEquals(preferences, Backup.decode(oldEncrypted.encodeToByteArray(), password).preferences)
+    }
+
+    @Test fun protectedAndPlainBackupsRoundTripAndBadDataCannotOverwrite() = runBlocking {
+        val (med, plan) = create()
+        val event = plan.occurrences(day.toEpochDay()).first()
+        repo.markEvents(listOf(event), MarkKind.TAKEN)
+        repo.updatePreferences { it.copy(theme = ThemeMode.DARK, repeats = 3) }
+        val original = repo.snapshot()
+        suspend fun export(password: String?) = ByteArrayOutputStream().also { Backup.write(original, it, password) }.toByteArray()
+        val plain = export(null)
+        val protected = export("fictional-passphrase-42")
+        assertFalse(Backup.requiresPassword(plain))
+        assertTrue(Backup.requiresPassword(protected))
+        assertEquals(original, Backup.decode(plain, null))
+        assertTrue(runCatching { Backup.decode(protected, "wrong password") }.isFailure)
+        assertTrue(runCatching { Backup.decode(plain.copyOf(plain.size / 2), null) }.isFailure)
+        val corrupted = plain.decodeToString().replaceFirst(Regex("(?<=\"payload\":\")[A-Za-z0-9]"), "_")
+        assertTrue(runCatching { Backup.decode(corrupted.encodeToByteArray(), null) }.isFailure)
+        assertEquals(original, repo.snapshot())
+        val invalid = original.copy(schedules = original.schedules + original.schedules)
+        assertTrue(runCatching { repo.restore(invalid) }.isFailure)
+        assertEquals(original, repo.snapshot())
+        repo.changeStock(med.id, StockKind.ADD, 42_000)
+        repo.restore(Backup.decode(protected, "fictional-passphrase-42"))
+        assertEquals(original, repo.snapshot())
+    }
+    @Test fun pauseEditAndResumeKeepHistoryAndLeaveTheGapEmpty() = runBlocking {
+        val (med, plan) = create()
+        val date = day.toEpochDay()
+        val event = plan.occurrences(date).first()
+        repo.markEvents(listOf(event), MarkKind.TAKEN)
+
+        repo.saveOptions(med.id) { it.copy(paused = true) }
+        assertEquals(540, repo.nextEvents(now, remindersOnly = false).single().entry.event.minute)
+        assertTrue(repo.nextEvents(now, remindersOnly = true).isEmpty())
+        repo.setSchedulePaused(med.id, true)
+        assertNull(repo.dao.currentSchedule(med.id))
+        assertTrue(repo.nextEvents(now, remindersOnly = false).isEmpty())
+
+        now += 24 * 60 * 60_000L
+        repo.saveMedication(med.copy(name = "Fictional edited on pause"), plan.copy(minutes = listOf(510, 570)))
+        repo.setArchived(med.id, true)
+        repo.setArchived(med.id, false)
+        val paused = requireNotNull(repo.dao.medication(med.id))
+        assertTrue(paused.schedulePaused)
+        assertTrue(paused.paused)
+        assertNull(repo.dao.currentSchedule(med.id))
+        assertEquals(listOf(510, 570), repo.dao.latestSchedule(med.id)?.minutes)
+        val earlier = repo.days(day, day.plusDays(1)).first()
+        assertEquals(event, earlier.getValue(date).single().event)
+        assertEquals(MarkKind.TAKEN, earlier.getValue(date).single().mark?.kind)
+        assertTrue(earlier.getValue(date + 1).isEmpty())
+
+        val snapshot = repo.snapshot()
+        val output = ByteArrayOutputStream()
+        Backup.write(snapshot, output, null)
+        assertEquals(snapshot, Backup.decode(output.toByteArray(), null))
+
+        now += 24 * 60 * 60_000L + 31 * 60_000L
+        repo.setSchedulePaused(med.id, false)
+        assertEquals(listOf(570), repo.days(day.plusDays(2), day.plusDays(2)).first().getValue(date + 2).map { it.event.minute })
+        assertTrue(repo.days(day.plusDays(1), day.plusDays(1)).first().getValue(date + 1).isEmpty())
+        assertEquals(1_875_000L, repo.dao.medication(med.id)?.stock)
+        assertEquals(event, repo.dao.mark(event.id)?.event)
+    }
+
+    @Test fun savedOrderControlsGroupsAndSurvivesReopenAndRestore() = runBlocking {
+        val (first, _) = create("Fictional Alpha")
+        val (second, _) = create("Fictional Beta")
+        repo.saveMedicationOrder(listOf(second.id, first.id))
+        val snapshot = repo.snapshot()
+        val output = ByteArrayOutputStream()
+        Backup.write(snapshot, output, null)
+        db.close()
+        open()
+        val expected = listOf(second.id, first.id)
+        assertEquals(expected, repo.medications.first().map { it.id })
+        assertEquals(expected, repo.days(day, day).first().getValue(day.toEpochDay())
+            .filter { it.event.minute == 480 }.map { it.event.medicationId })
+        repo.saveMedicationOrder(expected.reversed())
+        repo.restore(Backup.decode(output.toByteArray(), null))
+        assertEquals(expected, repo.medications.first().map { it.id })
+    }
+
+    @Test fun futureEventsCannotBeMarkedAndForecastFollowsActualCourseDays() = runBlocking {
+        val (med, plan) = create()
+        val date = day.toEpochDay()
+        val future = plan.occurrences(date).last()
+        assertTrue(repo.markEvents(listOf(future), MarkKind.TAKEN).isEmpty())
+        assertTrue(repo.markEvents(listOf(future), MarkKind.SKIPPED).isEmpty())
+        assertEquals(2_000_000L, repo.dao.medication(med.id)?.stock)
+
+        val schedule = plan.copy(quantity = 125_000, weekdays = 0b0000101, endDay = date + 3)
+        val supply = med.copy(stock = 375_001)
+        val projection = stockForecast(supply, schedule, now, emptyList())
+        assertEquals(StockForecast(3, day.plusDays(3)), projection)
+        assertNull(stockForecast(supply, schedule, now, listOf(schedule.occurrences(date + 1).first().id)))
+        assertNull(stockForecast(supply, schedule.copy(endDay = date + 2), now, emptyList()))
+        assertNull(stockForecast(supply.copy(schedulePaused = true), schedule, now, emptyList()))
+        assertEquals(StockForecast(0, day), stockForecast(supply.copy(stock = 0), schedule, now, emptyList()))
+    }
+
+    @Test fun historyExportsRetainStatusTimeAndEscapeSpreadsheetCells() = runBlocking {
+        val (med, plan) = create("=Fictional formula", listOf(480, 510, 540))
+        val first = plan.occurrences(day.toEpochDay()).first()
+        repo.markEvents(listOf(first), MarkKind.TAKEN)
+        now += 45 * 60_000
+        val rows = historyExportRows(repo.snapshot(), day, day, setOf(med.id), now).toList()
+        assertEquals(listOf(ExportStatus.TAKEN, ExportStatus.UNCONFIRMED, ExportStatus.SCHEDULED), rows.map { it.status })
+        assertEquals(first.dateTime, rows.first().actual)
+        assertNull(rows[1].actual)
+        val columns = listOf("Name", "Planned", "Actual", "Status")
+        val csv = ByteArrayOutputStream()
+        writeHistoryCsv(csv, columns, rows.asSequence()) { it.name }
+        assertTrue(csv.toString(Charsets.UTF_8.name()).contains("'=Fictional formula"))
+        val pdf = ByteArrayOutputStream()
+        writeHistoryPdf(pdf, "Fictional history", day.toString(), columns, rows.asSequence()) { it.name }
+        assertTrue(pdf.toByteArray().take(5).toByteArray().decodeToString().startsWith("%PDF-"))
+    }
+
+    @Test fun lowStockAlertTracksFractionalThresholdAcrossAdjustmentsAndUndo() = runBlocking {
+        val (med, plan) = create()
+        val event = plan.occurrences(day.toEpochDay()).first()
+        repo.saveOptions(med.id) { it.copy(threshold = 1_875_000L) }
+        val successfulPost: (Medication, Preferences) -> Boolean = { _, _ -> true }
+        repo.markEvents(listOf(event), MarkKind.TAKEN)
+        assertEquals(1_875_000L, repo.dao.medication(med.id)?.stock)
+        // Existing installations opt in. A failed post never consumes the episode.
+        assertFalse(repo.postLowStockAlert(med.id, successfulPost))
+        repo.updatePreferences { it.copy(lowStockAlerts = true) }
+        assertFalse(repo.postLowStockAlert(med.id) { _, _ -> false })
+        assertEquals(1, (1..8).map { async { repo.postLowStockAlert(med.id, successfulPost) } }.awaitAll().count { it })
+        assertFalse(repo.snapshot().medications.single().lowStockNotified)
+        db.close()
+        open()
+        assertFalse(repo.postLowStockAlert(med.id, successfulPost))
+        repo.undo(listOf(event.id))
+        assertEquals(2_000_000L, repo.dao.medication(med.id)?.stock)
+        assertFalse(repo.postLowStockAlert(med.id, successfulPost))
+        repo.markEvents(listOf(event), MarkKind.TAKEN)
+        assertTrue(repo.postLowStockAlert(med.id, successfulPost))
+
+        repo.changeStock(med.id, StockKind.ADD, 62_500)
+        assertFalse(repo.postLowStockAlert(med.id, successfulPost))
+        repo.changeStock(med.id, StockKind.COUNT, 1_800_001)
+        assertTrue(repo.postLowStockAlert(med.id, successfulPost))
+        repo.saveOptions(med.id) { it.copy(threshold = 1_800_000) }
+        assertFalse(repo.postLowStockAlert(med.id, successfulPost))
+        repo.saveOptions(med.id) { it.copy(threshold = 1_800_001) }
+        assertTrue(repo.postLowStockAlert(med.id, successfulPost))
+        repo.saveOptions(med.id) { it.copy(threshold = 1_900_000) }
+        assertFalse(repo.postLowStockAlert(med.id, successfulPost))
+    }
+
+}

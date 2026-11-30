@@ -1,0 +1,35 @@
+.toolchain/
+.gradle/
+.kotlin/
+local.properties
+build/
+.idea/
+*.iml
+.DS_Store
+
+# Local APK signing material
+*.jks
+*.keystore
+*.p12
+keystore.properties
+signing.properties
+
+# Local release outputs, credentials and development captures
+/dist/
+/screenshots/
+.env
+.env.*
+*.pem
+*.key
+*.pk8
+*.bks
+*.pfx
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+# PillLog's default export filenames
+PillLog-*.json
+PillLog-history-*.pdf
+PillLog-history-*.csv

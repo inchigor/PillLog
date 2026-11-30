@@ -1,0 +1,73 @@
+package com.pilllog.app
+
+import android.app.Application
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.room.Room
+import com.pilllog.app.data.MIGRATION_1_2
+import com.pilllog.app.data.MIGRATION_2_3
+import com.pilllog.app.data.MIGRATION_3_4
+import com.pilllog.app.data.MIGRATION_4_5
+import com.pilllog.app.data.MIGRATION_5_6
+import com.pilllog.app.data.MIGRATION_6_7
+import com.pilllog.app.data.LocalBackups
+import com.pilllog.app.data.HistoryPreferences
+import com.pilllog.app.data.PillDatabase
+import com.pilllog.app.data.PillRepository
+import com.pilllog.app.reminder.Reminders
+import com.pilllog.app.reminder.LowStockAlerts
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.SerializationException
+
+private val Context.deviceSettings by preferencesDataStore("interface")
+private val historyKey = stringPreferencesKey("history_cards")
+private val expandedKey = booleanPreferencesKey("completed_expanded")
+
+class PillLogApplication : Application() {
+    val repository by lazy {
+        PillRepository(Room.databaseBuilder(this, PillDatabase::class.java, "pilllog.db")
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+            .build())
+    }
+    val reminders by lazy { Reminders(this, repository) }
+    val lowStockAlerts by lazy { LowStockAlerts(this, repository) }
+    override fun onCreate() {
+        super.onCreate()
+        lowStockAlerts.observe(background)
+    }
+
+    val localBackups by lazy { LocalBackups(this) }
+    val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val completedExpanded by lazy {
+        deviceSettings.data.map { it[expandedKey] ?: true }.catch {
+            if (it is IOException) emit(true) else throw it
+        }
+    }
+
+    val historyPreferences by lazy {
+        deviceSettings.data.map { settings ->
+            try {
+                settings[historyKey]?.let { Json.decodeFromString<HistoryPreferences>(it) } ?: HistoryPreferences()
+            } catch (_: SerializationException) {
+                HistoryPreferences()
+            }
+        }.catch { if (it is IOException) emit(HistoryPreferences()) else throw it }
+    }
+
+    suspend fun saveHistoryPreferences(value: HistoryPreferences) {
+        deviceSettings.edit { it[historyKey] = Json.encodeToString(value) }
+    }
+
+    suspend fun setCompletedExpanded(value: Boolean) {
+        deviceSettings.edit { it[expandedKey] = value }
+    }
+}
