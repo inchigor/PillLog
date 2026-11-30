@@ -2,11 +2,11 @@
 
 ## Supported versions
 
-Security fixes are prepared for the latest public release. While the first release is in preparation, use the current default branch to reproduce problems with fictional records.
+Security fixes are prepared for the latest public release.
 
 ## Reporting a vulnerability
 
-Once private reporting is enabled on the public GitHub repository, open **Security → Advisories → Report a vulnerability**. Include the app version, Android version, affected feature, steps using fictional data, and the expected impact.
+On GitHub, open **Security → Advisories → Report a vulnerability**. Include the app version, Android version, affected feature, steps using fictional data, and the expected impact.
 
 Keep exploitable details, real medication records, backup files, credentials, and identifiers out of public issues. If the private form is unavailable, ask the maintainer for a private channel in a public issue without including vulnerability details. The maintainer should acknowledge reports, coordinate fixes, and agree on disclosure timing with reporters.
 

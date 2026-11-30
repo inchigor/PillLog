@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased · 1.0.0
+## 1.0.0 · 2026-11-30
 
 - Offline Android medication journal with light and dark themes and English and Russian interfaces.
 - Scheduled intakes, confirmation and undo, seven-day history cards, and a detailed journal.

@@ -4,7 +4,7 @@
 
 [English](README.md) · [Сборка и установка](docs/build.md) · [Приватность](PRIVACY.md) · [История изменений](CHANGELOG.md)
 
-PillLog бесплатен и открыт. Все функции доступны без рекламы, аккаунтов, подписок и платных ограничений. Добровольная поддержка через GitHub не влияет на доступ к функциям.
+PillLog бесплатен и открыт. Все функции доступны без рекламы, аккаунтов, подписок и платных ограничений.
 
 ## Возможности
 
@@ -29,6 +29,6 @@ PillLog сохраняет введённые данные. В приложен�
 
 ## Установка и обновления
 
-Первый публичный выпуск готовится. Подписанные APK будут доступны в GitHub Releases. После публикации можно скачать APK и сверить файл SHA-256 или добавить адрес публичного репозитория PillLog в [ObtainX](https://github.com/bikram-agarwal/ObtainX). Подробнее в [инструкции по установке и проверке подписи](docs/build.md#installing-and-updating).
+Скачайте подписанный APK из [GitHub Releases](https://github.com/inchigor/PillLog/releases/latest) и проверьте его по файлу SHA-256. Для обновлений добавьте адрес `https://github.com/inchigor/PillLog` в [ObtainX](https://github.com/bikram-agarwal/ObtainX). Подробнее в [инструкции по установке и проверке подписи](docs/build.md#installing-and-updating).
 
 PillLog распространяется под [GPL-3.0-only](LICENSE). У библиотек остаются свои [лицензии и уведомления](licenses/NOTICE.md). Для сообщений об уязвимостях используйте приватный канал, описанный в [SECURITY.md](SECURITY.md).

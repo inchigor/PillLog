@@ -4,7 +4,7 @@
 
 [Русский](README.ru.md) · [Build and install](docs/build.md) · [Privacy](PRIVACY.md) · [Changelog](CHANGELOG.md)
 
-PillLog is free and open source. Every feature is available without ads, accounts, subscriptions, or paid limits. Voluntary support through GitHub is independent of the app and never unlocks features.
+PillLog is free and open source. Every feature is available without ads, accounts, subscriptions, or paid limits.
 
 ## What you can do
 
@@ -29,7 +29,7 @@ All names, schedules, and intake records shown here are fictional emulator fixtu
 
 ## Installation and updates
 
-The first public release is in preparation. Published builds will be signed APKs in GitHub Releases. After publication, download the APK and verify its SHA-256 using the matching checksum file, or add the public PillLog repository URL to [ObtainX](https://github.com/bikram-agarwal/ObtainX) for updates. See [installation and signature verification](docs/build.md#installing-and-updating).
+Download the signed APK from [GitHub Releases](https://github.com/inchigor/PillLog/releases/latest) and verify it with the matching SHA-256 file. For updates, add `https://github.com/inchigor/PillLog` to [ObtainX](https://github.com/bikram-agarwal/ObtainX). See [installation and signature verification](docs/build.md#installing-and-updating).
 
 ## Source and license
 
