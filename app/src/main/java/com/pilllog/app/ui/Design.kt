@@ -6,6 +6,7 @@ import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,6 +28,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -95,16 +97,47 @@ fun PillTheme(darkMode: Boolean, content: @Composable () -> Unit) =
 @Composable fun successWash() = if (MaterialTheme.colorScheme.background == dark.background) Color(0xFF243A33) else Color(0xFFE7F4ED)
 @Composable fun warningInk() = if (MaterialTheme.colorScheme.background == dark.background) Color(0xFFFFC68C) else Color(0xFF894819)
 
-private val medColors = listOf(0xFF7658C7, 0xFF278776, 0xFFB95245, 0xFF3C70C4, 0xFF99650A, 0xFFAB507B,
-    0xFF45774A, 0xFF65696D, 0xFFAA581E, 0xFF874051, 0xFF39738C,
-    0xFF6D7436, 0xFF77584A, 0xFF59698B, 0xFF81538D, 0xFF29736B,
+// The first 16 entries are stored in existing medications, schedules and history.
+private val legacyMedicationColors = listOf(
+    0xFF7658C7 to R.string.color_violet, 0xFF278776 to R.string.color_teal,
+    0xFFB95245 to R.string.color_coral, 0xFF3C70C4 to R.string.color_blue,
+    0xFF99650A to R.string.color_amber, 0xFFAB507B to R.string.color_rose,
+    0xFF45774A to R.string.color_green, 0xFF65696D to R.string.color_gray,
+    0xFFAA581E to R.string.color_orange, 0xFF874051 to R.string.color_burgundy,
+    0xFF39738C to R.string.color_sky, 0xFF6D7436 to R.string.color_olive,
+    0xFF77584A to R.string.color_brown, 0xFF59698B to R.string.color_slate,
+    0xFF81538D to R.string.color_plum, 0xFF29736B to R.string.color_jade,
 )
-fun medicationColor(index: Int): Color = Color(medColors[index.coerceIn(medColors.indices)])
-val colorLabels = listOf(R.string.color_violet, R.string.color_teal, R.string.color_coral, R.string.color_blue, R.string.color_amber, R.string.color_rose,
-    R.string.color_green, R.string.color_gray, R.string.color_orange, R.string.color_burgundy,
-    R.string.color_sky, R.string.color_olive, R.string.color_brown, R.string.color_slate,
-    R.string.color_plum, R.string.color_jade,
+private val selectableMedicationColors = listOf(
+    R.string.palette_light to listOf(
+        0xFFFFFFFF to R.string.color_white, 0xFFFFF1CE to R.string.color_cream,
+        0xFFFFF391 to R.string.color_pale_yellow, 0xFFD4EF9C to R.string.color_pale_lime,
+        0xFFA9DDF5 to R.string.color_pale_blue, 0xFFF5BFD8 to R.string.color_pale_pink,
+        0xFFDCC6F1 to R.string.color_lavender, 0xFFD5D8DB to R.string.color_silver,
+    ),
+    R.string.palette_bright to listOf(
+        0xFFFFD600 to R.string.color_yellow, 0xFF9BDC24 to R.string.color_lime,
+        0xFF36B95C to R.string.color_leaf_green, 0xFF22B8B3 to R.string.color_turquoise,
+        0xFF3989ED to R.string.color_azure, 0xFF9560DD to R.string.color_amethyst,
+        0xFFEF69A4 to R.string.color_pink, 0xFFF48C30 to R.string.color_tangerine,
+    ),
+    R.string.palette_deep to listOf(
+        0xFFCB4949 to R.string.color_red, 0xFF42784A to R.string.color_forest,
+        0xFF286D82 to R.string.color_deep_teal, 0xFF345AB0 to R.string.color_cobalt,
+        0xFF734C97 to R.string.color_deep_purple, 0xFF963D63 to R.string.color_wine,
+        0xFF986A4D to R.string.color_cinnamon, 0xFF60666D to R.string.color_graphite,
+    ),
 )
+private val medicationColors = legacyMedicationColors + selectableMedicationColors.flatMap { it.second }
+internal val medicationColorGroups = selectableMedicationColors.mapIndexed { index, (label, colors) ->
+    val start = legacyMedicationColors.size + index * colors.size
+    label to (start until start + colors.size)
+}
+internal const val DEFAULT_MEDICATION_COLOR = 29
+
+internal fun medicationColor(index: Int): Color = Color(medicationColors[index.coerceIn(medicationColors.indices)].first)
+@StringRes internal fun medicationColorLabel(index: Int): Int = medicationColors[index.coerceIn(medicationColors.indices)].second
+internal fun medicationColorInk(color: Color): Color = if (color.luminance() > .179f) Color.Black else Color.White
 
 @StringRes fun formLabel(form: Form) = when (form) {
     Form.CAPSULE -> R.string.form_capsule
@@ -145,8 +178,14 @@ val colorLabels = listOf(R.string.color_violet, R.string.color_teal, R.string.co
 fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, iconShape: IconShape? = null) {
     val isDark = MaterialTheme.colorScheme.background == dark.background
     val base = medicationColor(index)
-    val ink = if (isDark) androidx.compose.ui.graphics.lerp(base, Color.White, .38f) else base
-    Canvas(Modifier.size(size.dp).background(base.copy(alpha = if (isDark) .23f else .12f), RoundedCornerShape(cornerRadius))) {
+    val legacy = index in legacyMedicationColors.indices
+    val ink = if (!legacy) medicationColorInk(base)
+        else if (isDark) androidx.compose.ui.graphics.lerp(base, Color.White, .38f) else base
+    val tile = RoundedCornerShape(cornerRadius)
+    val fill = if (legacy) base.copy(alpha = if (isDark) .23f else .12f) else base
+    Canvas(Modifier.size(size.dp).background(fill, tile).then(
+        if (legacy) Modifier else Modifier.border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = .65f), tile),
+    )) {
         val unit = this.size.width / 40
         fun p(x: Float, y: Float) = Offset(x * unit, y * unit)
         fun s(w: Float, h: Float) = Size(w * unit, h * unit)

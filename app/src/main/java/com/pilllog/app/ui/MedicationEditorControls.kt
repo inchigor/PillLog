@@ -18,14 +18,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pilllog.app.R
 import com.pilllog.app.data.Form
@@ -61,56 +61,93 @@ fun MedicationField(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+private val selectableShapes = listOf(
+    IconShape.CAPSULE, IconShape.SCORED, IconShape.OVAL, IconShape.DRAGEE,
+    IconShape.DROPS, IconShape.SPRAY, IconShape.INJECTION, IconShape.POWDER,
+    IconShape.SOLUTION, IconShape.BOTTLE, IconShape.OTHER,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MedicationAppearanceSheet(shape: IconShape, color: Int, onDismiss: () -> Unit, onApply: (IconShape, Int) -> Unit) {
+fun MedicationAppearanceSheet(
+    name: String, shape: IconShape, color: Int, onDismiss: () -> Unit, onApply: (IconShape, Int) -> Unit,
+) {
     var selectedShape by rememberSaveable { mutableStateOf(shape) }
     var selectedColor by rememberSaveable { mutableIntStateOf(color) }
+    val tileHeight = with(LocalDensity.current) { maxOf(60.dp, 40.dp + MaterialTheme.typography.labelSmall.lineHeight.toDp()) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.med_appearance), style = MaterialTheme.typography.titleLarge)
-            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(16.dp))
-                .padding(10.dp), contentAlignment = Alignment.Center) {
-                FormIcon(Form.OTHER, selectedColor, size = 74, cornerRadius = 18.dp, iconShape = selectedShape)
+            Row(
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(13.dp)).padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FormIcon(Form.OTHER, selectedColor, size = 36, cornerRadius = 10.dp, iconShape = selectedShape)
+                Text(name.ifBlank { stringResource(R.string.new_medication) }, style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             SectionLabel(stringResource(R.string.icon_shape))
-            IconShape.entries.chunked(4).forEach { shapes ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            selectableShapes.chunked(4).forEach { shapes ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     shapes.forEach { item ->
                         val selected = item == selectedShape
-                        val shape = RoundedCornerShape(12.dp)
-                        Column(Modifier.weight(1f).clip(shape)
+                        val tile = RoundedCornerShape(12.dp)
+                        val label = when (item) {
+                            IconShape.SCORED -> R.string.picker_round
+                            IconShape.OVAL -> R.string.picker_oval
+                            IconShape.DRAGEE -> R.string.picker_dragee
+                            IconShape.OTHER -> R.string.picker_other
+                            else -> iconLabel(item)
+                        }
+                        Column(Modifier.weight(1f).height(tileHeight).clip(tile)
                             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)
-                            .then(if (selected) Modifier.border(1.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
+                            .then(if (selected) Modifier.border(1.dp, MaterialTheme.colorScheme.primary, tile) else Modifier)
                             .selectable(selected, role = Role.RadioButton) { selectedShape = item }
-                            .heightIn(min = 56.dp).padding(horizontal = 2.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            FormIcon(Form.OTHER, selectedColor, size = 28, cornerRadius = 8.dp, iconShape = item)
-                            Text(stringResource(iconLabel(item)), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+                            .padding(horizontal = 3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
+                            FormIcon(Form.OTHER, selectedColor, size = 26, cornerRadius = 8.dp, iconShape = item)
+                            Text(stringResource(label), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
+                                softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     repeat(4 - shapes.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
             SectionLabel(stringResource(R.string.color))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                colorLabels.forEachIndexed { index, label ->
-                    val selected = selectedColor == index
-                    val description = stringResource(label)
-                    Box(Modifier.size(48.dp).clip(CircleShape).selectable(selected, role = Role.RadioButton) { selectedColor = index }
-                        .semantics { contentDescription = description },
-                        contentAlignment = Alignment.Center) {
-                        if (selected) Box(Modifier.size(43.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape))
-                        Box(Modifier.size(33.dp).background(medicationColor(index), CircleShape), contentAlignment = Alignment.Center) {
-                            if (selected) Icon(Icons.Default.Check, null, Modifier.size(17.dp), tint = if (medicationColor(index).luminance() > .179f) Color.Black else Color.White)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val columns = if (maxWidth >= 384.dp) 8 else 4
+                Column {
+                    medicationColorGroups.forEach { (group, colors) ->
+                        Text(stringResource(group), style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        colors.toList().chunked(columns).forEach { row ->
+                            Row(Modifier.fillMaxWidth()) {
+                                row.forEach { index ->
+                                    val selected = selectedColor == index
+                                    val description = stringResource(medicationColorLabel(index))
+                                    val swatch = medicationColor(index)
+                                    Box(Modifier.weight(1f).height(48.dp).clip(CircleShape)
+                                        .selectable(selected, role = Role.RadioButton) { selectedColor = index }
+                                        .semantics { contentDescription = description },
+                                        contentAlignment = Alignment.Center) {
+                                        if (selected) Box(Modifier.size(43.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape))
+                                        Box(Modifier.size(34.dp).background(swatch, CircleShape)
+                                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                                            contentAlignment = Alignment.Center) {
+                                            if (selected) Icon(Icons.Default.Check, null, Modifier.size(17.dp), tint = medicationColorInk(swatch))
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
             Button(onClick = { onApply(selectedShape, selectedColor) }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.apply_choice))
+                Text(stringResource(R.string.appearance_done))
             }
         }
     }

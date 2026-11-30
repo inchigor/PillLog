@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased · 1.0.3
+
+- Refine the medication appearance editor with a compact preview, 11 selectable shapes and 24 colors. Existing medication appearances are preserved.
+
 ## 1.0.2 · 2026-11-30
 
 - Let users record an intake already taken before its scheduled time on Today, after an explicit confirmation. Undo restores the upcoming reminder.

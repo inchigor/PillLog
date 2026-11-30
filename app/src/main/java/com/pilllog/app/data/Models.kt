@@ -29,7 +29,7 @@ val Form.defaultIcon: IconShape get() = when (this) {
     Form.SACHET, Form.GRAM -> IconShape.POWDER
 }
 
-const val MEDICATION_COLOR_COUNT = 16
+const val MEDICATION_COLOR_COUNT = 40
 val PACKAGE_SIZES = listOf(10, 20, 30, 60)
 
 fun courseEndDay(start: Long, days: Int): Long? {

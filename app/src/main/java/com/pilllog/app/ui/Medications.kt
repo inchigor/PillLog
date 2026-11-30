@@ -356,7 +356,7 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
     var form by rememberSaveable { mutableStateOf(med?.form ?: Form.CAPSULE) }
     var iconShape by rememberSaveable { mutableStateOf(med?.iconShape) }
     var chooseForm by rememberSaveable { mutableStateOf(false) }
-    var color by rememberSaveable { mutableIntStateOf(med?.color ?: 0) }
+    var color by rememberSaveable { mutableIntStateOf(med?.color ?: DEFAULT_MEDICATION_COLOR) }
     var dosage by rememberSaveable { mutableStateOf(schedule?.dosage.orEmpty()) }
     var amount by rememberSaveable { mutableStateOf(schedule?.let { quantityString(it.quantity) }.orEmpty()) }
     var notes by rememberSaveable { mutableStateOf(med?.notes.orEmpty()) }
@@ -387,7 +387,7 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
     val id = rememberSaveable { med?.id ?: UUID.randomUUID().toString() }
     val parsed = parseQuantity(amount)
     val initial = if (opening.isBlank()) 0L else parseQuantity(opening)
-    val dirty = name != med?.name.orEmpty() || form != (med?.form ?: Form.CAPSULE) || color != (med?.color ?: 0) || iconShape != med?.iconShape ||
+    val dirty = name != med?.name.orEmpty() || form != (med?.form ?: Form.CAPSULE) || color != (med?.color ?: DEFAULT_MEDICATION_COLOR) || iconShape != med?.iconShape ||
         dosage != schedule?.dosage.orEmpty() || amount != schedule?.let { quantityString(it.quantity) }.orEmpty() ||
         notes != med?.notes.orEmpty() || start != originalStart || end != schedule?.endDay || duration != schedule?.courseDays ||
         (courseMode == CourseMode.DAYS && end == null) ||
@@ -412,7 +412,7 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
                             FormIcon(form, color, cornerRadius = 10.dp, iconShape = iconShape)
                             Box(Modifier.weight(1f)) {
                                 SettingRow(stringResource(R.string.med_appearance),
-                                    stringResource(R.string.appearance_summary, stringResource(iconLabel(iconShape ?: form.defaultIcon)), stringResource(colorLabels[color]))) {
+                                    stringResource(R.string.appearance_summary, stringResource(iconLabel(iconShape ?: form.defaultIcon)), stringResource(medicationColorLabel(color)))) {
                                     focus.clearFocus()
                                     keyboard?.hide()
                                     appearance = true
@@ -513,7 +513,7 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
             Text(stringResource(R.string.save))
         }
     }
-    if (appearance) MedicationAppearanceSheet(iconShape ?: form.defaultIcon, color, onDismiss = { appearance = false }) { pickedShape, pickedColor ->
+    if (appearance) MedicationAppearanceSheet(name, iconShape ?: form.defaultIcon, color, onDismiss = { appearance = false }) { pickedShape, pickedColor ->
         iconShape = pickedShape.takeUnless { it == form.defaultIcon }
         color = pickedColor
         appearance = false

@@ -121,6 +121,21 @@ class RepositoryTest {
         assertEquals(125_000L, parseQuantity("0,125"))
     }
 
+    @Test fun appearancePaletteRoundTripsWithoutReassigningLegacyColorsOrShapes() = runBlocking {
+        val (_, plan) = create()
+        val snapshot = repo.snapshot()
+        for (color in 0 until MEDICATION_COLOR_COUNT) {
+            val shape = if (color % 2 == 0) IconShape.ROUND else IconShape.OBLONG
+            val data = snapshot.copy(
+                medications = listOf(snapshot.medications.single().copy(color = color, iconShape = shape)),
+                schedules = listOf(plan.copy(color = color, iconShape = shape)),
+            )
+            val output = ByteArrayOutputStream()
+            Backup.write(data, output, null)
+            assertEquals(data, Backup.decode(output.toByteArray(), null))
+        }
+    }
+
     @Test fun courseDaysIconsAndPackageMemoryPreserveHistoryAndBackup() = runBlocking {
         val (med, plan) = create()
         val first = plan.occurrences(day.toEpochDay()).first()
