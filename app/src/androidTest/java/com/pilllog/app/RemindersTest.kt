@@ -9,6 +9,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pilllog.app.data.*
+import com.pilllog.app.reminder.ReminderGroup
 import com.pilllog.app.reminder.Reminders
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -54,6 +55,7 @@ class RemindersTest {
             repo.saveMedication(med, Schedule("", med.id, med.name, med.form, med.color, "Fictional text",
                 1_000_000, day, day, 127, listOf(minute), 0), openingStock = 3_000_000)
             val event = requireNotNull(repo.dao.currentSchedule(med.id)).occurrences(day).single()
+            val group = ReminderGroup(event.day, event.minute)
 
             reminders.refresh()
             val first = requireNotNull(repo.dao.delivery(event.id))
@@ -61,7 +63,7 @@ class RemindersTest {
             assertEquals(clock + 5 * 60_000L, first.nextAt)
             suspend fun awaitReminder(ongoing: Boolean): Notification = withTimeout(3_000) {
                 while (true) {
-                    val notification = notifications.activeNotifications.firstOrNull { it.tag == event.id }?.notification
+                    val notification = notifications.activeNotifications.firstOrNull { it.tag == group.tag }?.notification
                     if (notification != null && (notification.flags and Notification.FLAG_ONGOING_EVENT != 0) == ongoing) {
                         return@withTimeout notification
                     }
@@ -70,20 +72,21 @@ class RemindersTest {
                 error("Unreachable")
             }
             suspend fun awaitRemoval() = withTimeout(3_000) {
-                while (notifications.activeNotifications.any { it.tag == event.id }) delay(25)
+                while (notifications.activeNotifications.any { it.tag == group.tag }) delay(25)
             }
 
             val notification = awaitReminder(ongoing = true)
-            assertEquals(context.getString(R.string.app_name), notification.extras.getString(Notification.EXTRA_TITLE))
+            assertEquals(1, notification.number)
+            assertFalse(notification.extras.toString().contains(med.name))
             assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
             assertEquals(2, notification.actions.size)
             assertNull(notification.publicVersion.actions)
             if (Build.VERSION.SDK_INT >= 31) assertTrue(notification.actions.first().isAuthenticationRequired)
-            assertEquals(event, reminders.pendingIntake(event.id))
+            assertEquals(listOf(event), reminders.pendingIntakes(group))
             assertNull(repo.dao.mark(event.id))
             assertEquals(3_000_000L, repo.dao.medication(med.id)?.stock)
 
-            val posted = notifications.activeNotifications.first { it.tag == event.id }
+            val posted = notifications.activeNotifications.first { it.tag == group.tag }
             assertNotNull(posted.notification.deleteIntent)
             notifications.cancel(posted.tag, posted.id)
             reminders.dismissed(event.id)
@@ -91,7 +94,7 @@ class RemindersTest {
             reminders.refresh()
             assertEquals(first, repo.dao.delivery(event.id))
             assertNull(repo.dao.mark(event.id))
-            assertFalse(notifications.activeNotifications.any { it.tag == event.id })
+            assertFalse(notifications.activeNotifications.any { it.tag == group.tag })
 
             clock = requireNotNull(first.nextAt)
             reminders.refresh()
@@ -141,12 +144,140 @@ class RemindersTest {
             repo.markEvents(listOf(event), MarkKind.TAKEN)
             reminders.refresh()
             assertNull(repo.dao.delivery(event.id))
-            assertNull(reminders.pendingIntake(event.id))
+            assertTrue(reminders.pendingIntakes(group).isEmpty())
             assertEquals(2_000_000L, repo.dao.medication(med.id)?.stock)
             awaitRemoval()
             clock += 5 * 60_000L
             reminders.refresh()
-            assertFalse(notifications.activeNotifications.any { it.tag == event.id })
+            assertFalse(notifications.activeNotifications.any { it.tag == group.tag })
+        } finally {
+            try {
+                repo.updatePreferences { it.copy(reminders = false) }
+                reminders.refresh()
+            } finally {
+                database.close()
+            }
+        }
+    }
+
+    @Test fun groupedDeliveryKeepsIndividualRepeatsAndRefreshesAfterPartialConfirmation() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val database = Room.inMemoryDatabaseBuilder(context, PillDatabase::class.java).build()
+        val date = localDateTime(System.currentTimeMillis()).toLocalDate().plusDays(1)
+        var clock = date.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val repo = PillRepository(database) { clock }
+        val reminders = Reminders(context, repo) { clock }
+        val group = ReminderGroup(date.toEpochDay(), 600)
+        try {
+            repo.updatePreferences { it.copy(sound = false, vibration = false, privateNotifications = false) }
+            val events = listOf(5, 10).mapIndexed { index, interval ->
+                val med = Medication(UUID.randomUUID().toString(), "Sample medication ${index + 1}",
+                    Form.TABLET, index, stockEnabled = true, repeats = 2, repeatMinutes = interval)
+                repo.saveMedication(med, Schedule("", med.id, med.name, med.form, med.color, "",
+                    1_000_000, group.day, group.day, 127, listOf(group.minute), 0), openingStock = 3_000_000)
+                requireNotNull(repo.dao.currentSchedule(med.id)).occurrences(group.day).single()
+            }
+            val (first, second) = events
+            suspend fun awaitCount(count: Int): Notification = withTimeout(3_000) {
+                while (true) {
+                    val posted = manager.activeNotifications.filter { it.id == 17 }
+                    val notification = posted.singleOrNull { it.tag == group.tag && it.notification.number == count }
+                    if (notification != null) {
+                        assertEquals(1, posted.size)
+                        return@withTimeout notification.notification
+                    }
+                    delay(25)
+                }
+                error("Unreachable")
+            }
+            reminders.refresh()
+            val initial = awaitCount(2)
+            assertEquals(group.tag, initial.group)
+            val names = initial.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
+            assertTrue(events.all { names.contains(it.name) })
+            assertNull(initial.publicVersion.actions)
+            assertEquals(clock + 5 * 60_000L, reminders.nextScheduled.value)
+            clock += 5 * 60_000L
+            reminders.refresh()
+            assertEquals(2, repo.dao.delivery(first.id)?.sent)
+            assertEquals(1, repo.dao.delivery(second.id)?.sent)
+            assertEquals(2, awaitCount(2).number)
+            val repeatsAfterPartial = repo.dao.delivery(second.id)
+
+            assertEquals(listOf(first.id), reminders.confirm(group, setOf(first.id, "stale-selection")))
+            assertTrue(reminders.confirm(group, setOf(first.id)).isEmpty())
+            assertEquals(2_000_000L, repo.dao.medication(first.medicationId)?.stock)
+            assertEquals(listOf(second), reminders.pendingIntakes(group))
+            assertEquals(repeatsAfterPartial, repo.dao.delivery(second.id))
+            assertEquals(second.name, awaitCount(1).extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString())
+            val restored = repo.undo(listOf(first.id))
+            assertEquals(listOf(first.id), restored)
+            reminders.refresh(restored)
+            assertEquals(3_000_000L, repo.dao.medication(first.medicationId)?.stock)
+            awaitCount(2)
+
+            repo.updatePreferences { it.copy(privateNotifications = true) }
+            reminders.refresh()
+            val privateNotification = withTimeout(3_000) {
+                while (true) {
+                    val current = awaitCount(2)
+                    if (current.visibility == Notification.VISIBILITY_PRIVATE) return@withTimeout current
+                    delay(25)
+                }
+                error("Unreachable")
+            }
+            assertNull(privateNotification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
+            assertTrue(reminders.snooze(group.tag, 10))
+            assertTrue(reminders.pendingIntakes(group).isEmpty())
+            assertEquals(clock + 10 * 60_000L, reminders.nextScheduled.value)
+            events.forEach { assertTrue(requireNotNull(repo.dao.delivery(it.id)).snoozed) }
+            clock += 10 * 60_000L
+            reminders.refresh()
+            awaitCount(2)
+            assertEquals(2, repo.dao.delivery(first.id)?.sent)
+            assertEquals(1, repo.dao.delivery(second.id)?.sent)
+            assertEquals(2, reminders.confirm(group, events.map { it.id }.toSet()).size)
+            assertNull(reminders.nextScheduled.value)
+            withTimeout(3_000) {
+                while (manager.activeNotifications.any { it.tag == group.tag }) delay(25)
+            }
+        } finally {
+            try {
+                repo.updatePreferences { it.copy(reminders = false) }
+                reminders.refresh()
+            } finally {
+                database.close()
+            }
+        }
+    }
+
+    @Test fun firstGroupedRefreshRestoresRecentLegacyDeliveriesWithoutSpendingRepeats() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val database = Room.inMemoryDatabaseBuilder(context, PillDatabase::class.java).build()
+        val date = localDateTime(System.currentTimeMillis()).toLocalDate().plusDays(1)
+        val group = ReminderGroup(date.toEpochDay(), 600)
+        val now = group.timestamp() + 60_000
+        val repo = PillRepository(database) { group.timestamp() }
+        val reminders = Reminders(context, repo) { now }
+        val state = context.getSharedPreferences("reminder_delivery", Context.MODE_PRIVATE)
+        try {
+            repo.updatePreferences { it.copy(sound = false, vibration = false) }
+            val oldRows = (1..2).map { index ->
+                val med = Medication(UUID.randomUUID().toString(), "Legacy sample $index", Form.TABLET, index)
+                repo.saveMedication(med, Schedule("", med.id, med.name, med.form, med.color, "",
+                    1_000_000, group.day, group.day, 127, listOf(group.minute), 0))
+                val event = requireNotNull(repo.dao.currentSchedule(med.id)).occurrences(group.day).single()
+                Delivery(event.id, group.day, 1, now + 300_000).also { repo.dao.saveDelivery(it) }
+            }
+            state.edit().remove("grouped_notifications").commit()
+            reminders.refresh()
+            withTimeout(3_000) {
+                while (manager.activeNotifications.none { it.tag == group.tag && it.notification.number == 2 }) delay(25)
+            }
+            assertEquals(oldRows.toSet(), repo.dao.deliveries().toSet())
+            assertEquals(now + 300_000, reminders.nextScheduled.value)
         } finally {
             try {
                 repo.updatePreferences { it.copy(reminders = false) }
@@ -225,6 +356,7 @@ class RemindersTest {
             repo.saveMedication(med, Schedule("", med.id, med.name, med.form, med.color, "",
                 1_000_000, day, day, 127, listOf(23 * 60 + 53), 0))
             val event = requireNotNull(repo.dao.currentSchedule(med.id)).occurrences(day).single()
+            val group = ReminderGroup(event.day, event.minute)
             reminders.refresh()
             val first = requireNotNull(repo.dao.delivery(event.id))
             assertEquals(1, first.sent)
@@ -240,7 +372,7 @@ class RemindersTest {
             assertEquals(last.copy(nextAt = null), repo.dao.delivery(event.id))
             assertNull(repo.dao.mark(event.id))
             withTimeout(3_000) {
-                while (notifications.activeNotifications.any { it.tag == event.id }) delay(25)
+                while (notifications.activeNotifications.any { it.tag == group.tag }) delay(25)
             }
         } finally {
             try {

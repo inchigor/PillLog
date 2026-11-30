@@ -24,7 +24,7 @@ import com.pilllog.app.PillLogApplication
 import com.pilllog.app.R
 import com.pilllog.app.data.*
 import com.pilllog.app.reminder.ReminderAccess
-import com.pilllog.app.reminder.ReminderIntakeRequest
+import com.pilllog.app.reminder.ReminderGroupRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -57,10 +57,10 @@ class UiActions(
         }
     }
 
-    fun refreshReminders() {
+    fun refreshReminders(restored: List<String> = emptyList()) {
         app.background.launch {
             try {
-                app.reminders.refresh()
+                app.reminders.refresh(restored)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -104,8 +104,7 @@ class UiActions(
     }
 
     fun undo(ids: List<String>, onSuccess: () -> Unit = {}) = update(R.string.status_reopened) {
-        repo.undo(ids)
-        refreshReminders()
+        refreshReminders(repo.undo(ids))
         onSuccess()
     }
 }
@@ -113,10 +112,10 @@ class UiActions(
 @Composable
 fun PillApp(
     app: PillLogApplication,
-    reminderRequest: ReminderIntakeRequest? = null,
+    reminderRequest: ReminderGroupRequest? = null,
     stockRequest: String? = null,
     onStockRequestHandled: () -> Unit = {},
-    onReminderRequestHandled: (ReminderIntakeRequest) -> Unit = {},
+    onReminderRequestHandled: (ReminderGroupRequest) -> Unit = {},
 ) {
     val activity = LocalActivity.current
     val context = LocalContext.current
@@ -184,26 +183,11 @@ fun PillApp(
     var historyDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var historyJournal by rememberSaveable { mutableStateOf(false) }
     var historyMed by rememberSaveable { mutableStateOf<String?>(null) }
-    var reminderEvent by remember { mutableStateOf<Event?>(null) }
     LaunchedEffect(reminderRequest) {
         val request = reminderRequest ?: return@LaunchedEffect
-        val event = try {
-            app.reminders.pendingIntake(request.eventId)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            ui.message(R.string.error_generic)
-            onReminderRequestHandled(request)
-            return@LaunchedEffect
-        }
-        onReminderRequestHandled(request)
-        if (event == null) {
-            ui.message(R.string.reminder_intake_unavailable)
-        } else {
-            day = event.day
-            routes = listOf("today")
-            reminderEvent = event
-        }
+        confirmation = null
+        day = request.group.day
+        routes = listOf("today")
     }
     LaunchedEffect(stockRequest) {
         val request = stockRequest ?: return@LaunchedEffect
@@ -333,8 +317,8 @@ fun PillApp(
                             "today" -> TodayScreen(
                                 ui, selectedDay, today, clock, meds,
                                 onDay = { day = it.toEpochDay().takeUnless { d -> d == today.toEpochDay() } },
-                                onAdd = { go("edit") }, reminderEvent = reminderEvent,
-                                onReminderEventConsumed = { reminderEvent = null },
+                                onAdd = { go("edit") }, reminderRequest = reminderRequest,
+                                onReminderRequestHandled = onReminderRequestHandled,
                             )
                             "history" -> HistoryScreen(
                                 ui, historyDay?.let(LocalDate::ofEpochDay) ?: today, today, clock, meds, schedulesById, historyPrefs, historyMed,

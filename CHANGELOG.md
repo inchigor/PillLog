@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased · 1.0.4
+
+- Group reminders by scheduled date and time. Mark selected intakes in a dedicated confirmation panel or snooze the group.
+- Tap a reminder to open and highlight its time on Today.
+
 ## 1.0.3 · 2026-11-30
 
 - Refine the medication appearance editor with a compact preview, 11 selectable shapes and 24 colors. Existing medication appearances are preserved.

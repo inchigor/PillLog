@@ -21,8 +21,16 @@
             </intent-filter>
         </activity>
         <activity android:name=".reminder.ReminderIntakeActivity"
-            android:exported="false" android:launchMode="singleTop"/>
-        <activity android:name=".reminder.SnoozeReminderActivity" android:exported="false"/>
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:taskAffinity="${applicationId}.reminders"
+            android:theme="@style/ReminderPanelTheme"/>
+        <activity android:name=".reminder.SnoozeReminderActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="${applicationId}.reminders"
+            android:theme="@style/ReminderPanelTheme"/>
         <service android:name=".data.LocalBackupJob" android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE"/>
         <receiver android:name=".reminder.ReminderReceiver" android:exported="false">

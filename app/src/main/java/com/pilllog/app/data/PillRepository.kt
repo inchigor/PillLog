@@ -116,6 +116,7 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
 
     suspend fun markEvents(
         events: List<Event>, kind: MarkKind, actualAt: Long? = null, allowEarlyToday: Boolean = false,
+        preserveDelivery: Boolean = false,
     ): List<String> =
         database.withTransaction {
             val at = now()
@@ -135,7 +136,7 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
                     live.id, live.medicationId, live.day, live, live.timestamp(), kind,
                     if (kind == MarkKind.TAKEN) actualAt ?: at else null, at, debit,
                 )))
-                dao.deleteDelivery(live.id)
+                if (!preserveDelivery) dao.deleteDelivery(live.id)
                 live.id
             }
         }
@@ -147,9 +148,9 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
         dao.insertMarks(listOf(mark.copy(actualAt = actualAt)))
     }
 
-    suspend fun undo(ids: List<String>) = database.withTransaction {
-        ids.distinct().forEach { id ->
-            val mark = dao.mark(id) ?: return@forEach
+    suspend fun undo(ids: List<String>): List<String> = database.withTransaction {
+        ids.distinct().mapNotNull { id ->
+            val mark = dao.mark(id) ?: return@mapNotNull null
             mark.debitId?.let { debitId ->
                 val med = checkNotNull(dao.medication(mark.medicationId))
                 val lastCount = dao.lastCount(med.id) ?: 0
@@ -161,9 +162,14 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
             if (mark.recordedAt < mark.plannedAt) {
                 // An early intake had no initial delivery. Let reconciliation schedule it again.
                 dao.deleteDelivery(id)
+                null
+            } else if (dao.delivery(id) != null) {
+                // Notification confirmation preserves the original repeat budget.
+                id
             } else {
                 // Suppress an immediate duplicate alert when a delivered event is reopened from history.
                 dao.saveDelivery(Delivery(id, mark.day, sent = 1, nextAt = null))
+                null
             }
         }
     }

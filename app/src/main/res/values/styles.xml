@@ -4,6 +4,10 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">#F6F3ED</item>
     </style>
+    <style name="ReminderPanelTheme" parent="AppTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
     <style name="PickerLight" parent="android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:colorAccent">#42654F</item>
     </style>

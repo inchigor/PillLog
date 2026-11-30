@@ -419,4 +419,13 @@
     <string name="color_cinnamon">Cinnamon</string>
     <string name="color_graphite">Graphite</string>
     <string name="picker_other">Other</string>
+    <string name="reminder_group_title">Reminder · %1$s</string>
+    <string name="reminder_group_mark">Mark</string>
+    <string name="reminder_group_snooze">Snooze</string>
+    <string name="reminder_group_select">Select only the medications you already took.</string>
+    <string name="reminder_group_confirm">Taken (%1$d)</string>
+    <plurals name="reminder_group_count">
+        <item quantity="one">%d scheduled intake</item>
+        <item quantity="other">%d scheduled intakes</item>
+    </plurals>
 </resources>

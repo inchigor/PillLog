@@ -11,12 +11,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.text.format.DateFormat
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.ZoneId
 import android.os.Build
+import androidx.core.app.NotificationCompat
 import androidx.room.withTransaction
 import com.pilllog.app.MainActivity
 import com.pilllog.app.PillLogApplication
@@ -25,6 +27,7 @@ import com.pilllog.app.data.AlertMode
 import com.pilllog.app.data.DayEntry
 import com.pilllog.app.data.Delivery
 import com.pilllog.app.data.Event
+import com.pilllog.app.data.MarkKind
 import com.pilllog.app.data.Medication
 import com.pilllog.app.data.PillRepository
 import com.pilllog.app.data.Preferences
@@ -81,7 +84,21 @@ class Reminders(
         (Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
-    suspend fun refresh() = mutex.withLock { reconcile() }
+    suspend fun refresh(restored: List<String> = emptyList()) = mutex.withLock {
+        val republish = restored.mapNotNull(ReminderGroup::fromTag).toMutableSet()
+        val migration = context.getSharedPreferences("reminder_delivery", Context.MODE_PRIVATE)
+        val regroup = !migration.getBoolean("grouped_notifications", false)
+        if (regroup) {
+            // Package replacement can remove the old notification cards while their repeat timers survive.
+            val at = now()
+            dao.deliveries().asSequence().filter { it.sent > 0 && !it.snoozed }
+                .mapNotNull { ReminderGroup.fromTag(it.eventId) }
+                .filter { at - it.timestamp() in 0..GRACE_MS }
+                .forEach { republish.add(it) }
+        }
+        reconcile(republish)
+        if (regroup) migration.edit().putBoolean("grouped_notifications", true).apply()
+    }
 
     suspend fun resetAfterRestore() = mutex.withLock {
         sound.stopAll()
@@ -90,35 +107,64 @@ class Reminders(
     }
 
     suspend fun snooze(id: String, minutes: Int? = null, dismissed: Boolean = false): Boolean = mutex.withLock {
+        val group = ReminderGroup.fromTag(id) ?: return@withLock false
         if (minutes != null && minutes !in SNOOZE_INTERVALS) return@withLock false
-        val now = now()
         val saved = repo.database.withTransaction {
             val prefs = dao.preferences() ?: Preferences()
-            val row = pendingRow(id)
-            val delivery = dao.delivery(id)
-            if (!prefs.reminders || row == null || delivery == null ||
-                (dismissed && (!prefs.snoozeOnDismiss || delivery.snoozed))) return@withTransaction false
-            dao.saveDelivery(delivery.copy(nextAt = now + (minutes ?: prefs.snoozeMinutes) * MINUTE_MS, snoozed = true))
+            if (!prefs.reminders || (dismissed && !prefs.snoozeOnDismiss)) return@withTransaction false
+            val deliveries = pendingMembers(group, prefs).mapNotNull { dao.delivery(it.id) }
+                .filterNot { dismissed && it.snoozed }
+            if (deliveries.isEmpty()) return@withTransaction false
+            val nextAt = now() + (minutes ?: prefs.snoozeMinutes) * MINUTE_MS
+            deliveries.forEach { dao.saveDelivery(it.copy(nextAt = nextAt, snoozed = true)) }
             true
         }
         if (saved) {
-            sound.stop(id)
-            notifications.cancel(id, REMINDER_ID)
+            sound.stop(group.tag)
+            notifications.cancel(group.tag, REMINDER_ID)
             reconcile()
         }
         saved
     }
 
-    private suspend fun pendingRow(id: String): DayEntry? {
-        val delivery = dao.delivery(id) ?: return null
-        return dayEntries(delivery.day).firstOrNull {
-            it.event.id == id && it.eligible() && it.event.timestamp() <= now()
+    private suspend fun pendingMembers(group: ReminderGroup, prefs: Preferences): List<Event> {
+        val at = now()
+        val today = localDateTime(at).toLocalDate().toEpochDay()
+        if (!prefs.reminders || group.day !in (today - 1)..today || group.timestamp() > at) {
+            return emptyList()
         }
+        return dayEntries(group.day).filter {
+            it.event.minute == group.minute && it.eligible() &&
+                isChannelEnabled(ensureChannel(mode(prefs, it.medication), prefs))
+        }.map { it.event }.filter { (dao.delivery(it.id)?.sent ?: 0) > 0 }
     }
 
-    suspend fun pendingIntake(id: String): Event? = repo.database.withTransaction {
-        if (dao.preferences()?.reminders == false) return@withTransaction null
-        pendingRow(id)?.event
+    suspend fun pendingIntakes(group: ReminderGroup): List<Event> = repo.database.withTransaction {
+        pendingMembers(group, dao.preferences() ?: Preferences()).filter { dao.delivery(it.id)?.snoozed != true }
+    }
+
+    suspend fun canSnooze(group: ReminderGroup): Boolean = repo.database.withTransaction {
+        pendingMembers(group, dao.preferences() ?: Preferences()).isNotEmpty()
+    }
+
+    suspend fun confirm(group: ReminderGroup, selected: Set<String>): List<String> = mutex.withLock {
+        val saved = repo.database.withTransaction {
+            val events = pendingMembers(group, dao.preferences() ?: Preferences())
+                .filter { it.id in selected && dao.delivery(it.id)?.snoozed != true }
+            repo.markEvents(events, MarkKind.TAKEN, preserveDelivery = true)
+        }
+        if (saved.isNotEmpty()) {
+            sound.stop(group.tag)
+            // Marks are committed already. A failed system update can be retried on resume.
+            try {
+                reconcile(setOf(group))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // No private data is logged.
+            }
+        }
+        saved
     }
 
     fun test(prefs: Preferences): Boolean {
@@ -126,7 +172,7 @@ class Reminders(
         val channel = ensureChannel(mode, prefs)
         if (!mayNotify() || !isChannelEnabled(channel)) return false
         return try {
-            notifications.notify(TEST_ID, builder(prefs, mode)
+            notifications.notify(TEST_ID, builder(prefs, channel.id)
                 .setContentTitle(context.getString(R.string.test_notification))
                 .setContentText(context.getString(R.string.test_notification_body))
                 .setDeleteIntent(dismissIntent(null))
@@ -143,7 +189,7 @@ class Reminders(
             .forEach { notifications.cancel(it.tag, it.id) }
     }
 
-    private suspend fun reconcile() {
+    private suspend fun reconcile(republish: Set<ReminderGroup> = emptySet()) {
         val pending = PendingIntent.getBroadcast(
             context, 0, Intent(context, ReminderReceiver::class.java).setAction(ALARM),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -165,71 +211,93 @@ class Reminders(
         val today = localDateTime(now).toLocalDate().toEpochDay()
         val (retryAt, reminderRetryAt) = repo.database.withTransaction {
             dao.pruneDeliveries(today - 1)
-            val yesterday = dayEntries(today - 1)
-            val entries = (yesterday + dayEntries(today)).associateBy { it.event.id }
+            val entries = (dayEntries(today - 1) + dayEntries(today)).groupBy { it.event.reminderGroup }
+            val deliveries = dao.deliveries().associateBy { it.eventId }
             val futureRetries = mutableListOf<Long>()
             val reminderRetries = mutableListOf<Long>()
-            val deliveries = dao.deliveries().associateBy { it.eventId }
-            notifications.activeNotifications.forEach { active ->
-                active.tag?.let { id ->
-                    val row = entries[id]
-                    val ongoing = active.notification.flags and Notification.FLAG_ONGOING_EVENT != 0
-                    if (row == null || !row.eligible() ||
-                        (row.event.day < today && (row.medication?.repeats ?: prefs.repeats) == UNLIMITED_REPEATS)) {
-                        sound.stop(id)
-                        notifications.cancel(id, REMINDER_ID)
-                    } else if (active.notification.visibility != visibility(prefs) || ongoing != prefs.ongoingReminders ||
-                        active.notification.channelId != channelId(mode(prefs, row.medication), prefs)) {
-                        if (!post(row, prefs, quiet = true)) notifications.cancel(id, REMINDER_ID)
+            val channels = mutableMapOf<AlertMode, NotificationChannel>()
+            val active = notifications.activeNotifications.filter { it.id == REMINDER_ID && it.tag != null }
+                .groupBy { ReminderGroup.fromTag(it.tag) }
+            for (group in entries.keys + active.keys.filterNotNull()) {
+                val previous = active[group].orEmpty()
+                val members = entries[group].orEmpty().mapNotNull { row ->
+                    val delivery = deliveries[row.event.id]
+                    if (!row.eligible()) {
+                        // A confirmed member keeps its delivery until undo or pruning.
+                        if (delivery != null && row.mark == null) dao.deleteDelivery(row.event.id)
+                        return@mapNotNull null
                     }
+                    if (row.event.timestamp() > now) return@mapNotNull null
+                    val mode = mode(prefs, row.medication)
+                    val channel = channels.getOrPut(mode) { ensureChannel(mode, prefs) }
+                    if (!isChannelEnabled(channel)) return@mapNotNull null
+                    val repeats = row.medication?.repeats ?: prefs.repeats
+                    val unlimited = repeats == UNLIMITED_REPEATS
+                    if (unlimited && group.day < today && delivery?.snoozed != true) {
+                        if (delivery?.nextAt != null) dao.saveDelivery(delivery.copy(nextAt = null))
+                        return@mapNotNull null
+                    }
+                    val deadline = delivery?.nextAt ?: row.event.timestamp().takeIf { delivery == null }
+                    val eligibleAt = deadline?.takeUnless {
+                        delivery != null && !delivery.snoozed && !unlimited && delivery.sent > repeats
+                    }
+                    val midnight = if (unlimited && group.day == today) {
+                        LocalDate.ofEpochDay(today + 1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                    } else null
+                    val snoozed = delivery?.snoozed == true
+                    fun track(at: Long) {
+                        futureRetries.add(if (snoozed || midnight == null) at else minOf(at, midnight))
+                        if (snoozed || midnight == null || at < midnight) reminderRetries.add(at)
+                    }
+                    if (eligibleAt != null && eligibleAt > now) track(eligibleAt)
+                    if (delivery?.nextAt != null && (eligibleAt == null || now - eligibleAt > GRACE_MS)) {
+                        dao.saveDelivery(delivery.copy(nextAt = null))
+                    }
+                    val due = eligibleAt != null && eligibleAt <= now && now - eligibleAt <= GRACE_MS
+                    val next = if (due) {
+                        val sent = (delivery?.sent ?: 0) + if (snoozed) 0 else 1
+                        val repeatAt = now + (row.medication?.repeatMinutes ?: prefs.repeatMinutes) * MINUTE_MS
+                        val nextAt = when {
+                            unlimited -> midnight?.let { minOf(it, repeatAt) }
+                            sent <= repeats -> repeatAt
+                            else -> null
+                        }
+                        Delivery(row.event.id, group.day, sent, nextAt)
+                    } else null
+                    val visible = due || (!snoozed && (delivery?.sent ?: 0) > 0)
+                    if (visible) GroupMember(row.event, channel, next, midnight) else null
+                }
+                val due = members.filter { it.next != null }
+                val current = previous.firstOrNull { it.tag == group.tag }?.notification
+                val legacy = previous.filter { it.tag != group.tag }
+                if (members.isEmpty()) {
+                    sound.stop(group.tag)
+                    previous.forEach { notifications.cancel(it.tag, REMINDER_ID) }
+                    continue
+                }
+                if (due.isEmpty() && previous.isEmpty() && group !in republish) continue
+                val quiet = due.isEmpty()
+                val channel = if (quiet) {
+                    members.firstOrNull { it.channel.id == current?.channelId }?.channel
+                        ?: groupChannel(members, prefs)
+                } else groupChannel(due, prefs)
+                if (quiet && legacy.isEmpty() && matches(current, group, members, prefs, channel)) continue
+                if (post(group, members, prefs, channel, quiet)) {
+                    legacy.forEach { notifications.cancel(it.tag, REMINDER_ID) }
+                    due.forEach { member ->
+                        val next = checkNotNull(member.next)
+                        dao.saveDelivery(next)
+                        next.nextAt?.let {
+                            futureRetries.add(it)
+                            if (member.midnight == null || it < member.midnight) reminderRetries.add(it)
+                        }
+                    }
+                } else if (due.isNotEmpty()) {
+                    // Retry without consuming anyone's repeat budget.
+                    futureRetries.add(now + MINUTE_MS)
                 }
             }
-            entries.values.forEach { row ->
-                val event = row.event
-                val delivery = deliveries[event.id]
-                if (!row.eligible()) {
-                    if (delivery != null) dao.deleteDelivery(event.id)
-                    return@forEach
-                }
-                val med = requireNotNull(row.medication)
-                val repeats = med.repeats ?: prefs.repeats
-                val unlimited = repeats == UNLIMITED_REPEATS
-                if (unlimited && event.day < today && delivery?.snoozed != true) {
-                    if (delivery?.nextAt != null) dao.saveDelivery(delivery.copy(nextAt = null))
-                    return@forEach
-                }
-                if (delivery != null && !delivery.snoozed && !unlimited && delivery.sent > repeats) {
-                    if (delivery.nextAt != null) dao.saveDelivery(delivery.copy(nextAt = null))
-                    return@forEach
-                }
-                val at = delivery?.nextAt ?: if (delivery == null) event.timestamp() else return@forEach
-                val midnight = if (unlimited && event.day == today)
-                    LocalDate.ofEpochDay(today + 1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() else null
-                if (at > now) {
-                    if (delivery != null) {
-                        futureRetries.add(if (delivery.snoozed || midnight == null) at else minOf(at, midnight))
-                        if (delivery.snoozed || midnight == null || at < midnight) reminderRetries.add(at)
-                    }
-                    return@forEach
-                }
-                if (now - at > GRACE_MS) {
-                    if (delivery != null) dao.saveDelivery(delivery.copy(nextAt = null))
-                    return@forEach
-                }
-                val sent = (delivery?.sent ?: 0) + if (delivery?.snoozed == true) 0 else 1
-                val next = when {
-                    unlimited -> midnight?.let { minOf(it, now + (med.repeatMinutes ?: prefs.repeatMinutes) * MINUTE_MS) }
-                    sent <= repeats -> now + (med.repeatMinutes ?: prefs.repeatMinutes) * MINUTE_MS
-                    else -> null
-                }
-                if (post(row, prefs)) {
-                    dao.saveDelivery(Delivery(event.id, event.day, sent, next))
-                    if (next != null) {
-                        futureRetries.add(next)
-                        if (midnight == null || next < midnight) reminderRetries.add(next)
-                    }
-                }
-            }
+            active[null].orEmpty().forEach { notifications.cancel(it.tag, REMINDER_ID) }
             futureRetries.minOrNull() to reminderRetries.minOrNull()
         }
         val initialAt = repo.nextEvents(now, remindersOnly = true).minOfOrNull { it.at }
@@ -258,36 +326,82 @@ class Reminders(
     private suspend fun dayEntries(day: Long) =
         entries(day, dao.schedules(day, day), dao.marks(day, day), dao.medications().associateBy { it.id })
 
-    private fun post(row: DayEntry, prefs: Preferences, quiet: Boolean = false): Boolean {
-        val event = row.event
-        val mode = mode(prefs, row.medication)
-        val channel = ensureChannel(mode, prefs)
-        if (!isChannelEnabled(channel)) return false
-        val snooze = Notification.Action.Builder(
-            null, context.getString(R.string.snooze_choose), SnoozeReminderActivity.pendingIntent(context, event.id),
-        ).apply {
-            if (Build.VERSION.SDK_INT >= 31) setAuthenticationRequired(true)
-        }.build()
-        val intake = Notification.Action.Builder(
-            null, context.getString(R.string.reminder_intake_action), ReminderIntakeActivity.pendingIntent(context, event.id),
-        ).apply {
-            if (Build.VERSION.SDK_INT >= 31) setAuthenticationRequired(true)
-        }.build()
+    private data class GroupMember(
+        val event: Event, val channel: NotificationChannel, val next: Delivery?, val midnight: Long?,
+    )
+
+    private fun groupChannel(members: List<GroupMember>, prefs: Preferences): NotificationChannel {
+        val channels = members.map { it.channel }
+        fun audible(channel: NotificationChannel) =
+            channel.importance >= NotificationManager.IMPORTANCE_DEFAULT && channel.sound != null
+        fun vibrates(channel: NotificationChannel) =
+            channel.importance >= NotificationManager.IMPORTANCE_DEFAULT && channel.shouldVibrate()
+        val sound = channels.any(::audible)
+        val vibration = channels.any(::vibrates)
+        if (sound && vibration && channels.none { audible(it) && vibrates(it) }) {
+            val combined = ensureChannel(AlertMode.SOUND_VIBRATION, prefs)
+            if (isChannelEnabled(combined) && audible(combined) && vibrates(combined) &&
+                channels.filter(::audible).all { it.sound == combined.sound } &&
+                channels.filter(::vibrates).all { it.vibrationPattern.contentEquals(combined.vibrationPattern) }) return combined
+        }
+        return channels.maxWith(compareBy<NotificationChannel>(
+            { if (audible(it)) 2 else 0 }, { if (vibrates(it)) 1 else 0 }, { it.importance }, { it.id },
+        ))
+    }
+
+    private fun groupTitle(group: ReminderGroup): String = context.getString(
+        R.string.reminder_group_title, DateFormat.getTimeFormat(context).format(java.util.Date(group.timestamp())),
+    )
+
+    private fun groupCount(size: Int): String =
+        context.resources.getQuantityString(R.plurals.reminder_group_count, size, size)
+
+    private fun details(members: List<GroupMember>, prefs: Preferences): String? =
+        if (prefs.privateNotifications) null else members.joinToString("\n") { it.event.name }
+
+    private fun matches(
+        current: Notification?, group: ReminderGroup, members: List<GroupMember>,
+        prefs: Preferences, channel: NotificationChannel,
+    ): Boolean = current != null &&
+        current.visibility == visibility(prefs) &&
+        (current.flags and Notification.FLAG_ONGOING_EVENT != 0) == prefs.ongoingReminders &&
+        current.channelId == channel.id &&
+        current.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() == groupTitle(group) &&
+        current.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() == groupCount(members.size) &&
+        current.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString() == details(members, prefs)
+
+    private fun post(
+        group: ReminderGroup, members: List<GroupMember>, prefs: Preferences,
+        channel: NotificationChannel, quiet: Boolean,
+    ): Boolean {
+        val count = groupCount(members.size)
+        val snooze = NotificationCompat.Action.Builder(
+            0, context.getString(R.string.reminder_group_snooze), SnoozeReminderActivity.pendingIntent(context, group.tag),
+        ).setAuthenticationRequired(true).build()
+        val intake = NotificationCompat.Action.Builder(
+            0, context.getString(R.string.reminder_group_mark), ReminderIntakeActivity.pendingIntent(context, group.tag),
+        ).setAuthenticationRequired(true).build()
         return try {
-            notifications.notify(event.id, REMINDER_ID, builder(prefs, mode)
-                .setContentTitle(if (prefs.privateNotifications) context.getString(R.string.app_name) else event.name)
-                .setContentText(context.getString(R.string.private_reminder))
+            val notification = builder(prefs, channel.id)
+                .setContentTitle(groupTitle(group))
+                .setContentText(count)
+                .setNumber(members.size)
+                .setContentIntent(group.openIntent(context))
                 .setOngoing(prefs.ongoingReminders)
-                .setAutoCancel(!prefs.ongoingReminders)
+                .setAutoCancel(false)
+                // Quiet reposts must not share AndroidX's default silent group across scheduled times.
+                .setGroup(group.tag)
+                .setSilent(quiet)
                 .setOnlyAlertOnce(quiet)
-                .setDeleteIntent(dismissIntent(event.id))
-                .setWhen(event.timestamp())
-                .setShowWhen(true)
+                .setDeleteIntent(dismissIntent(group.tag))
+                .setWhen(group.timestamp())
+                .setShowWhen(false)
                 .setTimeoutAfter(24 * 60 * MINUTE_MS)
                 .addAction(intake)
                 .addAction(snooze)
-                .build())
-            if (!quiet) runCatching { sound.play(event.id, REMINDER_ID, channel, prefs.soundPlays) }
+            details(members, prefs)?.let { notification.setStyle(NotificationCompat.BigTextStyle().bigText(it).setSummaryText(count)) }
+            notifications.notify(group.tag, REMINDER_ID, notification.build())
+            if (!quiet) runCatching { sound.play(group.tag, REMINDER_ID, channel, prefs.soundPlays) }
             true
         } catch (_: SecurityException) {
             false
@@ -303,23 +417,23 @@ class Reminders(
     )
 
     suspend fun dismissed(tag: String?) {
-        sound.stop(tag)
+        sound.stop(ReminderGroup.fromTag(tag)?.tag)
         if (tag != null) snooze(tag, dismissed = true)
     }
 
     private fun visibility(prefs: Preferences) =
         if (prefs.privateNotifications) Notification.VISIBILITY_PRIVATE else Notification.VISIBILITY_PUBLIC
 
-    private fun builder(prefs: Preferences, mode: AlertMode): Notification.Builder {
+    private fun builder(prefs: Preferences, channelId: String): NotificationCompat.Builder {
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val redacted = Notification.Builder(context, channelId(mode, prefs))
+        val redacted = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(R.string.app_name))
             .setContentText(context.getString(R.string.private_reminder))
             .build()
-        return Notification.Builder(context, channelId(mode, prefs))
+        return NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(open)
             .setAutoCancel(true)

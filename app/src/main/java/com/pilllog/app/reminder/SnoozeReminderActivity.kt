@@ -3,9 +3,7 @@ package com.pilllog.app.reminder
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -29,26 +27,32 @@ import com.pilllog.app.ui.PillTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-class SnoozeReminderActivity : ComponentActivity() {
+class SnoozeReminderActivity : ReminderPanelActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val id = intent.data?.lastPathSegment?.takeIf { intent.action == CHOOSE_SNOOZE }
-        if (id == null) {
+        val group = intent.data?.takeIf {
+            intent.action == CHOOSE_SNOOZE && it.scheme == "pilllog" && it.authority == "snooze" && !deviceLocked()
+        }?.pathSegments?.singleOrNull()?.let(ReminderGroup::fromTag)
+        if (group == null) {
             finish()
             return
         }
         enableEdgeToEdge()
         setContent {
-            SnoozeSheet(application as PillLogApplication, id, ::finish)
+            SnoozeSheet(application as PillLogApplication, group, ::finish)
         }
     }
 
     companion object {
         private const val CHOOSE_SNOOZE = "com.pilllog.app.CHOOSE_SNOOZE"
 
-        fun pendingIntent(context: Context, eventId: String): PendingIntent = PendingIntent.getActivity(
-            context, 0, Intent(context, SnoozeReminderActivity::class.java).setAction(CHOOSE_SNOOZE)
-                .setData(Uri.Builder().scheme("pilllog").authority("snooze").appendPath(eventId).build()),
+        fun openIntent(context: Context, group: ReminderGroup): Intent =
+            Intent(context, SnoozeReminderActivity::class.java).setAction(CHOOSE_SNOOZE)
+                .setData(group.uri("snooze"))
+
+        fun pendingIntent(context: Context, tag: String): PendingIntent = PendingIntent.getActivity(
+            context, 0, openIntent(context, requireNotNull(ReminderGroup.fromTag(tag)))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
     }
@@ -56,15 +60,15 @@ class SnoozeReminderActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SnoozeSheet(app: PillLogApplication, id: String, close: () -> Unit) {
+private fun SnoozeSheet(app: PillLogApplication, group: ReminderGroup, close: () -> Unit) {
     val prefs by app.repository.preferences.collectAsStateWithLifecycle(initialValue = Preferences())
     var selection by rememberSaveable { mutableStateOf<Int?>(null) }
     val minutes = selection ?: prefs.snoozeMinutes.takeIf { it in SNOOZE_INTERVALS } ?: 10
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    var unavailable by remember { mutableStateOf(false) }
-    LaunchedEffect(id) {
-        unavailable = app.reminders.pendingIntake(id) == null
+    var available by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(group) {
+        available = app.reminders.canSnooze(group)
     }
     PillTheme(when (prefs.theme) {
         ThemeMode.DARK -> true
@@ -77,7 +81,9 @@ private fun SnoozeSheet(app: PillLogApplication, id: String, close: () -> Unit) 
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(stringResource(R.string.snooze_choose), style = MaterialTheme.typography.titleLarge)
-                if (unavailable) {
+                if (available == null) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else if (available == false) {
                     Text(stringResource(R.string.reminder_intake_unavailable))
                     TextButton(onClick = close) { Text(stringResource(R.string.cancel)) }
                 } else {
@@ -93,11 +99,11 @@ private fun SnoozeSheet(app: PillLogApplication, id: String, close: () -> Unit) 
                                 busy = true
                                 scope.launch {
                                     try {
-                                        if (app.reminders.snooze(id, minutes)) close() else unavailable = true
+                                        if (app.reminders.snooze(group.tag, minutes)) close() else available = false
                                     } catch (error: CancellationException) {
                                         throw error
                                     } catch (_: Exception) {
-                                        unavailable = true
+                                        available = false
                                     } finally {
                                         busy = false
                                     }

@@ -425,4 +425,15 @@
     <string name="color_cinnamon">Коричный</string>
     <string name="color_graphite">Графитовый</string>
     <string name="picker_other">Другое</string>
+    <string name="reminder_group_title">Напоминание · %1$s</string>
+    <string name="reminder_group_mark">Отметить</string>
+    <string name="reminder_group_snooze">Отложить</string>
+    <string name="reminder_group_select">Выберите только уже принятые лекарства.</string>
+    <string name="reminder_group_confirm">Принято (%1$d)</string>
+    <plurals name="reminder_group_count">
+        <item quantity="one">Запланирован %d приём</item>
+        <item quantity="few">Запланировано %d приёма</item>
+        <item quantity="many">Запланировано %d приёмов</item>
+        <item quantity="other">Запланировано %d приёма</item>
+    </plurals>
 </resources>

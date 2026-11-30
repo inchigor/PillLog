@@ -12,7 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,6 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pilllog.app.R
 import com.pilllog.app.data.*
+import com.pilllog.app.reminder.ReminderGroupRequest
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
@@ -48,8 +51,8 @@ import kotlin.math.roundToInt
 @Composable
 fun TodayScreen(
     ui: UiActions, day: LocalDate, today: LocalDate, clock: Long, meds: List<Medication>,
-    onDay: (LocalDate) -> Unit, onAdd: () -> Unit, reminderEvent: Event? = null,
-    onReminderEventConsumed: () -> Unit = {},
+    onDay: (LocalDate) -> Unit, onAdd: () -> Unit, reminderRequest: ReminderGroupRequest? = null,
+    onReminderRequestHandled: (ReminderGroupRequest) -> Unit = {},
 ) {
     var periodStart by rememberSaveable { mutableLongStateOf(centeredWeekStart(day).toEpochDay()) }
     val previousFirst = LocalDate.ofEpochDay(periodStart)
@@ -122,10 +125,41 @@ fun TodayScreen(
     val confirm: (List<Event>) -> Unit = { events ->
         ui.requestIntake(events, allowEarlyToday = true, onApproved = commitIntake)
     }
-    LaunchedEffect(reminderEvent, day) {
-        val event = reminderEvent?.takeIf { it.day == day.toEpochDay() } ?: return@LaunchedEffect
-        onReminderEventConsumed()
-        confirm(listOf(event))
+    val groups = pending.groupBy { it.event.minute }
+    val loaded = day.toEpochDay() in days
+    val allTaken = day == today && rows.isNotEmpty() && pending.isEmpty() && missed.isEmpty()
+    val listState = rememberLazyListState()
+    var highlighted by remember(day) { mutableStateOf<ReminderGroupRequest?>(null) }
+    LaunchedEffect(highlighted) {
+        if (highlighted != null) {
+            delay(2800)
+            highlighted = null
+        }
+    }
+    LaunchedEffect(reminderRequest, day, loaded) {
+        val request = reminderRequest ?: return@LaunchedEffect
+        if (!loaded || request.group.day != day.toEpochDay()) return@LaunchedEffect
+        val minute = request.group.minute
+        val index = when {
+            minute in groups -> 1 + groups.entries.takeWhile { it.key != minute }.sumOf { 1 + it.value.size }
+            else -> {
+                val afterPending = 1 + (if (allTaken) 1 else 0) + groups.values.sumOf { 1 + it.size }
+                val missedIndex = missed.indexOfFirst { it.event.minute == minute }
+                val doneIndex = done.indexOfFirst { it.event.minute == minute }
+                when {
+                    missedIndex >= 0 -> afterPending + 1 + missedIndex
+                    doneIndex >= 0 -> afterPending + (if (missed.isEmpty()) 0 else 1 + missed.size) +
+                        if (expanded) 1 + doneIndex else 0
+                    else -> null
+                }
+            }
+        }
+        if (index != null) {
+            snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > index }
+            listState.scrollToItem(index)
+            highlighted = request
+        }
+        onReminderRequestHandled(request)
     }
 
     val nextMinute = pending.asSequence()
@@ -134,6 +168,7 @@ fun TodayScreen(
 
     LazyColumn(
         Modifier.fillMaxSize(),
+        state = listState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 12.dp),
     ) {
         item("calendar") {
@@ -148,7 +183,7 @@ fun TodayScreen(
                 }
             }
         }
-        if (day == today && rows.isNotEmpty() && pending.isEmpty() && missed.isEmpty()) {
+        if (allTaken) {
             item("all-taken") {
                 GroupCard(Modifier.padding(top = 12.dp)) {
                     Row(Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
@@ -159,17 +194,23 @@ fun TodayScreen(
                 }
             }
         }
-        pending.groupBy { it.event.minute }.forEach { (minute, group) ->
+        groups.forEach { (minute, group) ->
             item("time/$minute") {
                 val available = group.filter { it.mark == null && it.event.id !in staged && it.event.id !in working }
                 val next = minute == nextMinute
                 val past = group.first().event.timestamp() <= clock
+                val tint by animateColorAsState(
+                    if (highlighted?.group?.minute == minute) MaterialTheme.colorScheme.primaryContainer
+                    else androidx.compose.ui.graphics.Color.Transparent,
+                    label = "reminder group header",
+                )
                 Row(
                     Modifier.shrinkWithConfirmation {
                         group.maxOf { staged[it.event.id]?.let { elapsed -> confirmationHeight(elapsed.value) }
                             ?: arrivingPending[it.event.id]?.value ?: 1f }
                     }
-                        .fillMaxWidth().padding(start = 3.dp, top = 4.dp, end = 2.dp).heightIn(min = 48.dp),
+                        .fillMaxWidth().padding(top = 4.dp).background(tint, RoundedCornerShape(10.dp))
+                        .padding(start = 3.dp, end = 2.dp).heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
@@ -202,6 +243,7 @@ fun TodayScreen(
                         else Modifier.shrinkWithConfirmation { confirmationHeight(confirming.value) }
                     TodayEventRow(row, clock, motion,
                         first = index == 0, last = index == group.lastIndex, confirmation = confirming, restoring = returning != null,
+                        highlight = highlighted?.group?.minute == minute,
                         enabled = confirming == null && row.event.id !in working, onClick = { detail = row.event.id },
                         onConfirm = if (row.mark == null && row.event.canConfirmAt(clock, allowEarlyToday = true) &&
                             row.event.id !in working && row.event.id !in staged) {
@@ -215,7 +257,7 @@ fun TodayScreen(
             missed.forEachIndexed { index, row ->
                 item(key = row.event.id) {
                     TodayEventRow(row, clock, Modifier, first = index == 0, last = index == missed.lastIndex,
-                        showTime = true, completed = true, onClick = { detail = row.event.id })
+                        showTime = true, completed = true, highlight = highlighted?.group?.minute == row.event.minute, onClick = { detail = row.event.id })
                 }
             }
         }
@@ -236,7 +278,7 @@ fun TodayScreen(
                 item(key = row.event.id) {
                     TodayEventRow(row, clock, Modifier.withHeightProgress(arrivingTaken[row.event.id]),
                         first = index == 0, last = index == done.lastIndex,
-                        showTime = true, completed = true, onClick = { detail = row.event.id })
+                        showTime = true, completed = true, highlight = highlighted?.group?.minute == row.event.minute, onClick = { detail = row.event.id })
                 }
             }
         }
@@ -274,7 +316,7 @@ private fun Modifier.shrinkWithConfirmation(progress: () -> Float) =
 private fun TodayEventRow(
     row: DayEntry, clock: Long, modifier: Modifier, first: Boolean, last: Boolean,
     confirmation: Animatable<Float, AnimationVector1D>? = null, restoring: Boolean = false, showTime: Boolean = false, completed: Boolean = false, enabled: Boolean = true,
-    onClick: () -> Unit, onConfirm: (() -> Unit)? = null,
+    highlight: Boolean = false, onClick: () -> Unit, onConfirm: (() -> Unit)? = null,
 ) {
     val event = row.event
     val status = when {
@@ -290,7 +332,7 @@ private fun TodayEventRow(
     val top = if (first) 14.dp else 0.dp
     val bottom = if (last) 14.dp else 0.dp
     val nameColor by animateColorAsState(if (muted) mutedText else MaterialTheme.colorScheme.onSurface, tween(160), label = "confirmed name")
-    val color by animateColorAsState(if (confirmation != null) successWash() else MaterialTheme.colorScheme.surface, tween(200), label = "confirmation")
+    val color by animateColorAsState(if (confirmation != null) successWash() else if (highlight) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface, tween(200), label = "confirmation")
     Surface(onClick = onClick, enabled = enabled, color = color,
         shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
         modifier = modifier.fillMaxWidth().semantics { stateDescription = statusLabel }) {
