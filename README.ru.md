@@ -1,8 +1,10 @@
-# PillLog
+![PillLog — Your medication. Your data.](docs/screenshots/social-preview.png)
 
 **Локальный журнал приёма лекарств для Android.** Настраивайте напоминания, отмечайте фактический приём и следите за остатками.
 
 [English](README.md) · [Сборка и установка](docs/build.md) · [Приватность](PRIVACY.md) · [История изменений](CHANGELOG.md)
+
+**[Скачать последний релиз](https://github.com/inchigor/PillLog/releases/latest)**
 
 PillLog бесплатен и открыт. Все функции доступны без рекламы, аккаунтов, подписок и платных ограничений.
 

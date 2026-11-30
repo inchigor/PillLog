@@ -1,8 +1,10 @@
-# PillLog
+![PillLog — Your medication. Your data.](docs/screenshots/social-preview.png)
 
 **A private, offline medication diary for Android.** Plan reminders, log what you actually took, and keep track of what is left.
 
 [Русский](README.ru.md) · [Build and install](docs/build.md) · [Privacy](PRIVACY.md) · [Changelog](CHANGELOG.md)
+
+**[Download the latest release](https://github.com/inchigor/PillLog/releases/latest)**
 
 PillLog is free and open source. Every feature is available without ads, accounts, subscriptions, or paid limits.
 
