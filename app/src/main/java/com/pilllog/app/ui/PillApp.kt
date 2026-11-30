@@ -263,6 +263,7 @@ fun PillApp(
             "order" -> R.string.medication_order
             "medAlerts", "alerts" -> R.string.reminders
             "settings" -> R.string.settings
+            "about" -> R.string.about_app
             "backup" -> R.string.backup
             "autoBackup" -> R.string.backup_automatic
             "historyExport" -> R.string.history_export
@@ -368,7 +369,9 @@ fun PillApp(
                             "stock" -> medication?.let { StockScreen(it, ui) }
                             "medAlerts" -> medication?.let { MedicationRemindersScreen(it, ui) }
                             "settings" -> SettingsScreen(prefs, meds.isEmpty(), ui,
-                                onAlerts = { go("alerts") }, onBackup = { go("backup") }, onExport = { go("historyExport") })
+                                onAlerts = { go("alerts") }, onBackup = { go("backup") },
+                                onExport = { go("historyExport") }, onAbout = { go("about") })
+                            "about" -> AboutScreen(ui)
                             "alerts" -> ReminderSettingsScreen(prefs, access, ui, onDiagnostics = { go("reminderDiagnostics") }) { access = app.reminders.access() }
                             "reminderDiagnostics" -> ReminderDiagnostics(prefs, ui)
                             "autoBackup" -> LocalBackupScreen(ui)

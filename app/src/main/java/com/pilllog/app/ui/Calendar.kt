@@ -3,6 +3,7 @@ package com.pilllog.app.ui
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -14,8 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -156,7 +155,7 @@ fun CalendarCard(
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.next))
             }
         }
-        if (!compact) Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 2.dp)) {
+        if (!compact) Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp)) {
             DayOfWeek.entries.forEach {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     Text(it.getDisplayName(TextStyle.SHORT_STANDALONE, locale).trimEnd('.'),
@@ -165,7 +164,7 @@ fun CalendarCard(
                 }
             }
         }
-        Column(Modifier.padding(start = 5.dp, end = 5.dp, bottom = if (compact) 4.dp else 7.dp)) {
+        Column(Modifier.padding(horizontal = 5.dp)) {
             repeat(weeks) { week ->
                 Row(Modifier.fillMaxWidth()) {
                     repeat(7) { offset ->
@@ -186,7 +185,7 @@ fun CalendarCard(
                             else -> MaterialTheme.colorScheme.onSurface
                         }
                         Column(
-                            Modifier.weight(1f).padding(horizontal = 1.dp, vertical = 1.dp)
+                            Modifier.weight(1f).padding(horizontal = 1.dp)
                                 .clip(RoundedCornerShape(11.dp))
                                 .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                                 .then(if (cell == today) {
@@ -194,7 +193,7 @@ fun CalendarCard(
                                 } else Modifier)
                                 .selectable(active, role = Role.Button, enabled = cell.year in 1900..9999) { onDay(cell) }
                                 .semantics { contentDescription = description }
-                                .heightIn(min = 48.dp).padding(vertical = if (compact) 2.dp else 5.dp),
+                                .heightIn(min = 48.dp).padding(vertical = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
@@ -216,13 +215,18 @@ fun CalendarCard(
                 }
             }
         }
+        val handleLabel = stringResource(if (monthly) R.string.calendar_collapse else R.string.calendar_expand)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            IconButton(onClick = { onExpand(!monthly) }) {
-                Icon(
-                    if (monthly) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                    stringResource(if (monthly) R.string.calendar_collapse else R.string.calendar_expand),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            // Clickable extends the touch target to the platform minimum without reserving visible space.
+            Box(
+                Modifier.size(width = 96.dp, height = 32.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(role = Role.Button, onClickLabel = handleLabel) { onExpand(!monthly) }
+                    .semantics { contentDescription = handleLabel },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(width = 32.dp, height = 4.dp)
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .45f), CircleShape))
             }
         }
     }

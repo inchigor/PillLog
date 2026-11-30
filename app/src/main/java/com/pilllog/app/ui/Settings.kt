@@ -34,7 +34,10 @@ private fun themeLabel(mode: ThemeMode) = when (mode) {
 }
 
 @Composable
-fun SettingsScreen(prefs: Preferences, empty: Boolean, ui: UiActions, onAlerts: () -> Unit, onBackup: () -> Unit, onExport: () -> Unit) {
+fun SettingsScreen(
+    prefs: Preferences, empty: Boolean, ui: UiActions,
+    onAlerts: () -> Unit, onBackup: () -> Unit, onExport: () -> Unit, onAbout: () -> Unit,
+) {
     val context = LocalContext.current
     var theme by remember { mutableStateOf(false) }
     var demo by remember { mutableStateOf(false) }
@@ -66,6 +69,7 @@ fun SettingsScreen(prefs: Preferences, empty: Boolean, ui: UiActions, onAlerts: 
             SettingRow(stringResource(R.string.history_export), onClick = onExport)
         }
         if (empty) GroupCard { SettingRow(stringResource(R.string.demo)) { demo = true } }
+        GroupCard { SettingRow(stringResource(R.string.about_app), onClick = onAbout) }
     }
     if (theme) ChoiceDialog(
         stringResource(R.string.theme), ThemeMode.entries, prefs.theme, { stringResource(themeLabel(it)) },

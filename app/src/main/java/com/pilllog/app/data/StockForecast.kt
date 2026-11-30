@@ -2,7 +2,7 @@ package com.pilllog.app.data
 
 import java.time.LocalDate
 
-data class StockForecast(val days: Long, val date: LocalDate?)
+data class StockForecast(val days: Long, val date: LocalDate?, val coversCourse: Boolean = false)
 
 fun stockForecast(med: Medication, schedule: Schedule?, now: Long, marked: List<String>): StockForecast? {
     if (!med.stockEnabled || med.archived || med.schedulePaused || schedule == null ||
@@ -57,5 +57,6 @@ fun stockForecast(med: Medication, schedule: Schedule?, now: Long, marked: List<
     }
     if (coveredEvents == 0L) return StockForecast(0, null)
     val lastCovered = dayOfOccurrence(coveredEvents, limit)
-    return StockForecast(lastCovered - today + 1, LocalDate.ofEpochDay(lastCovered))
+    return StockForecast(lastCovered - today + 1, LocalDate.ofEpochDay(lastCovered),
+        coversCourse = schedule.endDay != null && affordable >= remainingEvents)
 }

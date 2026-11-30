@@ -288,8 +288,9 @@ class RepositoryTest {
 
         assertEquals(StockForecast(2, day.plusDays(1)), stockForecast(supply, schedule, now, emptyList()))
         val marked = schedule.occurrences(date + 1).first().id
-        assertEquals(StockForecast(4, day.plusDays(3)), stockForecast(supply, schedule, now, listOf(marked)))
-        assertEquals(StockForecast(2, day.plusDays(1)),
+        assertEquals(StockForecast(4, day.plusDays(3), coversCourse = true),
+            stockForecast(supply, schedule, now, listOf(marked)))
+        assertEquals(StockForecast(2, day.plusDays(1), coversCourse = true),
             stockForecast(supply, schedule.copy(endDay = date + 2), now, emptyList()))
         assertNull(stockForecast(supply.copy(schedulePaused = true), schedule, now, emptyList()))
         assertNull(stockForecast(supply, schedule.copy(endDay = date - 1), now, emptyList()))

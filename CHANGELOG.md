@@ -5,7 +5,7 @@
 - Expand the Today calendar from a week to a month and swipe between periods.
 - Compact history cards and clarify empty journal periods.
 - Separate schedule and stock details and show complete-day coverage for active schedules.
-- Show the current app language in Settings.
+- Show the current app language in Settings and add an About screen with the installed version and project links.
 
 ## 1.0.0 · 2026-11-30
 

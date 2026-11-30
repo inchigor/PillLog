@@ -1,5 +1,6 @@
 package com.pilllog.app.ui
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,6 +37,7 @@ import com.pilllog.app.R
 import com.pilllog.app.data.*
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.LocalTime
 import java.util.UUID
@@ -118,37 +120,37 @@ private fun MedicationCard(
 ) {
     Surface(onClick = onOpen, color = MaterialTheme.colorScheme.surface,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), modifier = modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 12.dp, top = 10.dp, end = if (onRefill == null) 12.dp else 4.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.alpha(if (compact) .48f else 1f)) {
-                FormIcon(med.form, med.color, if (compact) 34 else 40, iconShape = med.iconShape)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(med.name, style = MaterialTheme.typography.titleMedium)
-                schedule?.let {
-                    val amount = stockAmount(it.form, it.quantity)
-                    val summary = if (compact) amount else "$amount · ${scheduleDays(it)}"
-                    MedicationSummary(summary)
-                    if (!compact) {
-                        MedicationSummary(scheduleTimes(it))
-                        courseSummary(it)?.let { end -> MedicationSummary(end) }
-                    }
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.alpha(if (compact) .48f else 1f)) {
+                    FormIcon(med.form, med.color, if (compact) 32 else 36, iconShape = med.iconShape)
                 }
-                if (status != null) Text(status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                if (med.stockEnabled) {
-                    Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        if (schedule != null) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceContainerHigh)
-                        StockBadge(med)
-                        forecast?.let { Text(forecastLabel(it), style = MaterialTheme.typography.bodySmall) }
-                    }
+                Text(med.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            schedule?.let {
+                val amount = stockAmount(it.form, it.quantity)
+                MedicationSummary(if (compact) amount else "$amount · ${scheduleDays(it)}")
+                if (!compact) {
+                    MedicationSummary(scheduleTimes(it))
+                    courseSummary(it)?.let { end -> MedicationSummary(end) }
                 }
             }
-            if (onRefill != null) {
-                IconButton(onClick = onRefill) {
-                    Icon(Icons.Default.Add, stringResource(R.string.stock_refill_named, med.name),
-                        tint = MaterialTheme.colorScheme.primary)
+            if (status != null) Text(status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            if (med.stockEnabled) {
+                if (schedule != null) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceContainerHigh)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.weight(1f, fill = false)) { StockBadge(med) }
+                    if (onRefill != null) {
+                        IconButton(onClick = onRefill) {
+                            Icon(Icons.Default.Add, stringResource(R.string.stock_refill_named, med.name),
+                                Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
                 }
-            } else Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                forecast?.let { Text(forecastLabel(it), style = MaterialTheme.typography.bodySmall) }
+            }
         }
     }
 }
@@ -182,9 +184,15 @@ private fun courseSummary(schedule: Schedule): String? {
 }
 
 @Composable
-private fun forecastLabel(forecast: StockForecast): String =
-    if (forecast.date == null) stringResource(R.string.stock_forecast_insufficient)
-    else pluralStringResource(R.plurals.stock_forecast, forecast.days.toInt(), forecast.days, localDate(forecast.date))
+private fun forecastLabel(forecast: StockForecast): String {
+    if (forecast.coversCourse) return stringResource(R.string.stock_forecast_course)
+    val date = forecast.date ?: return stringResource(R.string.stock_forecast_insufficient)
+    val locale = locale()
+    val skeleton = if (date.year == LocalDate.now().year) "MMMMd" else "yMMMMd"
+    val pattern = DateFormat.getBestDateTimePattern(locale, skeleton)
+    val lastDay = date.format(DateTimeFormatter.ofPattern(pattern, locale))
+    return pluralStringResource(R.plurals.stock_forecast, forecast.days.toInt(), forecast.days, lastDay)
+}
 
 @Composable
 private fun SectionDisclosure(title: String, expanded: Boolean, onClick: () -> Unit) {
