@@ -27,6 +27,11 @@ PillLog сохраняет введённые данные. В приложен�
 | <img src="docs/screenshots/today-light.png" alt="Сегодня, светлая тема" width="180"> | <img src="docs/screenshots/history-light.png" alt="История, светлая тема" width="180"> | <img src="docs/screenshots/medications-light.png" alt="Лекарства, светлая тема" width="180"> | <img src="docs/screenshots/settings-light.png" alt="Настройки, светлая тема" width="180"> |
 | <img src="docs/screenshots/today-dark.png" alt="Сегодня, тёмная тема" width="180"> | <img src="docs/screenshots/history-dark.png" alt="История, тёмная тема" width="180"> | <img src="docs/screenshots/medications-dark.png" alt="Лекарства, тёмная тема" width="180"> | <img src="docs/screenshots/settings-dark.png" alt="Настройки, тёмная тема" width="180"> |
 
+| Календарь месяца | О приложении |
+| --- | --- |
+| <img src="docs/screenshots/today-month-light.png" alt="Календарь месяца" width="180"> | <img src="docs/screenshots/about-light.png" alt="О приложении" width="180"> |
+| <img src="docs/screenshots/today-month-dark.png" alt="Календарь месяца" width="180"> | <img src="docs/screenshots/about-dark.png" alt="О приложении" width="180"> |
+
 ## Установка и обновления
 
 Скачайте подписанный APK из [GitHub Releases](https://github.com/inchigor/PillLog/releases/latest) и проверьте его по файлу SHA-256. Для обновлений добавьте адрес `https://github.com/inchigor/PillLog` в [ObtainX](https://github.com/bikram-agarwal/ObtainX). Подробнее в [инструкции по установке и проверке подписи](docs/build.md#installing-and-updating).

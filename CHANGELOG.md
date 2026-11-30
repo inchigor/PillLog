@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased · 1.0.1
+## 1.0.1 · 2026-11-30
 
 - Expand the Today calendar from a week to a month and swipe between periods.
 - Compact history cards and clarify empty journal periods.

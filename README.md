@@ -27,6 +27,11 @@ All names, schedules, and intake records shown here are fictional emulator fixtu
 | <img src="docs/screenshots/today-light.png" alt="Today, light theme" width="180"> | <img src="docs/screenshots/history-light.png" alt="History, light theme" width="180"> | <img src="docs/screenshots/medications-light.png" alt="Medications, light theme" width="180"> | <img src="docs/screenshots/settings-light.png" alt="Settings, light theme" width="180"> |
 | <img src="docs/screenshots/today-dark.png" alt="Today, dark theme" width="180"> | <img src="docs/screenshots/history-dark.png" alt="History, dark theme" width="180"> | <img src="docs/screenshots/medications-dark.png" alt="Medications, dark theme" width="180"> | <img src="docs/screenshots/settings-dark.png" alt="Settings, dark theme" width="180"> |
 
+| Expanded calendar | About PillLog |
+| --- | --- |
+| <img src="docs/screenshots/today-month-light.png" alt="Expanded calendar" width="180"> | <img src="docs/screenshots/about-light.png" alt="About PillLog" width="180"> |
+| <img src="docs/screenshots/today-month-dark.png" alt="Expanded calendar" width="180"> | <img src="docs/screenshots/about-dark.png" alt="About PillLog" width="180"> |
+
 ## Installation and updates
 
 Download the signed APK from [GitHub Releases](https://github.com/inchigor/PillLog/releases/latest) and verify it with the matching SHA-256 file. For updates, add `https://github.com/inchigor/PillLog` to [ObtainX](https://github.com/bikram-agarwal/ObtainX). See [installation and signature verification](docs/build.md#installing-and-updating).
