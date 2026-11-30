@@ -32,6 +32,10 @@ All names, schedules, and intake records shown here are fictional emulator fixtu
 | <img src="docs/screenshots/today-month-light.png" alt="Expanded calendar" width="180"> | <img src="docs/screenshots/about-light.png" alt="About PillLog" width="180"> |
 | <img src="docs/screenshots/today-month-dark.png" alt="Expanded calendar" width="180"> | <img src="docs/screenshots/about-dark.png" alt="About PillLog" width="180"> |
 
+| Medication appearance | |
+| --- | --- |
+| <img src="docs/screenshots/editor-light.png" alt="Medication appearance, light" width="180"> | <img src="docs/screenshots/editor-dark.png" alt="Medication appearance, dark" width="180"> |
+
 ## Installation and updates
 
 Download the signed APK from [GitHub Releases](https://github.com/inchigor/PillLog/releases/latest) and verify it with the matching SHA-256 file. For updates, add `https://github.com/inchigor/PillLog` to [ObtainX](https://github.com/bikram-agarwal/ObtainX). See [installation and signature verification](docs/build.md#installing-and-updating).
