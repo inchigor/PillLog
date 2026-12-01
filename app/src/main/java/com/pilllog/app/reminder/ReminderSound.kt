@@ -1,5 +1,6 @@
 package com.pilllog.app.reminder
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -7,6 +8,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
+import android.os.PowerManager
 import com.pilllog.app.PillLogApplication
 import com.pilllog.app.data.SOUND_PLAY_COUNTS
 import kotlinx.coroutines.CancellationException
@@ -20,24 +22,31 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private const val SOUND_WAKE_TIMEOUT_MS = 30_000L
+
 /** The channel plays the first tone. This session adds only the remaining plays. */
 internal class ReminderSound(private val context: Context, private val manager: NotificationManager) {
     private val audio = context.getSystemService(AudioManager::class.java)
+    private val power = context.getSystemService(PowerManager::class.java)
     private val scope = (context.applicationContext as PillLogApplication).background
     private var session: Job? = null
     private var activeTag: String? = null
-
     @Synchronized
-    fun play(tag: String?, id: Int, channel: NotificationChannel, count: Int) {
+    fun play(tag: String?, id: Int, channel: NotificationChannel, count: Int, nativeReplay: Notification? = null) {
         val uri = channel.sound ?: return
         if (count !in SOUND_PLAY_COUNTS || count == 1 || !audible(channel.id)) return
         stopAll()
         activeTag = tag
+        val wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PillLog:ReminderSound").apply {
+            setReferenceCounted(false)
+            acquire(SOUND_WAKE_TIMEOUT_MS)
+        }
         session = scope.launch(Dispatchers.Main) {
             // Keep the symbolic default URI so MediaPlayer can use Android's cached copy.
             val player = runCatching { MediaPlayer() }.getOrNull() ?: return@launch
             try {
-                player.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                player.setAudioAttributes(AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                 player.setDataSource(context, uri)
                 suspendCancellableCoroutine<Unit> { ready ->
@@ -65,6 +74,13 @@ internal class ReminderSound(private val context: Context, private val manager: 
                         delay(50)
                     }
                     if (!stillActive()) return@launch
+                    if (nativeReplay != null) {
+                        // Android 17 owns background notification audio. Re-alert the existing
+                        // card without creating a new delivery or touching the reminder schedule.
+                        manager.notify(tag, id, nativeReplay)
+                        delay(duration.toLong() + 250)
+                        return@repeat
+                    }
                     coroutineScope {
                         val guard = launch {
                             while (stillActive()) delay(100)
@@ -93,8 +109,12 @@ internal class ReminderSound(private val context: Context, private val manager: 
             } finally {
                 player.release()
             }
+        }.apply {
+            invokeOnCompletion { if (wakeLock.isHeld) wakeLock.release() }
         }
     }
+
+    @Synchronized fun currentSession(): Job? = session
 
     fun beforeAlert(channel: NotificationChannel) {
         if (audible(channel.id)) stopAll()

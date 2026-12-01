@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val ALARM = "com.pilllog.app.ALARM"
 private const val DISMISSED = "com.pilllog.app.REMINDER_DISMISSED"
@@ -50,6 +51,7 @@ private const val MINUTE_MS = 60_000L
 private const val GRACE_MS = 65 * MINUTE_MS
 private const val REMINDER_ID = 17
 private const val TEST_ID = 18
+private const val ALARM_PLAYBACK_HANDOFF_MS = 12_000L
 private const val MEMBER_IDS = "com.pilllog.app.REMINDER_MEMBER_IDS"
 
 data class ReminderAccess(
@@ -86,20 +88,27 @@ class Reminders(
         (Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
-    suspend fun refresh(restored: List<String> = emptyList()) = mutex.withLock {
-        val republish = restored.mapNotNull(ReminderGroup::fromTag).toMutableSet()
-        val migration = context.getSharedPreferences("reminder_delivery", Context.MODE_PRIVATE)
-        val regroup = !migration.getBoolean("grouped_notifications", false)
-        if (regroup) {
-            // Package replacement can remove the old notification cards while their repeat timers survive.
-            val at = now()
-            dao.deliveries().asSequence().filter { it.sent > 0 && !it.snoozed }
-                .mapNotNull { ReminderGroup.fromTag(it.eventId) }
-                .filter { at - it.timestamp() in 0..GRACE_MS }
-                .forEach { republish.add(it) }
+    suspend fun refresh(restored: List<String> = emptyList(), fromAlarm: Boolean = false) {
+        val playback = mutex.withLock {
+            val previous = sound.currentSession()
+            val republish = restored.mapNotNull(ReminderGroup::fromTag).toMutableSet()
+            val migration = context.getSharedPreferences("reminder_delivery", Context.MODE_PRIVATE)
+            val regroup = !migration.getBoolean("grouped_notifications", false)
+            if (regroup) {
+                // Package replacement can remove the old notification cards while their repeat timers survive.
+                val at = now()
+                dao.deliveries().asSequence().filter { it.sent > 0 && !it.snoozed }
+                    .mapNotNull { ReminderGroup.fromTag(it.eventId) }
+                    .filter { at - it.timestamp() in 0..GRACE_MS }
+                    .forEach { republish.add(it) }
+            }
+            reconcile(republish, systemReplay = fromAlarm && Build.VERSION.SDK_INT >= 37)
+            if (regroup) migration.edit().putBoolean("grouped_notifications", true).apply()
+            sound.currentSession()?.takeIf { fromAlarm && it !== previous }
         }
-        reconcile(republish)
-        if (regroup) migration.edit().putBoolean("grouped_notifications", true).apply()
+        // Keep the background broadcast active through brief playback so the OS does not
+        // immediately treat the receiver as cached. Never hold the scheduling mutex here.
+        if (playback != null) withTimeoutOrNull(ALARM_PLAYBACK_HANDOFF_MS) { playback.join() }
     }
 
     suspend fun resetAfterRestore() = mutex.withLock {
@@ -192,7 +201,7 @@ class Reminders(
             .forEach { notifications.cancel(it.tag, it.id) }
     }
 
-    private suspend fun reconcile(republish: Set<ReminderGroup> = emptySet()) {
+    private suspend fun reconcile(republish: Set<ReminderGroup> = emptySet(), systemReplay: Boolean = false) {
         val pending = PendingIntent.getBroadcast(
             context, 0, Intent(context, ReminderReceiver::class.java).setAction(ALARM),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -289,7 +298,7 @@ class Reminders(
                 if (current?.extras?.getStringArrayList(MEMBER_IDS)?.any { it !in memberIds } == true) {
                     sound.stop(group.tag)
                 }
-                if (post(group, members, prefs, channel, quiet)) {
+                if (post(group, members, prefs, channel, quiet, systemReplay)) {
                     legacy.forEach { notifications.cancel(it.tag, REMINDER_ID) }
                     due.forEach { member ->
                         val next = checkNotNull(member.next)
@@ -380,7 +389,7 @@ class Reminders(
 
     private fun post(
         group: ReminderGroup, members: List<GroupMember>, prefs: Preferences,
-        channel: NotificationChannel, quiet: Boolean,
+        channel: NotificationChannel, quiet: Boolean, systemReplay: Boolean,
     ): Boolean {
         val count = groupCount(members.size)
         val snooze = NotificationCompat.Action.Builder(
@@ -410,8 +419,11 @@ class Reminders(
                 .addAction(snooze)
             details(members, prefs)?.let { notification.setStyle(NotificationCompat.BigTextStyle().bigText(it).setSummaryText(count)) }
             if (!quiet) sound.beforeAlert(channel)
-            notifications.notify(group.tag, REMINDER_ID, notification.build())
-            if (!quiet) runCatching { sound.play(group.tag, REMINDER_ID, channel, prefs.soundPlays) }
+            val card = notification.build()
+            notifications.notify(group.tag, REMINDER_ID, card)
+            if (!quiet) runCatching {
+                sound.play(group.tag, REMINDER_ID, channel, prefs.soundPlays, card.takeIf { systemReplay })
+            }
             true
         } catch (_: SecurityException) {
             false
@@ -534,6 +546,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 when (intent.action) {
                     SNOOZE -> intent.data?.lastPathSegment?.let { app.reminders.snooze(it) }
                     DISMISSED -> app.reminders.dismissed(intent.data?.lastPathSegment)
+                    ALARM -> app.reminders.refresh(fromAlarm = true)
                     else -> app.reminders.refresh()
                 }
             } catch (error: CancellationException) {
