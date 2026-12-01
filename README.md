@@ -1,10 +1,15 @@
 ![PillLog — Your medication. Your data.](docs/screenshots/social-preview.png)
 
+[![Latest release](https://img.shields.io/github/v/release/inchigor/PillLog?label=Latest%20release&color=40654e)](https://github.com/inchigor/PillLog/releases/latest)
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-40654e)
+[![GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-40654e)](LICENSE)
+![Offline](https://img.shields.io/badge/privacy-offline-40654e)
+
 **A private, offline medication diary for Android.** Plan reminders, log what you actually took, and keep track of what is left.
 
 [Русский](README.ru.md) · [Build and install](docs/build.md) · [Privacy](PRIVACY.md) · [Changelog](CHANGELOG.md)
 
-**[Download the latest release](https://github.com/inchigor/PillLog/releases/latest)**
+**[Download APK — latest release](https://github.com/inchigor/PillLog/releases/latest)**
 
 PillLog is free and open source. Every feature is available without ads, accounts, subscriptions, or paid limits.
 
@@ -22,21 +27,13 @@ On Android 13 and newer, use **Settings → App language** in PillLog to select 
 
 ## Screenshots
 
-All names, schedules, and intake records shown here are fictional emulator fixtures.
+All screenshots use fictional data.
 
-| Today | History | Medications | Settings |
+| Today | History | Medications | Appearance |
 | --- | --- | --- | --- |
-| <img src="docs/screenshots/today-light.png" alt="Today, light theme" width="180"> | <img src="docs/screenshots/history-light.png" alt="History, light theme" width="180"> | <img src="docs/screenshots/medications-light.png" alt="Medications, light theme" width="180"> | <img src="docs/screenshots/settings-light.png" alt="Settings, light theme" width="180"> |
-| <img src="docs/screenshots/today-dark.png" alt="Today, dark theme" width="180"> | <img src="docs/screenshots/history-dark.png" alt="History, dark theme" width="180"> | <img src="docs/screenshots/medications-dark.png" alt="Medications, dark theme" width="180"> | <img src="docs/screenshots/settings-dark.png" alt="Settings, dark theme" width="180"> |
+| <img src="docs/screenshots/showcase-today-light.png" alt="Today" width="180"> | <img src="docs/screenshots/showcase-history-dark.png" alt="History" width="180"> | <img src="docs/screenshots/showcase-medications-light.png" alt="Medications" width="180"> | <img src="docs/screenshots/showcase-appearance-light.png" alt="Appearance" width="180"> |
 
-| Expanded calendar | About PillLog |
-| --- | --- |
-| <img src="docs/screenshots/today-month-light.png" alt="Expanded calendar" width="180"> | <img src="docs/screenshots/about-light.png" alt="About PillLog" width="180"> |
-| <img src="docs/screenshots/today-month-dark.png" alt="Expanded calendar" width="180"> | <img src="docs/screenshots/about-dark.png" alt="About PillLog" width="180"> |
-
-| Medication appearance | |
-| --- | --- |
-| <img src="docs/screenshots/editor-light.png" alt="Medication appearance, light" width="180"> | <img src="docs/screenshots/editor-dark.png" alt="Medication appearance, dark" width="180"> |
+[View full screenshot gallery](docs/screenshots/README.md)
 
 ## Installation and updates
 

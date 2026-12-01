@@ -1,10 +1,15 @@
 ![PillLog — Your medication. Your data.](docs/screenshots/social-preview.png)
 
+[![Latest release](https://img.shields.io/github/v/release/inchigor/PillLog?label=Latest%20release&color=40654e)](https://github.com/inchigor/PillLog/releases/latest)
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-40654e)
+[![GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-40654e)](LICENSE)
+![Offline](https://img.shields.io/badge/privacy-offline-40654e)
+
 **Локальный журнал приёма лекарств для Android.** Настраивайте напоминания, отмечайте фактический приём и следите за остатками.
 
 [English](README.md) · [Сборка и установка](docs/build.md) · [Приватность](PRIVACY.md) · [История изменений](CHANGELOG.md)
 
-**[Скачать последний релиз](https://github.com/inchigor/PillLog/releases/latest)**
+**[Скачать APK — последний релиз](https://github.com/inchigor/PillLog/releases/latest)**
 
 PillLog бесплатен и открыт. Все функции доступны без рекламы, аккаунтов, подписок и платных ограничений.
 
@@ -22,21 +27,13 @@ PillLog сохраняет введённые данные. В приложен�
 
 ## Скриншоты
 
-Названия, расписания и отметки на скриншотах вымышлены. Снимки сделаны на эмуляторе.
+Все снимки сделаны с вымышленными данными.
 
-| Сегодня | История | Лекарства | Настройки |
+| Сегодня | История | Лекарства | Внешний вид |
 | --- | --- | --- | --- |
-| <img src="docs/screenshots/today-light.png" alt="Сегодня, светлая тема" width="180"> | <img src="docs/screenshots/history-light.png" alt="История, светлая тема" width="180"> | <img src="docs/screenshots/medications-light.png" alt="Лекарства, светлая тема" width="180"> | <img src="docs/screenshots/settings-light.png" alt="Настройки, светлая тема" width="180"> |
-| <img src="docs/screenshots/today-dark.png" alt="Сегодня, тёмная тема" width="180"> | <img src="docs/screenshots/history-dark.png" alt="История, тёмная тема" width="180"> | <img src="docs/screenshots/medications-dark.png" alt="Лекарства, тёмная тема" width="180"> | <img src="docs/screenshots/settings-dark.png" alt="Настройки, тёмная тема" width="180"> |
+| <img src="docs/screenshots/showcase-today-light.png" alt="Сегодня" width="180"> | <img src="docs/screenshots/showcase-history-dark.png" alt="История" width="180"> | <img src="docs/screenshots/showcase-medications-light.png" alt="Лекарства" width="180"> | <img src="docs/screenshots/showcase-appearance-light.png" alt="Внешний вид" width="180"> |
 
-| Календарь месяца | О приложении |
-| --- | --- |
-| <img src="docs/screenshots/today-month-light.png" alt="Календарь месяца" width="180"> | <img src="docs/screenshots/about-light.png" alt="О приложении" width="180"> |
-| <img src="docs/screenshots/today-month-dark.png" alt="Календарь месяца" width="180"> | <img src="docs/screenshots/about-dark.png" alt="О приложении" width="180"> |
-
-| Внешний вид лекарства | |
-| --- | --- |
-| <img src="docs/screenshots/editor-light.png" alt="Внешний вид лекарства, light" width="180"> | <img src="docs/screenshots/editor-dark.png" alt="Внешний вид лекарства, dark" width="180"> |
+[Все скриншоты](docs/screenshots/README.ru.md)
 
 ## Установка и обновления
 
