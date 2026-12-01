@@ -1,10 +1,16 @@
 # Changelog
 
-## Unreleased · 1.0.5
+## 1.0.5 · 2026-12-01
 
-- Fix sequential reminder sound playback.
+- Fix sequential reminder sound playback, including background playback on Android 17.
 - Clear outstanding reminders when archiving a medication.
 - Allow permanent deletion of a medication and its related records after confirmation.
+
+### Русский
+
+- Исправлено последовательное воспроизведение звука напоминаний, в том числе в фоне на Android 17.
+- При архивировании лекарства отменяются предстоящие напоминания.
+- Добавлено полное удаление лекарства и связанных записей после подтверждения.
 
 ## 1.0.4 · 2026-11-30
 
