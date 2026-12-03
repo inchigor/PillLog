@@ -8,7 +8,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-40654e" alt="GPL-3.0-only license"></a>
   <img src="https://img.shields.io/badge/privacy-offline-40654e" alt="Offline">
   <br>
-  <a href="https://alternativeto.net/software/pilllog/about/?utm_source=badge&amp;utm_medium=referral" target="_blank"><img src="https://alternativeto.net/static/badges/badge-compact-light.svg" alt="PillLog — listed on AlternativeTo" width="171" height="58"></a>
+  <a href="https://alternativeto.net/software/pilllog/about/" target="_blank"><img src="https://alternativeto.net/static/badges/badge-compact-light.svg" alt="PillLog — listed on AlternativeTo" width="171" height="58"></a>
 </p>
 
 **Ваши лекарства. Ваши данные.** PillLog помогает настроить напоминания, записывать фактический приём и следить за остатками на Android с заботой о приватности.
