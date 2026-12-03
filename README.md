@@ -25,8 +25,8 @@ Free and open source, with no ads, accounts, subscriptions, or paid features.
 - **Keep an accurate diary:** confirm individual or grouped intakes, undo a mistake, or explicitly record a missed intake. An unconfirmed intake is never automatically marked as missed.
 - **Know what is left:** use fractional stock tracking and optional low-stock alerts; archive medications you no longer need to see.
 - **Review and share your history:** browse seven-day cards and a detailed journal, or export selected medications and dates to PDF or CSV.
-- **Keep control of your data:** work offline, export and restore local backups, or opt in to encrypted daily or weekly backups in a chosen local folder.
-- **Make it yours:** choose light or dark theme and use the app in English or Russian.
+- **Keep control of your data:** No internet permission, no trackers, no analytics. Your data stays on your device. Work offline, export and restore local backups, or opt in to encrypted daily or weekly backups in a chosen local folder.
+- **Make it yours:** Customize your medications with 11 icon shapes and 24 colors. Choose between light and dark themes. Use the app in English or Russian.
 
 ## Screenshots
 
@@ -46,7 +46,7 @@ Download the signed APK from [GitHub Releases](https://github.com/inchigor/PillL
 
 **Does PillLog work offline?**
 
-Yes. The app works without internet access or an account; your data stays on your device unless you choose to export it.
+Yes. No internet permission, no trackers, no analytics. Your data stays on your device unless you choose to export it; no account is needed.
 
 **Is PillLog free and open source?**
 
