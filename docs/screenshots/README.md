@@ -46,6 +46,18 @@ All data is fictional. Screenshots were captured on an emulator.
 | --- | --- |
 | <img src="editor-light.png" alt="Medication appearance, light" width="220"> | <img src="editor-dark.png" alt="Medication appearance, dark" width="220"> |
 
+## Flexible schedules and privacy
+
+Added in 1.1.0. Interface language varies by capture; all data is fictional.
+
+| Schedule options | Unplanned intake |
+| --- | --- |
+| <img src="schedule-options.png" alt="Schedule options: weekdays, every N days, per-time quantities" width="220"> | <img src="unplanned-intake.png" alt="Unplanned intake" width="220"> |
+
+| Pause reminders | App lock |
+| --- | --- |
+| <img src="pause-reminders.png" alt="Pause reminders until a chosen date" width="220"> | <img src="app-lock.png" alt="App lock settings" width="220"> |
+
 ## Grouped reminders
 
 Notification and confirmation panel use fictional data.

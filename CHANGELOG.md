@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.1.0 · 2026-12-05
+
+- Add unplanned intake records that are independent of a schedule and do not create reminders.
+- Add flexible schedules: weekdays or every N days, an individual quantity for each time, and a no-schedule manual mode.
+- Add temporary reminder pauses through a chosen date. Planned entries, history, and stock stay available, and intakes can still be confirmed manually.
+- Add an optional app lock with Android biometrics or device credential. PillLog locks again after 30 seconds in the background; the database itself is not encrypted.
+- Add an optional course-end notice on the last scheduled day.
+- Improve stock coverage estimates for interval schedules and per-time quantities.
+- Update the Room schema to version 9 and extend the backup model. Backups created by 1.1.0 are not backwards compatible with 1.0.x; 1.1.0 can restore backups made by 1.0.x.
+
+### Русский
+
+- Добавлена запись внепланового приёма, не связанная с расписанием и не создающая напоминание.
+- Добавлены гибкие расписания: по дням недели или каждые N дней, отдельное количество для каждого времени и режим без расписания.
+- Добавлена временная пауза напоминаний до выбранной даты. Плановые приёмы, история и остатки сохраняются, приёмы можно подтверждать вручную.
+- Добавлена блокировка приложения по биометрии или блокировке устройства. PillLog снова блокируется через 30 секунд в фоне; сама база данных не шифруется.
+- Добавлено необязательное уведомление о последнем дне курса.
+- Улучшен расчёт обеспеченности запасом для расписаний с интервалом и разным количеством по времени.
+- Схема Room обновлена до версии 9, модель резервной копии расширена. Копии, созданные в 1.1.0, несовместимы с 1.0.x; 1.1.0 восстанавливает копии, созданные в 1.0.x.
+
 ## 1.0.5 · 2026-12-01
 
 - Fix sequential reminder sound playback, including background playback on Android 17.

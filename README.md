@@ -13,7 +13,7 @@
 
 **Your medication. Your data.** PillLog helps you plan reminders, record what you actually took, and track your stock privately on Android.
 
-[Русский](README.ru.md) · [Build and install](docs/build.md) · [Privacy](PRIVACY.md) · [Changelog](CHANGELOG.md)
+[Русский](README.ru.md) · [Build and install](docs/build.md) · [Backups](docs/backups.md) · [Privacy](PRIVACY.md) · [Changelog](CHANGELOG.md)
 
 <p align="center">
   <a href="https://github.com/inchigor/PillLog/releases/latest"><img src="https://img.shields.io/badge/Download_APK-latest_release-40654e?style=for-the-badge" alt="Download APK — latest release"></a>
@@ -23,11 +23,11 @@ Free and open source, with no ads, accounts, subscriptions, or paid features.
 
 ## Features
 
-- **Stay on schedule:** set recurring reminders or finite courses, snooze grouped notifications, and adjust repeat and sound settings. Pause schedules when needed.
-- **Keep an accurate diary:** confirm individual or grouped intakes, undo a mistake, or explicitly record a missed intake. An unconfirmed intake is never automatically marked as missed.
-- **Know what is left:** use fractional stock tracking and optional low-stock alerts; archive medications you no longer need to see.
+- **Stay on schedule:** set reminders by weekdays or every N days, use different quantities for each time, or switch to a no-schedule manual mode. Snooze grouped notifications, adjust repeat and sound settings, and pause reminders temporarily or indefinitely.
+- **Keep an accurate diary:** confirm individual or grouped intakes, undo a mistake, explicitly record a missed intake, or add an unplanned intake outside the schedule. An unconfirmed intake is never automatically marked as missed.
+- **Know what is left:** use fractional stock tracking, optional low-stock alerts, and stock coverage estimates; archive medications you no longer need to see.
 - **Review and share your history:** browse seven-day cards and a detailed journal, or export selected medications and dates to PDF or CSV.
-- **Keep control of your data:** No internet permission, no trackers, no analytics. Your data stays on your device. Work offline, export and restore local backups, or opt in to encrypted daily or weekly backups in a chosen local folder.
+- **Keep control of your data:** No internet permission, no trackers, no analytics. Your data stays on your device. Work offline, export and restore local backups, opt in to encrypted daily or weekly backups in a chosen folder, and optionally lock the app with Android biometrics or device credentials.
 - **Make it yours:** Customize your medications with 11 icon shapes and 24 colors. Choose between light and dark themes. Use the app in English or Russian.
 
 ## Screenshots
@@ -64,7 +64,11 @@ Android settings control notification delivery, sound, and lock-screen presentat
 
 **Can I move my data to another device?**
 
-Yes. Export a local backup and restore it on the other device. You can also enable encrypted scheduled backups to a local folder you choose.
+Yes. Export a local backup and restore it on the other device. You can also enable encrypted scheduled backups to a local folder you choose. See [backups and compatibility](docs/backups.md) for details.
+
+**Can I open a 1.1.0 backup in PillLog 1.0.x?**
+
+No. Backups created by 1.1.0 include schedule and history fields that 1.0.x cannot read. Restore them only in 1.1.0 or newer. PillLog 1.1.0 can restore backups created by 1.0.x.
 
 **Does PillLog recommend medicines or doses?**
 
