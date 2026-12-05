@@ -203,7 +203,7 @@ private fun MedicationWeek(
             FormIcon(med.form, med.color, 36, iconShape = med.iconShape)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(med.name, style = MaterialTheme.typography.titleMedium)
-                if (prefs.dose && schedule != null) Text(stockAmount(schedule.form, schedule.quantity),
+                if (prefs.dose && schedule != null) Text(scheduleDose(schedule),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (prefs.notes && schedule != null && schedule.dosage.isNotBlank()) Text(schedule.dosage,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -260,6 +260,8 @@ private fun HistoryEventRow(row: DayEntry, clock: Long, open: () -> Unit) {
             HistoryIndicator(listOf(status), Modifier.size(13.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(event.name, style = MaterialTheme.typography.titleSmall)
+                if (event.isAdHoc) Text(stringResource(R.string.adhoc_badge),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 Text("${stockAmount(event.form, event.quantity)} · ${stringResource(status.label)}",
                     style = MaterialTheme.typography.bodySmall, color = statusColor(status))
                 val planned = row.mark?.plannedAt?.let(::localDateTime) ?: event.dateTime

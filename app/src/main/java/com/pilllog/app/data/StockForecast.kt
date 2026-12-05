@@ -1,6 +1,7 @@
 package com.pilllog.app.data
 
 import java.time.LocalDate
+import kotlin.math.abs
 
 data class StockForecast(val days: Long, val date: LocalDate?, val coversCourse: Boolean = false)
 
@@ -10,53 +11,117 @@ fun stockForecast(med: Medication, schedule: Schedule?, now: Long, marked: List<
         schedule.quantity <= 0 || schedule.minutes.isEmpty() || schedule.weekdays == 0) return null
 
     val today = localDateTime(now).toLocalDate().toEpochDay()
-    val first = maxOf(today, schedule.startDay, Math.floorDiv(schedule.effectiveFrom, 1440L))
+    if (Math.floorDiv(schedule.effectiveFrom, 1440L) > today) return null
+    val firstCandidate = maxOf(today, schedule.startDay, Math.floorDiv(schedule.effectiveFrom, 1440L))
     val limit = schedule.endDay ?: LocalDate.of(9999, 12, 31).toEpochDay()
+    if (firstCandidate > limit) return null
+
+    val interval = schedule.intervalDays.coerceAtLeast(1)
+    val dailyQuantity = schedule.minutes.sumOf { schedule.quantityAt(it) }
+    if (dailyQuantity <= 0) return null
+
+    fun isScheduled(day: Long): Boolean {
+        if (day < schedule.startDay || (schedule.endDay != null && day > schedule.endDay)) return false
+        if (interval > 1 && Math.floorMod(day - schedule.startDay, interval.toLong()) != 0L) return false
+        return schedule.weekdays and (1 shl (LocalDate.ofEpochDay(day).dayOfWeek.value - 1)) != 0
+    }
+
+    var first = firstCandidate
+    var attempts = 0
+    while (first <= limit && schedule.occurrences(first).isEmpty() && attempts < interval.coerceAtLeast(7) + 1) {
+        first++
+        attempts++
+    }
     if (first > limit) return null
 
-    // Stock already reflects confirmations. Explicit skips also have no remaining demand.
-    val markedByDay = marked.asSequence().filter { it.startsWith("${med.id}/") }.distinct().mapNotNull { id ->
-        val day = id.substringAfter('/').substringBefore('/').toLongOrNull() ?: return@mapNotNull null
-        day.takeIf { it in first..limit && schedule.occurrences(it).any { event -> event.id == id } }
-    }.toList()
-    val firstCount = schedule.occurrences(first).size
-    val weekdaysPerWeek = Integer.bitCount(schedule.weekdays)
-    val minutesPerDay = schedule.minutes.size
-
-    fun countThrough(day: Long): Long {
+    fun scheduledCountInclusive(day: Long): Long {
         if (day < first) return 0
-        val span = day - first
-        val fullWeeks = span / 7
-        val extraDays = (1..(span % 7)).count { offset ->
-            val weekday = LocalDate.ofEpochDay(first + offset).dayOfWeek.value
-            schedule.weekdays and (1 shl (weekday - 1)) != 0
+        if (interval == 1) {
+            val span = day - first
+            val weeks = span / 7
+            val remainder = (span % 7).toInt()
+            val extra = (1..remainder).count { offset -> isScheduled(first + offset) }
+            return 1 + weeks * Integer.bitCount(schedule.weekdays) + extra
         }
-        return firstCount + (fullWeeks * weekdaysPerWeek + extraDays) * minutesPerDay -
-            markedByDay.count { it <= day }
+        val count = (day - first) / interval + 1
+        if (schedule.weekdays == 127) return count
+        val period = 7 / gcd(interval, 7)
+        val matching = (0 until period).count { step -> isScheduled(first + step.toLong() * interval) }
+        val full = count / period
+        val remainder = (count % period).toInt()
+        return full * matching + (0 until remainder).count { step -> isScheduled(first + step.toLong() * interval) }
     }
 
-    fun dayOfOccurrence(ordinal: Long, upperBound: Long): Long {
-        var low = first
-        var high = upperBound
-        while (low < high) {
-            val middle = low + (high - low) / 2
-            if (countThrough(middle) >= ordinal) high = middle else low = middle + 1
+    fun lastScheduledOnOrBefore(day: Long): Long? {
+        if (day < first) return null
+        if (interval == 1) {
+            var cursor = day
+            repeat(7) {
+                if (isScheduled(cursor)) return cursor
+                cursor--
+            }
+            return null
         }
-        return low
+        var cursor = first + ((day - first) / interval) * interval
+        repeat(7) {
+            if (cursor <= day && isScheduled(cursor)) return cursor
+            cursor -= interval
+        }
+        return null
     }
 
-    val remainingEvents = countThrough(limit)
-    if (remainingEvents == 0L) return null
-    val affordable = med.stock.coerceAtLeast(0) / schedule.quantity
-    val coveredEvents = if (affordable >= remainingEvents) {
-        if (schedule.endDay == null) return null
-        remainingEvents
-    } else {
-        // A day with even one uncovered intake is only partially supplied.
-        countThrough(dayOfOccurrence(affordable + 1, limit) - 1)
+    val firstDemand = schedule.occurrences(first).sumOf { it.quantity }
+    val markedDemand = marked.asSequence()
+        .filter { it.startsWith("${med.id}/") }
+        .distinct()
+        .mapNotNull { id ->
+            val day = id.substringAfter('/').substringBefore('/').toLongOrNull() ?: return@mapNotNull null
+            if (day < first || day > limit) return@mapNotNull null
+            val event = schedule.occurrences(day).firstOrNull { it.id == id } ?: return@mapNotNull null
+            day to event.quantity
+        }
+        .toList()
+
+    fun cap(value: Long): Long = value.coerceIn(0, MAX_QUANTITY + 1)
+    fun demandThrough(day: Long): Long {
+        if (day < first) return 0
+        val scheduledAfterFirst = (scheduledCountInclusive(day) - 1).coerceAtLeast(0)
+        val full = if (scheduledAfterFirst > (MAX_QUANTITY + 1) / dailyQuantity) {
+            MAX_QUANTITY + 1
+        } else scheduledAfterFirst * dailyQuantity
+        val demand = cap(firstDemand + full)
+        val removed = markedDemand.asSequence().filter { it.first <= day }.sumOf { it.second }
+        return cap(demand - removed)
     }
-    if (coveredEvents == 0L) return StockForecast(0, null)
-    val lastCovered = dayOfOccurrence(coveredEvents, limit)
-    return StockForecast(lastCovered - today + 1, LocalDate.ofEpochDay(lastCovered),
-        coversCourse = schedule.endDay != null && affordable >= remainingEvents)
+
+    val remaining = demandThrough(limit)
+    if (remaining == 0L) return null
+    if (schedule.endDay == null && remaining <= med.stock) return null
+
+    var low = first
+    var high = limit
+    var covered = first - 1
+    while (low <= high) {
+        val middle = low + (high - low) / 2
+        if (demandThrough(middle) <= med.stock) {
+            covered = middle
+            low = middle + 1
+        } else {
+            high = middle - 1
+        }
+    }
+    val lastCovered = lastScheduledOnOrBefore(covered) ?: return StockForecast(0, null)
+    val coversCourse = schedule.endDay != null && remaining <= med.stock
+    return StockForecast(lastCovered - today + 1, LocalDate.ofEpochDay(lastCovered), coversCourse)
+}
+
+private fun gcd(a: Int, b: Int): Int {
+    var x = abs(a)
+    var y = abs(b)
+    while (y != 0) {
+        val next = x % y
+        x = y
+        y = next
+    }
+    return x.coerceAtLeast(1)
 }

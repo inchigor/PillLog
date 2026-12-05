@@ -137,6 +137,8 @@ object Backup {
             require(it.sortOrder == null || it.sortOrder >= 0)
             require(it.lastPackageSize == null || it.lastPackageSize in PACKAGE_SIZES)
             require(it.threshold == null || it.threshold in 0..MAX_QUANTITY)
+            require(it.defaultQuantity == null || it.defaultQuantity in 1..MAX_QUANTITY)
+            require(it.pauseUntilDay == null || it.pauseUntilDay in firstDay..lastDay)
             require(it.repeats == null || it.repeats in REPEAT_COUNTS)
             require(it.repeatMinutes == null || it.repeatMinutes in 5..60)
         }
@@ -149,8 +151,11 @@ object Backup {
             prescription(it.dosage, it.quantity)
             require(it.startDay in firstDay..lastDay && (it.endDay == null || it.endDay in it.startDay..lastDay))
             require(it.courseDays == null || (it.endDay != null && courseEndDay(it.startDay, it.courseDays) == it.endDay))
+            require(it.intervalDays in 1..365)
             require(it.weekdays in 1..127 && it.minutes.isNotEmpty() && it.minutes == it.minutes.distinct().sorted())
             require(it.minutes.all { minute -> minute in 0..1439 })
+            require(it.quantities.keys.all { minute -> minute in it.minutes })
+            require(it.quantities.values.all { quantity -> quantity in 1..MAX_QUANTITY })
             require(it.effectiveFrom in wallRange)
             require(it.effectiveUntil == null || it.effectiveUntil in it.effectiveFrom..wallRange.last)
         }
@@ -158,9 +163,8 @@ object Backup {
             val ordered = revisions.sortedWith(compareBy({ it.effectiveFrom }, { it.effectiveUntil ?: Long.MAX_VALUE }))
             require(ordered.zipWithNext().all { (a, b) -> a.effectiveUntil?.let { it <= b.effectiveFrom } == true })
             val med = meds.getValue(medicationId)
-            require((ordered.last().effectiveUntil == null) == (!med.archived && !med.schedulePaused))
+            if (med.archived || med.schedulePaused) require(ordered.last().effectiveUntil != null)
         }
-        require(data.schedules.map { it.medicationId }.toSet() == meds.keys)
 
         val stockEntries = data.stock.associateBy { it.seq }
         require(stockEntries.size == data.stock.size)
@@ -189,6 +193,10 @@ object Backup {
             prescription(event.dosage, event.quantity)
             require(it.plannedAt in timestamps && it.recordedAt in timestamps)
             require(if (it.kind == MarkKind.TAKEN) it.actualAt != null && it.actualAt in timestamps else it.actualAt == null && it.debitId == null)
+            if (event.recordKey != null) {
+                require(it.kind == MarkKind.TAKEN && it.actualAt == it.plannedAt)
+                require(validAdHocId(event.recordKey, it.medicationId))
+            }
             it.debitId?.let { seq ->
                 val change = requireNotNull(stockEntries[seq])
                 require(debits.add(seq) && change.medicationId == it.medicationId && change.eventId == it.id)
@@ -201,7 +209,14 @@ object Backup {
 
     private fun validEventId(id: String?, med: String): Boolean {
         val parts = id?.split('/') ?: return false
-        return parts.size == 3 && parts[0] == med && parts[1].toLongOrNull()?.let { it in firstDay..lastDay } == true &&
+        if (parts.size != 3 || parts[0] != med) return false
+        if (parts[1] == "ad-hoc") return uuid(parts[2])
+        return parts[1].toLongOrNull()?.let { it in firstDay..lastDay } == true &&
             parts[2].toIntOrNull()?.let { it in 0..1439 } == true
+    }
+
+    private fun validAdHocId(id: String, med: String): Boolean {
+        val parts = id.split('/')
+        return parts.size == 3 && parts[0] == med && parts[1] == "ad-hoc" && uuid(parts[2])
     }
 }

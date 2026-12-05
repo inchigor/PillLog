@@ -26,16 +26,27 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
         }
     }
 
-    suspend fun saveMedication(draft: Medication, schedule: Schedule, openingStock: Long? = null) =
+    suspend fun saveMedication(draft: Medication, schedule: Schedule?, openingStock: Long? = null) =
         database.withTransaction {
             val old = dao.medication(draft.id)
             val medication = if (old == null) draft.copy(stock = 0) else
                 draft.copy(stock = old.stock, archived = old.archived, lastPackageSize = old.lastPackageSize,
                     schedulePaused = old.schedulePaused, sortOrder = old.sortOrder, paused = old.paused,
                     alertMode = old.alertMode, repeats = old.repeats, repeatMinutes = old.repeatMinutes,
-                    lowStockNotified = old.lowStockNotified)
-            dao.saveMedication(medication.withLowStockState())
+                    pauseUntilDay = old.pauseUntilDay, lowStockNotified = old.lowStockNotified)
+            val cutover = localDateTime(now()).wallMinute() + 1
             val current = dao.currentSchedule(medication.id)
+            if (schedule == null) {
+                if (current != null) dao.closeSchedule(current.id, cutover)
+                dao.deleteDeliveriesForMedication(medication.id)
+                dao.saveMedication(medication.withLowStockState().copy(
+                    schedulePaused = false,
+                    defaultQuantity = draft.defaultQuantity,
+                ))
+                if (old == null && openingStock != null) changeStock(medication.id, StockKind.COUNT, openingStock)
+                return@withTransaction
+            }
+            dao.saveMedication(medication.withLowStockState())
             val latest = current ?: dao.latestSchedule(medication.id)
             val replacement = schedule.copy(
                 medicationId = medication.id,
@@ -51,16 +62,25 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
                 ) != replacement
             ) {
                 // A due event remains in history even when its schedule is changed in the same minute.
-                val cutover = localDateTime(now()).wallMinute() + 1
-                if (current != null) dao.closeSchedule(current.id, cutover)
-                val from = if (old == null) localDateTime(now()).wallMinute() else cutover
-                val scheduleId = UUID.randomUUID().toString()
-                val previousEnd = current?.effectiveFrom ?: latest?.effectiveUntil ?: from
-                val effectiveFrom = maxOf(from, previousEnd)
-                dao.insertSchedules(listOf(replacement.copy(
-                    id = scheduleId, effectiveFrom = effectiveFrom,
-                    effectiveUntil = effectiveFrom.takeIf { medication.schedulePaused || medication.archived },
-                )))
+                if (current != null && current.effectiveFrom > cutover) {
+                    // The future version has not started yet, so it can be edited in place
+                    // without creating a later closed revision.
+                    dao.updateSchedule(replacement.copy(
+                        id = current.id,
+                        effectiveFrom = current.effectiveFrom,
+                        effectiveUntil = null,
+                    ))
+                } else {
+                    if (current != null) dao.closeSchedule(current.id, cutover)
+                    val from = if (old == null) localDateTime(now()).wallMinute() else cutover
+                    val scheduleId = UUID.randomUUID().toString()
+                    val previousEnd = current?.effectiveFrom ?: latest?.effectiveUntil ?: from
+                    val effectiveFrom = maxOf(from, previousEnd)
+                    dao.insertSchedules(listOf(replacement.copy(
+                        id = scheduleId, effectiveFrom = effectiveFrom,
+                        effectiveUntil = effectiveFrom.takeIf { medication.schedulePaused || medication.archived },
+                    )))
+                }
             }
             if (old == null && openingStock != null) changeStock(medication.id, StockKind.COUNT, openingStock)
         }
@@ -78,8 +98,55 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
         if (archived) dao.deleteDeliveriesForMedication(id)
     }
 
+    suspend fun pauseUntil(id: String, untilDay: Long) = database.withTransaction {
+        val med = dao.medication(id) ?: return@withTransaction
+        if (med.archived) return@withTransaction
+        val cutover = localDateTime(now()).wallMinute() + 1
+        if (med.schedulePaused) {
+            val latest = dao.latestSchedule(id)
+            if (latest != null) {
+                dao.insertSchedules(listOf(latest.copy(
+                    id = UUID.randomUUID().toString(),
+                    effectiveFrom = maxOf(cutover, latest.effectiveUntil ?: cutover),
+                    effectiveUntil = null,
+                )))
+            }
+        }
+        dao.deleteDeliveriesForMedication(id)
+        dao.saveMedication(med.copy(
+            paused = false,
+            schedulePaused = false,
+            pauseUntilDay = untilDay,
+        ))
+    }
+
+    suspend fun clearNotificationPause(id: String) = database.withTransaction {
+        val med = dao.medication(id) ?: return@withTransaction
+        dao.saveMedication(med.copy(pauseUntilDay = null))
+    }
+
+    suspend fun normalizeLegacyTemporaryPauses() = database.withTransaction {
+        val today = localDateTime(now()).toLocalDate().toEpochDay()
+        val cutover = localDateTime(now()).wallMinute() + 1
+        dao.medications().forEach { med ->
+            if (med.archived || med.schedulePaused || med.pauseUntilDay != null) return@forEach
+            val open = dao.currentSchedule(med.id) ?: return@forEach
+            val resumeDay = Math.floorDiv(open.effectiveFrom, 1440L)
+            if (resumeDay <= today) return@forEach
+            dao.closeSchedule(open.id, open.effectiveFrom)
+            dao.insertSchedules(listOf(open.copy(
+                id = UUID.randomUUID().toString(),
+                effectiveFrom = cutover,
+                effectiveUntil = null,
+            )))
+            dao.saveMedication(med.copy(pauseUntilDay = resumeDay - 1))
+            dao.deleteDeliveriesForMedication(med.id)
+        }
+    }
+
     suspend fun deleteMedication(id: String) = database.withTransaction {
         dao.deleteDeliveriesForMedication(id)
+        dao.deleteCourseNoticesForMedication(id)
         dao.deleteEventMarkForMedication(id)
         dao.deleteStockChangeForMedication(id)
         dao.deleteScheduleForMedication(id)
@@ -89,8 +156,13 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
     suspend fun setSchedulePaused(id: String, paused: Boolean) = database.withTransaction {
         val med = dao.medication(id) ?: return@withTransaction
         if (med.archived || med.schedulePaused == paused) return@withTransaction
-        dao.saveMedication(med.copy(schedulePaused = paused))
+        if (dao.latestSchedule(id) == null) {
+            dao.saveMedication(med.copy(schedulePaused = false))
+            return@withTransaction
+        }
+        dao.saveMedication(med.copy(schedulePaused = paused, pauseUntilDay = null))
         setScheduleRunning(id, !paused)
+        if (paused) dao.deleteDeliveriesForMedication(id)
     }
 
     private suspend fun setScheduleRunning(id: String, running: Boolean) {
@@ -150,11 +222,44 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
             }
         }
 
+    suspend fun recordAdHocIntake(medicationId: String, quantity: Long, at: Long): String? =
+        database.withTransaction {
+            if (quantity !in 1..MAX_QUANTITY || at > now()) return@withTransaction null
+            val med = dao.medication(medicationId) ?: return@withTransaction null
+            if (med.archived) return@withTransaction null
+            val local = localDateTime(at)
+            val day = local.toLocalDate().toEpochDay()
+            val minute = local.hour * 60 + local.minute
+            val event = Event(
+                med.id, med.name, med.form, med.color, dao.latestSchedule(med.id)?.dosage.orEmpty(),
+                quantity, day, minute, med.iconShape, adHocEventId(med.id),
+            )
+            val recordedAt = now()
+            val debit = if (med.stockEnabled) {
+                recordStock(med, StockKind.TAKEN, Math.subtractExact(med.stock, quantity), event.id)
+            } else null
+            dao.insertMarks(listOf(EventMark(
+                event.id, med.id, day, event, at, MarkKind.TAKEN, at, recordedAt, debit,
+            )))
+            event.id
+        }
+
     suspend fun editActualTime(id: String, actualAt: Long) = database.withTransaction {
         val mark = dao.mark(id) ?: return@withTransaction
         if (mark.kind != MarkKind.TAKEN || actualAt > now()) return@withTransaction
-        dao.deleteMark(id)
-        dao.insertMarks(listOf(mark.copy(actualAt = actualAt)))
+        if (mark.event.isAdHoc) {
+            val local = localDateTime(actualAt)
+            val day = local.toLocalDate().toEpochDay()
+            val minute = local.hour * 60 + local.minute
+            val event = mark.event.copy(day = day, minute = minute)
+            dao.deleteMark(id)
+            dao.insertMarks(listOf(mark.copy(
+                day = day, event = event, plannedAt = actualAt, actualAt = actualAt,
+            )))
+        } else {
+            dao.deleteMark(id)
+            dao.insertMarks(listOf(mark.copy(actualAt = actualAt)))
+        }
     }
 
     suspend fun undo(ids: List<String>): List<String> = database.withTransaction {
@@ -168,7 +273,9 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
                 recordStock(med, StockKind.UNDO, balance, id)
             }
             dao.deleteMark(id)
-            if (mark.recordedAt < mark.plannedAt) {
+            if (mark.event.isAdHoc) {
+                null
+            } else if (mark.recordedAt < mark.plannedAt) {
                 // An early intake had no initial delivery. Let reconciliation schedule it again.
                 dao.deleteDelivery(id)
                 null
@@ -231,8 +338,11 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
         dao.currentSchedules().mapNotNull { schedule ->
             val med = meds[schedule.medicationId] ?: return@mapNotNull null
             if (med.archived || med.schedulePaused || (remindersOnly && med.paused)) return@mapNotNull null
-            val first = maxOf(date, schedule.startDay, Math.floorDiv(schedule.effectiveFrom, 1440L))
-            val last = minOf(schedule.endDay ?: Long.MAX_VALUE, first + 7L * (marked.size + 1))
+            val pauseStart = if (remindersOnly) med.pauseUntilDay?.takeIf { it >= date }?.plus(1) else null
+            val first = maxOf(maxOf(date, schedule.startDay), pauseStart ?: date,
+                Math.floorDiv(schedule.effectiveFrom, 1440L))
+            val horizon = maxOf(7L, schedule.intervalDays.toLong() + 1)
+            val last = minOf(schedule.endDay ?: Long.MAX_VALUE, first + horizon * (marked.size + 1))
             (first..last).asSequence().flatMap { schedule.occurrences(it).asSequence() }
                 .filter { it.id !in marked }
                 .map { NextReminder(DayEntry(it, null, med), it.timestamp(zone)) }
@@ -245,16 +355,20 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
         BackupData(dao.medications().map { it.copy(lowStockNotified = false) }, dao.schedules(), dao.marks(), dao.stock(), dao.preferences() ?: Preferences())
     }
 
-    suspend fun restore(data: BackupData) = database.withTransaction {
-        dao.clearDeliveries()
-        dao.clearMarks()
-        dao.clearSchedules()
-        dao.clearStock()
-        dao.clearMedications()
-        dao.insertMedications(data.medications)
-        dao.insertSchedules(data.schedules)
-        dao.insertStock(data.stock)
-        dao.insertMarks(data.marks)
-        dao.savePreferences(data.preferences)
+    suspend fun restore(data: BackupData) {
+        database.withTransaction {
+            dao.clearDeliveries()
+            dao.clearCourseNotices()
+            dao.clearMarks()
+            dao.clearSchedules()
+            dao.clearStock()
+            dao.clearMedications()
+            dao.insertMedications(data.medications)
+            dao.insertSchedules(data.schedules)
+            dao.insertStock(data.stock)
+            dao.insertMarks(data.marks)
+            dao.savePreferences(data.preferences)
+        }
+        normalizeLegacyTemporaryPauses()
     }
 }

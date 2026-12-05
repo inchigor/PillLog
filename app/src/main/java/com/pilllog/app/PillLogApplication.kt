@@ -13,15 +13,19 @@ import com.pilllog.app.data.MIGRATION_3_4
 import com.pilllog.app.data.MIGRATION_4_5
 import com.pilllog.app.data.MIGRATION_5_6
 import com.pilllog.app.data.MIGRATION_6_7
+import com.pilllog.app.data.MIGRATION_7_8
+import com.pilllog.app.data.MIGRATION_8_9
 import com.pilllog.app.data.LocalBackups
 import com.pilllog.app.data.HistoryPreferences
 import com.pilllog.app.data.PillDatabase
 import com.pilllog.app.data.PillRepository
 import com.pilllog.app.reminder.Reminders
 import com.pilllog.app.reminder.LowStockAlerts
+import com.pilllog.app.security.AppLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
@@ -35,13 +39,19 @@ private val expandedKey = booleanPreferencesKey("completed_expanded")
 class PillLogApplication : Application() {
     val repository by lazy {
         PillRepository(Room.databaseBuilder(this, PillDatabase::class.java, "pilllog.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
+                MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
             .build())
     }
     val reminders by lazy { Reminders(this, repository) }
     val lowStockAlerts by lazy { LowStockAlerts(this, repository) }
+    val appLock by lazy { AppLock(this) }
     override fun onCreate() {
         super.onCreate()
+        appLock
+        background.launch {
+            runCatching { repository.normalizeLegacyTemporaryPauses() }
+        }
         lowStockAlerts.observe(background)
     }
 

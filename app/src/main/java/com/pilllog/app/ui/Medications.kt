@@ -1,8 +1,11 @@
 package com.pilllog.app.ui
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -81,14 +84,18 @@ fun MedicationsScreen(meds: List<Medication>, schedules: List<Schedule>, today: 
         }
         items(active, key = { it.id }) { med ->
             val schedule = scheduleIndex[med.id]
+            val pausedUntil = med.pauseUntilDay?.takeIf { it >= day }?.let(LocalDate::ofEpochDay)
             val status = when {
+                pausedUntil != null -> null
+                schedule == null && !med.archived -> stringResource(R.string.medication_no_schedule)
                 schedule?.endDay?.let { it < day } == true -> stringResource(R.string.schedule_finished)
                 med.paused -> stringResource(R.string.paused)
                 else -> null
             }
             val forecast = remember(med, schedule, clock, marked) { marked?.let { stockForecast(med, schedule, clock, it) } }
             MedicationCard(med, schedule, status, forecast, Modifier.animateItem(),
-                onRefill = if (med.stockEnabled) { { refillId = med.id } } else null) { onOpen(med.id) }
+                onRefill = if (med.stockEnabled) { { refillId = med.id } } else null,
+                pausedUntil = pausedUntil) { onOpen(med.id) }
         }
         if (paused.isNotEmpty()) item("paused") {
             GroupCard(Modifier.animateItem()) {
@@ -116,10 +123,11 @@ fun MedicationsScreen(meds: List<Medication>, schedules: List<Schedule>, today: 
 @Composable
 private fun MedicationCard(
     med: Medication, schedule: Schedule?, status: String?, forecast: StockForecast?, modifier: Modifier,
-    compact: Boolean = false, onRefill: (() -> Unit)? = null, onOpen: () -> Unit,
+    compact: Boolean = false, onRefill: (() -> Unit)? = null, pausedUntil: LocalDate? = null,
+    onOpen: () -> Unit,
 ) {
     Surface(onClick = onOpen, color = MaterialTheme.colorScheme.surface,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), modifier = modifier.fillMaxWidth()) {
+        shape = RoundedCornerShape(16.dp), modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -130,14 +138,18 @@ private fun MedicationCard(
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             schedule?.let {
-                val amount = stockAmount(it.form, it.quantity)
+                val amount = scheduleDose(it)
                 MedicationSummary(if (compact) amount else "$amount · ${scheduleDays(it)}")
                 if (!compact) {
                     MedicationSummary(scheduleTimes(it))
                     courseSummary(it)?.let { end -> MedicationSummary(end) }
                 }
             }
-            if (status != null) Text(status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            if (pausedUntil != null) {
+                PauseStatus(pausedUntil)
+            } else if (status != null) {
+                Text(status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
             if (med.stockEnabled) {
                 if (schedule != null) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceContainerHigh)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -156,6 +168,28 @@ private fun MedicationCard(
 }
 
 @Composable
+private fun PauseStatus(pausedUntil: LocalDate) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(Modifier.size(18.dp), shape = CircleShape, color = warningInk()) {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(2.dp).height(7.dp).background(MaterialTheme.colorScheme.surface,
+                    RoundedCornerShape(1.dp)))
+                Spacer(Modifier.width(2.dp))
+                Box(Modifier.width(2.dp).height(7.dp).background(MaterialTheme.colorScheme.surface,
+                    RoundedCornerShape(1.dp)))
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(stringResource(R.string.paused), style = MaterialTheme.typography.titleSmall,
+                color = warningInk())
+            Text(stringResource(R.string.schedule_resume_on, localDate(pausedUntil.plusDays(1))),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
 private fun MedicationSummary(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -163,11 +197,17 @@ private fun MedicationSummary(text: String) {
 
 @Composable
 private fun scheduleDays(schedule: Schedule): String {
+    if (schedule.intervalDays > 1) return stringResource(R.string.schedule_interval, schedule.intervalDays)
     if (schedule.weekdays == 127) return stringResource(R.string.schedule_daily)
     val locale = locale()
     return DayOfWeek.entries.filter { schedule.weekdays and (1 shl (it.value - 1)) != 0 }
         .joinToString(", ") { it.getDisplayName(TextStyle.SHORT_STANDALONE, locale).trimEnd('.') }
 }
+
+@Composable
+internal fun scheduleDose(schedule: Schedule): String =
+    if (schedule.quantities.values.all { it == schedule.quantity }) stockAmount(schedule.form, schedule.quantity)
+    else stringResource(R.string.mixed_doses)
 
 @Composable
 private fun scheduleTimes(schedule: Schedule): String {
@@ -211,8 +251,10 @@ fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiAc
                      onAlerts: () -> Unit, onHistory: () -> Unit, onDeleted: () -> Unit) {
     var archiveDialog by remember { mutableStateOf(false) }
     var pauseDialog by remember { mutableStateOf(false) }
+    var adHoc by remember { mutableStateOf(false) }
     var deleteDialog by rememberSaveable { mutableStateOf(false) }
     val today = localDateTime(clock).toLocalDate().toEpochDay()
+    val pausedUntilDay = med.pauseUntilDay?.takeIf { it >= today }
     val marked by remember(today) { ui.repo.dao.observeMarkIdsFrom(today) }.collectAsStateWithLifecycle(null)
     val forecast = remember(med, schedule, clock, marked) { marked?.let { stockForecast(med, schedule, clock, it) } }
     val editSchedule = if (med.archived) null else onEdit
@@ -226,19 +268,21 @@ fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiAc
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(med.name, style = MaterialTheme.typography.headlineSmall)
-                    Text(stringResource(when {
+                    Text(if (pausedUntilDay != null && !med.archived && !med.schedulePaused) {
+                        stringResource(R.string.notification_paused_until, localDate(LocalDate.ofEpochDay(pausedUntilDay)))
+                    } else stringResource(when {
                         med.archived -> R.string.archived
                         med.schedulePaused -> R.string.schedule_paused
+                        schedule == null -> R.string.medication_no_schedule
                         else -> formLabel(med.form)
-                    }),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
         if (schedule != null) {
             SectionLabel(stringResource(R.string.general), Modifier.padding(start = 4.dp))
             GroupCard {
-                MedicationDetail(R.string.med_intake_amount_field, stockAmount(schedule.form, schedule.quantity), editSchedule)
+                MedicationDetail(R.string.med_intake_amount_field, scheduleDose(schedule), editSchedule)
                 if (schedule.dosage.isNotBlank()) {
                     RowDivider()
                     MedicationDetail(R.string.intake_optional_note, schedule.dosage, editSchedule)
@@ -257,6 +301,17 @@ fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiAc
                     MedicationDetail(R.string.notes, med.notes, editSchedule)
                 }
             }
+        } else {
+            SectionLabel(stringResource(R.string.general), Modifier.padding(start = 4.dp))
+            GroupCard {
+                MedicationDetail(R.string.med_intake_amount_field,
+                    med.defaultQuantity?.let { stockAmount(med.form, it) } ?: stringResource(R.string.not_set),
+                    editSchedule)
+                if (med.notes.isNotBlank()) {
+                    RowDivider()
+                    MedicationDetail(R.string.notes, med.notes, editSchedule)
+                }
+            }
         }
         SectionLabel(stringResource(R.string.stock), Modifier.padding(start = 4.dp))
         GroupCard {
@@ -269,7 +324,7 @@ fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiAc
             }
         }
         GroupCard {
-            if (!med.archived) {
+            if (!med.archived && schedule != null) {
                 SettingRow(stringResource(R.string.reminders),
                     if (med.paused) stringResource(R.string.paused) else stringResource(alertLabel(med.alertMode)), onClick = onAlerts)
                 RowDivider()
@@ -277,13 +332,27 @@ fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiAc
             SettingRow(stringResource(R.string.review_history), onClick = onHistory)
         }
         FlowRowCompat {
-            if (!med.archived && schedule != null) OutlinedButton(onEdit) { Text(stringResource(R.string.edit_medication)) }
+            if (!med.archived) OutlinedButton(onEdit) { Text(stringResource(R.string.edit_medication)) }
+            if (!med.archived) TextButton(onClick = { adHoc = true }) { Text(stringResource(R.string.adhoc_record)) }
             if (!med.archived && schedule != null) TextButton(onClick = {
-                if (med.schedulePaused) ui.update(R.string.schedule_resumed) {
-                    ui.repo.setSchedulePaused(med.id, false)
-                    ui.refreshReminders()
-                } else pauseDialog = true
-            }) { Text(stringResource(if (med.schedulePaused) R.string.schedule_resume else R.string.schedule_pause)) }
+                when {
+                    med.schedulePaused -> ui.update(R.string.schedule_resumed) {
+                        ui.repo.setSchedulePaused(med.id, false)
+                        ui.refreshReminders()
+                    }
+                    pausedUntilDay != null -> ui.update(R.string.reminders_resumed) {
+                        ui.repo.clearNotificationPause(med.id)
+                        ui.refreshReminders()
+                    }
+                    else -> pauseDialog = true
+                }
+            }) {
+                Text(stringResource(when {
+                    med.schedulePaused -> R.string.schedule_resume
+                    pausedUntilDay != null -> R.string.resume_reminders
+                    else -> R.string.schedule_pause
+                }))
+            }
             TextButton(onClick = {
                 if (med.archived) ui.update(R.string.unarchived_saved) {
                     ui.repo.setArchived(med.id, false)
@@ -318,21 +387,8 @@ fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiAc
         },
         dismissButton = { TextButton(onClick = { deleteDialog = false }) { Text(stringResource(R.string.cancel)) } },
     )
-    if (pauseDialog) AlertDialog(
-        onDismissRequest = { pauseDialog = false },
-        title = { Text(stringResource(R.string.schedule_pause)) },
-        text = { Text(stringResource(R.string.schedule_pause_body)) },
-        confirmButton = {
-            TextButton(onClick = {
-                pauseDialog = false
-                ui.update(R.string.schedule_paused) {
-                    ui.repo.setSchedulePaused(med.id, true)
-                    ui.refreshReminders()
-                }
-            }) { Text(stringResource(R.string.pause_action)) }
-        },
-        dismissButton = { TextButton(onClick = { pauseDialog = false }) { Text(stringResource(R.string.cancel)) } },
-    )
+    if (pauseDialog) PauseScheduleDialog(med, schedule, ui) { pauseDialog = false }
+    if (adHoc) AdHocIntakeSheet(listOf(med), LocalDate.ofEpochDay(today), ui, med.id) { adHoc = false }
     if (archiveDialog) AlertDialog(
         onDismissRequest = { archiveDialog = false },
         title = { Text(stringResource(R.string.archive)) },
@@ -348,6 +404,74 @@ fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiAc
         },
         dismissButton = { TextButton(onClick = { archiveDialog = false }) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+@Composable
+private fun PauseScheduleDialog(
+    med: Medication, schedule: Schedule?, ui: UiActions, onDismiss: () -> Unit,
+) {
+    var indefinite by remember { mutableStateOf(med.schedulePaused) }
+    var until by remember {
+        mutableStateOf(med.pauseUntilDay?.takeIf { it >= LocalDate.now().toEpochDay() }
+            ?.let(LocalDate::ofEpochDay) ?: LocalDate.now().plusDays(1))
+    }
+    var picking by remember { mutableStateOf(false) }
+    val today = LocalDate.now()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.pause_reminders_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(stringResource(R.string.pause_reminders_body))
+                Row(Modifier.fillMaxWidth()
+                    .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null) { indefinite = true }
+                    .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(indefinite, onClick = { indefinite = true })
+                    Text(stringResource(R.string.pause_indefinite))
+                }
+                Row(Modifier.fillMaxWidth()
+                    .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null) { indefinite = false }
+                    .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(!indefinite, onClick = { indefinite = false })
+                    Text(stringResource(R.string.pause_until_date))
+                }
+                if (!indefinite) {
+                    GroupCard {
+                        SettingRow(stringResource(R.string.pause_date), localDate(until)) { picking = true }
+                    }
+                    Text(stringResource(R.string.pause_resume_on, localDate(until.plusDays(1))),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (schedule?.endDay?.let { it < until.toEpochDay() } == true && !indefinite) {
+                    Text(stringResource(R.string.pause_after_course), style = MaterialTheme.typography.bodySmall,
+                        color = warningInk())
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                if (indefinite) {
+                    ui.update(R.string.schedule_paused) {
+                        ui.repo.setSchedulePaused(med.id, true)
+                        ui.refreshReminders()
+                    }
+                } else {
+                    ui.update(R.string.reminders_paused) {
+                        ui.repo.pauseUntil(med.id, until.toEpochDay())
+                        ui.refreshReminders()
+                    }
+                }
+            }) { Text(stringResource(R.string.pause_action)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+    if (picking) ScheduleDatePicker(until, onDismiss = { picking = false }) { date ->
+        until = date.coerceAtLeast(today)
+        picking = false
+    }
 }
 
 @Composable
@@ -385,7 +509,11 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
     var chooseForm by rememberSaveable { mutableStateOf(false) }
     var color by rememberSaveable { mutableIntStateOf(med?.color ?: DEFAULT_MEDICATION_COLOR) }
     var dosage by rememberSaveable { mutableStateOf(schedule?.dosage.orEmpty()) }
-    var amount by rememberSaveable { mutableStateOf(schedule?.let { quantityString(it.quantity) }.orEmpty()) }
+    var amount by rememberSaveable {
+        mutableStateOf(schedule?.let { quantityString(it.quantity) }
+            ?: med?.defaultQuantity?.let(::quantityString).orEmpty())
+    }
+    var noSchedule by rememberSaveable { mutableStateOf(med != null && schedule == null) }
     var notes by rememberSaveable { mutableStateOf(med?.notes.orEmpty()) }
     var start by rememberSaveable { mutableLongStateOf(originalStart) }
     var dateEnd by rememberSaveable { mutableStateOf(schedule?.endDay) }
@@ -393,6 +521,7 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
         when { schedule?.courseDays != null -> CourseMode.DAYS; schedule?.endDay != null -> CourseMode.DATE; else -> CourseMode.OPEN }
     ) }
     var chooseCourse by rememberSaveable { mutableStateOf(false) }
+    var chooseRepeat by rememberSaveable { mutableStateOf(false) }
     var daysText by rememberSaveable { mutableStateOf(schedule?.courseDays?.toString().orEmpty()) }
     val duration = if (courseMode == CourseMode.DAYS) daysText.toIntOrNull() else null
     val end = when (courseMode) {
@@ -404,6 +533,17 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
     var times by rememberSaveable(
         stateSaver = listSaver<List<Int>, Int>(save = { it }, restore = { it.toList() }),
     ) { mutableStateOf(schedule?.minutes.orEmpty()) }
+    var intervalMode by rememberSaveable { mutableStateOf((schedule?.intervalDays ?: 1) > 1) }
+    var intervalText by rememberSaveable {
+        mutableStateOf((schedule?.intervalDays ?: 1).takeIf { it > 1 }?.toString() ?: "2")
+    }
+    var quantities by rememberSaveable(
+        stateSaver = listSaver<Map<Int, Long>, Long>(
+            save = { values -> values.flatMap { listOf(it.key.toLong(), it.value) } },
+            restore = { values -> values.chunked(2).associate { it[0].toInt() to it[1] } },
+        ),
+    ) { mutableStateOf(schedule?.quantities.orEmpty()) }
+    var quantityMinute by rememberSaveable { mutableStateOf<Int?>(null) }
     var stockEnabled by rememberSaveable { mutableStateOf(false) }
     var opening by rememberSaveable { mutableStateOf("") }
     var appearance by rememberSaveable { mutableStateOf(false) }
@@ -414,11 +554,19 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
     val id = rememberSaveable { med?.id ?: UUID.randomUUID().toString() }
     val parsed = parseQuantity(amount)
     val initial = if (opening.isBlank()) 0L else parseQuantity(opening)
+    val intervalDays = if (intervalMode) intervalText.toIntOrNull() ?: 0 else 1
+    val effectiveQuantities = quantities.filterKeys { it in times }
+    val normalizedQuantities = effectiveQuantities.filterValues { parsed != null && it != parsed }
+    val originalNoSchedule = med != null && schedule == null
+    val originalAmount = if (med != null && schedule == null) med.defaultQuantity?.let(::quantityString).orEmpty()
+    else schedule?.let { quantityString(it.quantity) }.orEmpty()
     val dirty = name != med?.name.orEmpty() || form != (med?.form ?: Form.CAPSULE) || color != (med?.color ?: DEFAULT_MEDICATION_COLOR) || iconShape != med?.iconShape ||
-        dosage != schedule?.dosage.orEmpty() || amount != schedule?.let { quantityString(it.quantity) }.orEmpty() ||
+        dosage != schedule?.dosage.orEmpty() || amount != originalAmount || noSchedule != originalNoSchedule ||
         notes != med?.notes.orEmpty() || start != originalStart || end != schedule?.endDay || duration != schedule?.courseDays ||
         (courseMode == CourseMode.DAYS && end == null) ||
-        weekdays != (schedule?.weekdays ?: 127) || times != schedule?.minutes.orEmpty() || stockEnabled
+        weekdays != (schedule?.weekdays ?: 127) || times != schedule?.minutes.orEmpty() ||
+        intervalDays != (schedule?.intervalDays ?: 1) || normalizedQuantities != schedule?.quantities.orEmpty() ||
+        stockEnabled
     SideEffect { onEditingState(dirty, saving) }
     val tabs = listOf(R.string.general, R.string.schedule, if (med == null) R.string.stock else R.string.notes)
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -455,43 +603,72 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
                 }
                 1 -> {
                     GroupCard {
-                        SettingRow(stringResource(R.string.date_start), localDate(LocalDate.ofEpochDay(start))) {
-                            editingDate = false
-                        }
-                        RowDivider()
-                        SettingRow(stringResource(R.string.course_duration), stringResource(courseLabel(courseMode))) { chooseCourse = true }
-                        if (courseMode == CourseMode.DATE) {
+                        ToggleRow(stringResource(R.string.schedule_enabled), !noSchedule,
+                            stringResource(R.string.schedule_enabled_help)) { enabled -> noSchedule = !enabled }
+                    }
+                    if (noSchedule) {
+                        Text(stringResource(R.string.no_schedule_help), Modifier.padding(horizontal = 4.dp),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.no_schedule_amount_help), Modifier.padding(horizontal = 4.dp),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        GroupCard {
+                            SettingRow(stringResource(R.string.date_start), localDate(LocalDate.ofEpochDay(start))) {
+                                editingDate = false
+                            }
                             RowDivider()
-                            SettingRow(stringResource(R.string.date_end), localDate(LocalDate.ofEpochDay(dateEnd ?: start))) {
-                                editingDate = true
+                            SettingRow(stringResource(R.string.repeat_mode),
+                                stringResource(if (intervalMode) R.string.repeat_interval_days else R.string.repeat_weekdays)) {
+                                chooseRepeat = true
+                            }
+                            RowDivider()
+                            SettingRow(stringResource(R.string.course_duration), stringResource(courseLabel(courseMode))) { chooseCourse = true }
+                            if (courseMode == CourseMode.DATE) {
+                                RowDivider()
+                                SettingRow(stringResource(R.string.date_end), localDate(LocalDate.ofEpochDay(dateEnd ?: start))) {
+                                    editingDate = true
+                                }
                             }
                         }
-                    }
-                    if (courseMode == CourseMode.DAYS) {
-                        MedicationField(daysText, { daysText = it.filter { ch -> ch in '0'..'9' }.take(7) },
-                            R.string.course_days_count, required = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                        if (end != null) SectionLabel(stringResource(R.string.course_calculated_end, localDate(LocalDate.ofEpochDay(end))))
-                    }
-                    SectionLabel(stringResource(R.string.days_of_week))
-                    WeekdaySelector(weekdays) { weekdays = it }
-                    SectionLabel(stringResource(R.string.times))
-                    GroupCard {
-                        times.forEach { minute ->
-                            val time = LocalTime.ofSecondOfDay(minute * 60L)
-                            Row(Modifier.fillMaxWidth().padding(start = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.weight(1f)) {
-                                    SettingRow(localTime(time)) {
-                                        editingMinute = minute
+                        if (intervalMode) {
+                            MedicationField(intervalText, { value -> intervalText = value.filter { it in '0'..'9' }.take(3) },
+                                R.string.interval_days, required = true, helper = R.string.interval_help,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        } else {
+                            SectionLabel(stringResource(R.string.days_of_week))
+                            WeekdaySelector(weekdays) { weekdays = it }
+                        }
+                        if (courseMode == CourseMode.DAYS) {
+                            MedicationField(daysText, { daysText = it.filter { ch -> ch in '0'..'9' }.take(7) },
+                                R.string.course_days_count, required = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            if (end != null) SectionLabel(stringResource(R.string.course_calculated_end, localDate(LocalDate.ofEpochDay(end))))
+                        }
+                        SectionLabel(stringResource(R.string.times))
+                        GroupCard {
+                            times.forEach { minute ->
+                                val time = LocalTime.ofSecondOfDay(minute * 60L)
+                                val effective = quantities[minute] ?: parsed ?: 1
+                                Row(Modifier.fillMaxWidth().padding(start = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.weight(1f)) {
+                                        SettingRow(localTime(time)) {
+                                            editingMinute = minute
+                                        }
+                                    }
+                                    TextButton(onClick = { quantityMinute = minute }) {
+                                        Text(stockAmount(form, effective))
+                                    }
+                                    IconButton(onClick = {
+                                        times = times - minute
+                                        quantities = quantities - minute
+                                    }) {
+                                        Icon(Icons.Default.Close, stringResource(R.string.remove_time, localTime(time)))
                                     }
                                 }
-                                IconButton(onClick = { times = times - minute }) {
-                                    Icon(Icons.Default.Close, stringResource(R.string.remove_time, localTime(time)))
-                                }
+                                RowDivider()
                             }
-                            RowDivider()
-                        }
-                        SettingRow(stringResource(R.string.add_time)) {
-                            editingMinute = -1
+                            SettingRow(stringResource(R.string.add_time)) {
+                                editingMinute = -1
+                            }
                         }
                     }
                 }
@@ -509,9 +686,11 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
             val issue = when {
                 name.isBlank() -> 0 to R.string.name_required
                 parsed == null || parsed < 1 -> 0 to R.string.invalid_quantity
-                weekdays == 0 || times.isEmpty() -> 1 to R.string.invalid_schedule
-                courseMode == CourseMode.DAYS && end == null -> 1 to R.string.course_invalid_days
-                end?.let { it < start } == true -> 1 to R.string.invalid_range
+                !noSchedule && times.isEmpty() -> 1 to R.string.invalid_schedule
+                !noSchedule && intervalMode && intervalDays !in 2..365 -> 1 to R.string.invalid_interval
+                !noSchedule && !intervalMode && weekdays == 0 -> 1 to R.string.invalid_schedule
+                !noSchedule && courseMode == CourseMode.DAYS && end == null -> 1 to R.string.course_invalid_days
+                !noSchedule && end?.let { it < start } == true -> 1 to R.string.invalid_range
                 stockEnabled && initial == null -> 2 to R.string.invalid_quantity
                 else -> null
             }
@@ -525,9 +704,15 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
                 ui.update {
                     try {
                         val draft = (med ?: Medication(id, name, form, color, stockEnabled = stockEnabled))
-                            .copy(name = name.trim(), notes = notes.trim(), form = form, color = color, iconShape = iconShape)
-                        val plan = Schedule("", id, draft.name, form, color, dosage.trim(), requireNotNull(parsed),
-                            start, end, weekdays, times.toList(), 0, iconShape = iconShape, courseDays = duration)
+                            .copy(name = name.trim(), notes = notes.trim(), form = form, color = color, iconShape = iconShape,
+                                defaultQuantity = if (noSchedule) parsed else null)
+                        val plan = if (noSchedule) null else Schedule(
+                            "", id, draft.name, form, color, dosage.trim(), requireNotNull(parsed),
+                            start, end, if (intervalMode) 127 else weekdays, times.toList(), 0,
+                            iconShape = iconShape, courseDays = duration,
+                            intervalDays = intervalDays,
+                            quantities = normalizedQuantities,
+                        )
                         ui.repo.saveMedication(draft, plan, if (med == null && stockEnabled) initial else null)
                         ui.refreshReminders()
                         onClose()
@@ -556,6 +741,18 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
             if (it == CourseMode.DATE && dateEnd == null) dateEnd = start
             courseMode = it
         })
+    if (chooseRepeat) ChoiceDialog(stringResource(R.string.repeat_mode), listOf(false, true), intervalMode,
+        { stringResource(if (it) R.string.repeat_interval_days else R.string.repeat_weekdays) },
+        { chooseRepeat = false }) { interval ->
+        intervalMode = interval
+        if (interval && intervalText.toIntOrNull() !in 2..365) intervalText = "2"
+    }
+    quantityMinute?.let { minute ->
+        QuantityDialog(R.string.quantity, quantityString(quantities[minute] ?: parsed ?: 1), allowEmpty = false,
+            onDismiss = { quantityMinute = null }) { value ->
+            quantities = quantities + (minute to requireNotNull(value))
+        }
+    }
     editingDate?.let { isEnd ->
         ScheduleDatePicker(LocalDate.ofEpochDay(if (isEnd) dateEnd ?: start else start), onDismiss = { editingDate = null }) { date ->
             if (isEnd) dateEnd = date.toEpochDay() else start = date.toEpochDay()
@@ -565,16 +762,25 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
     editingMinute?.let { minute ->
         val initialTime = if (minute >= 0) LocalTime.ofSecondOfDay(minute * 60L) else LocalTime.now()
         ScheduleTimePicker(initialTime, onDismiss = { editingMinute = null }) { time ->
-            times = (times - minute + (time.hour * 60 + time.minute)).distinct().sorted()
+            val next = time.hour * 60 + time.minute
+            if (next != minute && next in times) {
+                ui.message(R.string.time_already_added)
+            } else {
+                times = (times - minute + next).sorted()
+                if (minute >= 0 && minute != next && minute in quantities) {
+                    quantities = quantities - minute + (next to requireNotNull(quantities[minute]))
+                }
+            }
             editingMinute = null
         }
     }
 }
 
 @Composable
-fun QuantityField(value: String, onChange: (String) -> Unit, label: Int, helper: Int? = null, required: Boolean = false) {
+fun QuantityField(value: String, onChange: (String) -> Unit, label: Int, helper: Int? = null,
+                  required: Boolean = false, suffix: String? = null) {
     MedicationField(value, { onChange(it.take(24)) }, label, required, helper,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), suffix = suffix)
 }
 
 @Composable

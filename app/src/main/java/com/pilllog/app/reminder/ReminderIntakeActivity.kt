@@ -5,9 +5,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +26,7 @@ import com.pilllog.app.PillLogApplication
 import com.pilllog.app.R
 import com.pilllog.app.data.Event
 import com.pilllog.app.data.ThemeMode
+import com.pilllog.app.ui.AppLockGate
 import com.pilllog.app.ui.FlowRowCompat
 import com.pilllog.app.ui.FormIcon
 import com.pilllog.app.ui.GroupCard
@@ -38,7 +39,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 // These activities are private destinations. Neither one exposes intake controls on the keyguard.
-abstract class ReminderPanelActivity : ComponentActivity() {
+abstract class ReminderPanelActivity : FragmentActivity() {
     protected fun deviceLocked(): Boolean = getSystemService(KeyguardManager::class.java).isDeviceLocked
 
     override fun onResume() {
@@ -55,11 +56,13 @@ class ReminderIntakeActivity : ReminderPanelActivity() {
         if (!readGroup(intent)) return
         enableEdgeToEdge()
         setContent {
-            group?.let { current ->
-                key(current) {
-                    ReminderIntakeSheet(application as PillLogApplication, current, ::finish) {
-                        startActivity(SnoozeReminderActivity.openIntent(this, current))
-                        finish()
+            AppLockGate(application as PillLogApplication) {
+                group?.let { current ->
+                    key(current) {
+                        ReminderIntakeSheet(application as PillLogApplication, current, ::finish) {
+                            startActivity(SnoozeReminderActivity.openIntent(this, current))
+                            finish()
+                        }
                     }
                 }
             }

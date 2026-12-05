@@ -352,6 +352,167 @@ class RepositoryTest {
         assertTrue(pdf.toByteArray().take(5).toByteArray().decodeToString().startsWith("%PDF-"))
     }
 
+    @Test fun adHocIntakesWithoutScheduleAreUniqueBackedUpAndUndone() = runBlocking {
+        val med = Medication(UUID.randomUUID().toString(), "Fictional manual", Form.TABLET, 2,
+            stockEnabled = true, defaultQuantity = 125_000)
+        repo.saveMedication(med, null, 2_000_000)
+        now = day.atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val at = day.atTime(8, 15).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val first = requireNotNull(repo.recordAdHocIntake(med.id, 125_000, at))
+        val second = requireNotNull(repo.recordAdHocIntake(med.id, 250_000, at))
+        assertNotEquals(first, second)
+        assertEquals(1_625_000L, repo.dao.medication(med.id)?.stock)
+        val mark = requireNotNull(repo.dao.mark(first))
+        assertTrue(mark.event.isAdHoc)
+        assertEquals(mark.plannedAt, mark.actualAt)
+        assertEquals(listOf(first, second).toSet(), repo.days(day, day).first().getValue(day.toEpochDay()).map { it.event.id }.toSet())
+        assertNull(repo.dao.delivery(first))
+
+        val snapshot = repo.snapshot()
+        val output = ByteArrayOutputStream()
+        Backup.write(snapshot, output, null)
+        assertEquals(snapshot, Backup.decode(output.toByteArray(), null))
+
+        val moved = day.minusDays(1).atTime(10, 30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        repo.editActualTime(first, moved)
+        assertEquals(moved, repo.dao.mark(first)?.actualAt)
+        assertEquals(day.minusDays(1).toEpochDay(), repo.dao.mark(first)?.day)
+        assertEquals(first, repo.dao.mark(first)?.id)
+
+        repo.undo(listOf(first))
+        assertNull(repo.dao.mark(first))
+        assertEquals(1_750_000L, repo.dao.medication(med.id)?.stock)
+        assertNull(repo.dao.delivery(first))
+    }
+
+    @Test fun intervalSchedulesKeepTheStartAnchorAndFindDistantNextEvents() = runBlocking {
+        val (med, plan) = create()
+        val date = day.toEpochDay()
+        repo.saveMedication(med, plan.copy(intervalDays = 14, minutes = listOf(480)), openingStock = null)
+        val current = requireNotNull(repo.dao.currentSchedule(med.id))
+        assertEquals(14, current.intervalDays)
+        assertEquals(date, current.startDay)
+        assertTrue(current.occurrences(date + 13).isEmpty())
+        assertEquals(480, current.occurrences(date + 14).single().minute)
+        val next = repo.nextEvents(now, remindersOnly = true).single()
+        assertEquals(date + 14, next.entry.event.day)
+        assertEquals(480, next.entry.event.minute)
+    }
+
+    @Test fun perTimeQuantitiesDriveEventsStockAndBackup() = runBlocking {
+        now = day.atTime(7, 30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val (med, plan) = create()
+        val date = day.toEpochDay()
+        repo.saveMedication(med, plan.copy(quantities = mapOf(480 to 125_000, 540 to 250_000)), openingStock = null)
+        now = day.atTime(9, 30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val current = requireNotNull(repo.dao.currentSchedule(med.id))
+        assertEquals(listOf(125_000L, 250_000L), current.occurrences(date).map { it.quantity })
+        val last = current.occurrences(date).last()
+        repo.markEvents(listOf(last), MarkKind.TAKEN)
+        assertEquals(1_750_000L, repo.dao.medication(med.id)?.stock)
+        assertEquals(StockForecast(2, day.plusDays(1)),
+            stockForecast(med.copy(stock = 700_000), current, now, listOf(last.id)))
+        val snapshot = repo.snapshot()
+        val output = ByteArrayOutputStream()
+        Backup.write(snapshot, output, null)
+        assertEquals(snapshot, Backup.decode(output.toByteArray(), null))
+        assertTrue(runCatching {
+            Backup.decode(output.toByteArray(), null).let { data ->
+                val invalid = data.copy(schedules = data.schedules.map { it.copy(quantities = mapOf(481 to 1L)) })
+                val bytes = ByteArrayOutputStream()
+                Backup.write(invalid, bytes, null)
+                Backup.decode(bytes.toByteArray(), null)
+            }
+        }.isFailure)
+    }
+
+    @Test fun temporaryPauseKeepsPlanAndOnlySuppressesNotifications() = runBlocking {
+        now = day.atTime(7, 30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val (med, plan) = create()
+        val date = day.toEpochDay()
+        repo.pauseUntil(med.id, date + 2)
+        val paused = requireNotNull(repo.dao.medication(med.id))
+        assertEquals(date + 2, paused.pauseUntilDay)
+        val current = requireNotNull(repo.dao.currentSchedule(med.id))
+        assertEquals(date, current.effectiveFrom.div(1440))
+        assertEquals(plan.minutes, current.minutes)
+        assertEquals(2, repo.days(day, day).first().getValue(date).size)
+        assertEquals(2, repo.days(day.plusDays(2), day.plusDays(2)).first().getValue(date + 2).size)
+        assertNotNull(stockForecast(med.copy(stock = 375_001), current, now, emptyList()))
+        assertEquals(date + 3, repo.nextEvents(now, remindersOnly = true).single().entry.event.day)
+
+        now = day.plusDays(1).atTime(9, 30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val planned = repo.days(day.plusDays(1), day.plusDays(1)).first().getValue(date + 1)
+            .first { it.event.minute == 480 }.event
+        repo.markEvents(listOf(planned), MarkKind.TAKEN)
+        assertEquals(MarkKind.TAKEN, repo.dao.mark(planned.id)?.kind)
+        assertEquals(1_875_000L, repo.dao.medication(med.id)?.stock)
+        assertEquals(2, repo.days(day.plusDays(1), day.plusDays(1)).first().getValue(date + 1).size)
+
+        repo.clearNotificationPause(med.id)
+        assertNull(repo.dao.medication(med.id)?.pauseUntilDay)
+        assertEquals(date + 2, repo.nextEvents(now, remindersOnly = true).single().entry.event.day)
+        val snapshot = repo.snapshot()
+        val output = ByteArrayOutputStream()
+        Backup.write(snapshot, output, null)
+        assertEquals(snapshot, Backup.decode(output.toByteArray(), null))
+    }
+
+    @Test fun legacyTemporaryPauseIsConvertedToNotificationOnlyPause() = runBlocking {
+        now = day.atTime(7, 30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val (med, _) = create()
+        val date = day.toEpochDay()
+        val current = requireNotNull(repo.dao.currentSchedule(med.id))
+        repo.dao.closeSchedule(current.id, 451)
+        repo.dao.insertSchedules(listOf(current.copy(
+            id = UUID.randomUUID().toString(), effectiveFrom = wallMinute(date + 3, 0), effectiveUntil = null,
+        )))
+        repo.normalizeLegacyTemporaryPauses()
+        assertEquals(date + 2, repo.dao.medication(med.id)?.pauseUntilDay)
+        assertEquals(1, repo.dao.currentSchedules().count { it.medicationId == med.id })
+        assertTrue(repo.days(day, day).first().getValue(date).isNotEmpty())
+    }
+
+    @Test fun pauseArchiveAndIndefinitePauseKeepBackupInvariants() = runBlocking {
+        now = day.atTime(7, 30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val (med, _) = create()
+        val date = day.toEpochDay()
+        repo.pauseUntil(med.id, date + 2)
+        repo.setArchived(med.id, true)
+        repo.setArchived(med.id, false)
+        assertEquals(1, repo.dao.currentSchedules().count { it.medicationId == med.id })
+        repo.setSchedulePaused(med.id, true)
+        assertTrue(repo.dao.currentSchedules().none { it.medicationId == med.id })
+        repo.setSchedulePaused(med.id, false)
+        assertEquals(1, repo.dao.currentSchedules().count { it.medicationId == med.id })
+        val snapshot = repo.snapshot()
+        val output = ByteArrayOutputStream()
+        Backup.write(snapshot, output, null)
+        assertEquals(snapshot, Backup.decode(output.toByteArray(), null))
+    }
+
+    @Test fun pauseKeepsHistoryAndAllowsManualDiaryEntries() = runBlocking {
+        val (med, plan) = create()
+        val date = day.toEpochDay()
+        val taken = plan.occurrences(date).first()
+        repo.markEvents(listOf(taken), MarkKind.TAKEN)
+        repo.pauseUntil(med.id, date + 2)
+        assertEquals(MarkKind.TAKEN, repo.days(day, day).first().getValue(date)
+            .firstOrNull { it.event.id == taken.id }?.mark?.kind)
+        assertEquals(2, repo.days(day.plusDays(1), day.plusDays(1)).first().getValue(date + 1).size)
+
+        now = day.plusDays(1).atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val adHoc = requireNotNull(repo.recordAdHocIntake(med.id, 125_000, now))
+        val duringPause = repo.days(day.plusDays(1), day.plusDays(1)).first().getValue(date + 1)
+        assertEquals(3, duringPause.size)
+        assertTrue(duringPause.any { it.event.id == adHoc })
+        assertEquals(1_750_000L, repo.dao.medication(med.id)?.stock)
+        val snapshot = repo.snapshot()
+        val output = ByteArrayOutputStream()
+        Backup.write(snapshot, output, null)
+        assertEquals(snapshot, Backup.decode(output.toByteArray(), null))
+    }
+
     @Test fun lowStockAlertTracksFractionalThresholdAcrossAdjustmentsAndUndo() = runBlocking {
         val (med, plan) = create()
         val event = plan.occurrences(day.toEpochDay()).first()

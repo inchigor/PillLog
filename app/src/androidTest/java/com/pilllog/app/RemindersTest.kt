@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.UUID
@@ -409,6 +410,50 @@ class RemindersTest {
                 assertEquals(repeat, delivery.nextAt)
             }
             assertEquals(repeat, reminders.nextScheduled.value)
+        } finally {
+            try {
+                repo.updatePreferences { it.copy(reminders = false) }
+                reminders.refresh()
+            } finally {
+                database.close()
+            }
+        }
+    }
+
+    @Test fun temporaryPauseSuppressesNotificationsAndResumesNextDay() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        val database = Room.inMemoryDatabaseBuilder(context, PillDatabase::class.java).build()
+        val date = localDateTime(System.currentTimeMillis()).toLocalDate().plusDays(1)
+        var clock = date.atTime(7, 30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val repo = PillRepository(database) { clock }
+        val reminders = Reminders(context, repo) { clock }
+        try {
+            assumeTrue("Grant POST_NOTIFICATIONS before running this test", reminders.access().notifications)
+            val day = date.toEpochDay()
+            val med = Medication(UUID.randomUUID().toString(), "Fictional paused alert", Form.OTHER, 0)
+            repo.saveMedication(med, Schedule("", med.id, med.name, med.form, med.color, "",
+                1_000_000, day, null, 127, listOf(480), 0))
+            repo.pauseUntil(med.id, day)
+            val current = requireNotNull(repo.dao.currentSchedule(med.id))
+            val pausedEvent = current.occurrences(day).single()
+            val pausedGroup = ReminderGroup(pausedEvent.day, pausedEvent.minute)
+            notifications.cancelAll()
+            reminders.refresh()
+            assertNull(repo.dao.delivery(pausedEvent.id))
+            assertTrue(reminders.pendingIntakes(pausedGroup).isEmpty())
+            val expected = date.plusDays(1).atTime(8, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            assertEquals(expected, reminders.nextScheduled.value)
+
+            clock = expected
+            reminders.refresh()
+            val resumeEvent = current.occurrences(day + 1).single()
+            val resumeGroup = ReminderGroup(resumeEvent.day, resumeEvent.minute)
+            withTimeout(3_000) {
+                while (notifications.activeNotifications.none { it.tag == resumeGroup.tag }) delay(25)
+            }
+            assertEquals(listOf(resumeEvent), reminders.pendingIntakes(resumeGroup))
+            assertEquals(1, repo.dao.delivery(resumeEvent.id)?.sent)
         } finally {
             try {
                 repo.updatePreferences { it.copy(reminders = false) }

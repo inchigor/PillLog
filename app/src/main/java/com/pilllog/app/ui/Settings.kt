@@ -9,6 +9,7 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -20,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.withTransaction
 import com.pilllog.app.R
 import com.pilllog.app.data.*
@@ -39,8 +42,13 @@ fun SettingsScreen(
     onAlerts: () -> Unit, onBackup: () -> Unit, onExport: () -> Unit, onAbout: () -> Unit,
 ) {
     val context = LocalContext.current
+    val activity = LocalActivity.current as? FragmentActivity
+    val lockEnabled by ui.app.appLock.enabled.collectAsStateWithLifecycle(null)
     var theme by remember { mutableStateOf(false) }
     var demo by remember { mutableStateOf(false) }
+    var lockUnavailable by remember { mutableStateOf(false) }
+    val lockTitle = stringResource(R.string.app_lock_auth_title)
+    val lockSubtitle = stringResource(R.string.app_lock_auth_subtitle)
     val language = stringResource(if (locale().language == "ru") R.string.language_russian else R.string.language_english)
     SettingsColumn {
         SectionLabel(stringResource(R.string.appearance), Modifier.padding(start = 4.dp))
@@ -69,8 +77,36 @@ fun SettingsScreen(
             SettingRow(stringResource(R.string.history_export), onClick = onExport)
         }
         if (empty) GroupCard { SettingRow(stringResource(R.string.demo)) { demo = true } }
+        SectionLabel(stringResource(R.string.privacy), Modifier.padding(start = 4.dp))
+        GroupCard {
+            SettingRow(stringResource(R.string.app_lock),
+                stringResource(when (lockEnabled) {
+                    true -> R.string.app_lock_enabled
+                    false -> R.string.app_lock_disabled
+                    null -> R.string.not_set
+                }), enabled = lockEnabled != null) {
+                if (lockEnabled == true) {
+                    val enable = false
+                    if (activity != null) ui.app.appLock.authenticate(activity, lockTitle, lockSubtitle) { success ->
+                        if (success) ui.update { ui.app.appLock.setEnabled(enable) }
+                    }
+                } else {
+                    if (!ui.app.appLock.canAuthenticate(context)) lockUnavailable = true
+                    else if (activity != null) ui.app.appLock.authenticate(activity, lockTitle, lockSubtitle) { success ->
+                        if (success) ui.update { ui.app.appLock.setEnabled(true) }
+                    }
+                }
+            }
+        }
+        HelperText(R.string.app_lock_help)
         GroupCard { SettingRow(stringResource(R.string.about_app), onClick = onAbout) }
     }
+    if (lockUnavailable) AlertDialog(
+        onDismissRequest = { lockUnavailable = false },
+        title = { Text(stringResource(R.string.app_lock)) },
+        text = { Text(stringResource(R.string.app_lock_unavailable)) },
+        confirmButton = { TextButton(onClick = { lockUnavailable = false }) { Text(stringResource(R.string.close)) } },
+    )
     if (theme) ChoiceDialog(
         stringResource(R.string.theme), ThemeMode.entries, prefs.theme, { stringResource(themeLabel(it)) },
         onDismiss = { theme = false }, onSelect = { mode -> ui.update { ui.repo.updatePreferences { it.copy(theme = mode) } } },
@@ -146,6 +182,9 @@ fun ReminderSettingsScreen(prefs: Preferences, access: ReminderAccess, ui: UiAct
         GroupCard {
             ToggleRow(stringResource(R.string.low_stock_channel), prefs.lowStockAlerts,
                 stringResource(R.string.low_stock_alert_help)) { value -> update { it.copy(lowStockAlerts = value) } }
+            RowDivider()
+            ToggleRow(stringResource(R.string.course_end_setting), prefs.courseEndAlerts,
+                stringResource(R.string.course_end_setting_help)) { value -> update { it.copy(courseEndAlerts = value) } }
         }
         SectionLabel(stringResource(R.string.reminder_audio), Modifier.padding(start = 4.dp))
         GroupCard {
@@ -264,7 +303,7 @@ fun MedicationRemindersScreen(med: Medication, ui: UiActions) {
         SectionLabel(med.name, Modifier.padding(start = 4.dp))
         GroupCard {
             ToggleRow(stringResource(R.string.pause), med.paused, stringResource(R.string.pause_help)) { value ->
-                update { it.copy(paused = value) }
+                update { it.copy(paused = value, pauseUntilDay = if (value) null else it.pauseUntilDay) }
             }
         }
         GroupCard {

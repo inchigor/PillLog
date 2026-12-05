@@ -1,0 +1,56 @@
+package com.pilllog.app
+
+import androidx.room.testing.MigrationTestHelper
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.pilllog.app.data.MIGRATION_7_8
+import com.pilllog.app.data.MIGRATION_8_9
+import com.pilllog.app.data.PillDatabase
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MigrationTest {
+    @get:Rule
+    val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), PillDatabase::class.java)
+
+    @Test fun migrate7To8KeepsExistingDataAndAddsDefaults() {
+        val name = "migration-7-8.db"
+        val med = "11111111-1111-1111-1111-111111111111"
+        val schedule = "22222222-2222-2222-2222-222222222222"
+        helper.createDatabase(name, 7).apply {
+                execSQL("""INSERT INTO Medication
+                    (id,name,form,color,notes,archived,paused,stockEnabled,stock,threshold,alertMode,repeats,repeatMinutes,iconShape,lastPackageSize,schedulePaused,sortOrder,lowStockNotified)
+                    VALUES ('$med','Fictional legacy','TABLET',0,'',0,0,1,0,NULL,'DEFAULT',NULL,NULL,NULL,NULL,0,NULL,0)""")
+                execSQL("""INSERT INTO Schedule
+                    (id,medicationId,name,form,color,dosage,quantity,startDay,endDay,weekdays,minutes,effectiveFrom,effectiveUntil,iconShape,courseDays)
+                    VALUES ('$schedule','$med','Fictional legacy','TABLET',0,'',125000,20325,NULL,127,'480',0,NULL,NULL,NULL)""")
+                execSQL("""INSERT INTO Preferences
+                    (id,theme,reminders,sound,vibration,privateNotifications,repeats,repeatMinutes,snoozeMinutes)
+                    VALUES (0,'SYSTEM',1,1,1,1,1,10,10)""")
+                close()
+            }
+            helper.runMigrationsAndValidate(name, 9, true, MIGRATION_7_8, MIGRATION_8_9).use { db ->
+                db.query("SELECT intervalDays, quantities FROM Schedule WHERE id = '$schedule'").use { cursor ->
+                    assertEquals(true, cursor.moveToFirst())
+                    assertEquals(1, cursor.getInt(0))
+                    assertEquals("{}", cursor.getString(1))
+                }
+                db.query("SELECT defaultQuantity, pauseUntilDay FROM Medication WHERE id = '$med'").use { cursor ->
+                    assertEquals(true, cursor.moveToFirst())
+                    assertEquals(true, cursor.isNull(0))
+                    assertEquals(true, cursor.isNull(1))
+                }
+                db.query("SELECT courseEndAlerts FROM Preferences WHERE id = 0").use { cursor ->
+                    assertEquals(true, cursor.moveToFirst())
+                    assertEquals(0, cursor.getInt(0))
+                }
+                db.query("SELECT COUNT(*) FROM CourseNotice").use { cursor ->
+                    assertEquals(true, cursor.moveToFirst())
+                    assertEquals(0, cursor.getInt(0))
+                }
+            }
+    }
+}

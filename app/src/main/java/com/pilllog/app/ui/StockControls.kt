@@ -46,6 +46,13 @@ fun stockAmount(form: Form, quantity: Long): String {
 }
 
 @Composable
+fun formUnit(form: Form, quantity: Long): String? {
+    val value = formattedQuantity(quantity)
+    val amount = stockAmount(form, quantity)
+    return amount.removePrefix(value).trim().takeIf { it.isNotEmpty() && it != amount }
+}
+
+@Composable
 fun StockBadge(med: Medication) {
     val low = med.isLowStock
     val label = stringResource(if (low) R.string.today_stock_low else R.string.today_stock, stockAmount(med.form, med.stock))

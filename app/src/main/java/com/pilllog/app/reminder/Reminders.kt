@@ -34,6 +34,7 @@ import com.pilllog.app.data.PillRepository
 import com.pilllog.app.data.Preferences
 import com.pilllog.app.data.entries
 import com.pilllog.app.data.localDateTime
+import com.pilllog.app.data.notificationsPausedOn
 import com.pilllog.app.data.UNLIMITED_REPEATS
 import com.pilllog.app.data.SNOOZE_INTERVALS
 import kotlinx.coroutines.CancellationException
@@ -71,6 +72,7 @@ class Reminders(
     private val dao = repo.dao
     private val mutex = Mutex()
     private val sound = ReminderSound(context, notifications)
+    private val courseAlerts = CourseEndAlerts(context, repo, now)
     private val nextAlarm = MutableStateFlow<Long?>(null)
     val nextScheduled = nextAlarm.asStateFlow()
 
@@ -89,6 +91,7 @@ class Reminders(
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
     suspend fun refresh(restored: List<String> = emptyList(), fromAlarm: Boolean = false) {
+        courseAlerts.refresh()
         val playback = mutex.withLock {
             val previous = sound.currentSession()
             val republish = restored.mapNotNull(ReminderGroup::fromTag).toMutableSet()
@@ -211,12 +214,22 @@ class Reminders(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val prefs = dao.preferences() ?: Preferences()
-        if (!prefs.reminders || !mayNotify()) {
+        if (!mayNotify()) {
             alarm.cancel(pending)
             alarm.cancel(fallback)
             nextAlarm.value = null
             sound.stopAll()
             cancelReminders()
+            return
+        }
+        val courseAt = courseAlerts.nextCheckAt()
+        if (!prefs.reminders) {
+            alarm.cancel(pending)
+            alarm.cancel(fallback)
+            nextAlarm.value = null
+            sound.stopAll()
+            cancelReminders()
+            if (courseAt != null) scheduleAlarm(courseAt, pending, fallback)
             return
         }
         val now = now()
@@ -317,13 +330,18 @@ class Reminders(
             futureRetries.minOrNull() to reminderRetries.minOrNull()
         }
         val initialAt = repo.nextEvents(now, remindersOnly = true).minOfOrNull { it.at }
-        val next = listOfNotNull(initialAt, retryAt).minOrNull()
+        val next = listOfNotNull(initialAt, retryAt, courseAt).minOrNull()
         if (next == null) {
             nextAlarm.value = null
             alarm.cancel(pending)
             alarm.cancel(fallback)
             return
         }
+        scheduleAlarm(next, pending, fallback)
+        nextAlarm.value = listOfNotNull(initialAt, reminderRetryAt).minOrNull()
+    }
+
+    private fun scheduleAlarm(next: Long, pending: PendingIntent, fallback: PendingIntent) {
         val exact = access().exact
         // Android can remove the exact alarm when access is revoked without notifying the app.
         // An independently identified inexact alarm can wake reconciliation as a fallback.
@@ -334,10 +352,10 @@ class Reminders(
         } catch (_: SecurityException) {
             alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, fallback)
         }
-        nextAlarm.value = listOfNotNull(initialAt, reminderRetryAt).minOrNull()
     }
 
-    private fun DayEntry.eligible() = mark == null && medication?.archived == false && !medication.paused && !medication.schedulePaused
+    private fun DayEntry.eligible() = mark == null && medication?.archived == false &&
+        !medication.schedulePaused && !medication.notificationsPausedOn(event.day)
 
     private suspend fun dayEntries(day: Long) =
         entries(day, dao.schedules(day, day), dao.marks(day, day), dao.medications().associateBy { it.id })

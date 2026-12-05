@@ -22,6 +22,7 @@ import com.pilllog.app.R
 import com.pilllog.app.data.Preferences
 import com.pilllog.app.data.SNOOZE_INTERVALS
 import com.pilllog.app.data.ThemeMode
+import com.pilllog.app.ui.AppLockGate
 import com.pilllog.app.ui.FlowRowCompat
 import com.pilllog.app.ui.PillTheme
 import kotlinx.coroutines.CancellationException
@@ -39,7 +40,9 @@ class SnoozeReminderActivity : ReminderPanelActivity() {
         }
         enableEdgeToEdge()
         setContent {
-            SnoozeSheet(application as PillLogApplication, group, ::finish)
+            AppLockGate(application as PillLogApplication) {
+                SnoozeSheet(application as PillLogApplication, group, ::finish)
+            }
         }
     }
 

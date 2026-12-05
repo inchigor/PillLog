@@ -14,6 +14,11 @@ import java.time.LocalTime
 import java.time.ZoneId
 
 enum class Form { CAPSULE, TABLET, DROPS, SPRAY, INJECTION, OTHER, MILLILITER, SACHET, GRAM }
+
+private const val AD_HOC_SEGMENT = "ad-hoc"
+
+fun adHocEventId(medicationId: String): String =
+    "$medicationId/$AD_HOC_SEGMENT/${java.util.UUID.randomUUID()}"
 enum class IconShape {
     CAPSULE, ROUND, SCORED, OVAL, OBLONG, DRAGEE, DROPS, SPRAY, INJECTION, POWDER, SOLUTION, BOTTLE, OTHER
 }
@@ -73,12 +78,17 @@ data class Medication(
     val lastPackageSize: Int? = null,
     @ColumnInfo(defaultValue = "0") val schedulePaused: Boolean = false,
     val sortOrder: Int? = null,
+    val defaultQuantity: Long? = null,
+    val pauseUntilDay: Long? = null,
     @kotlinx.serialization.Transient
     @ColumnInfo(defaultValue = "0") val lowStockNotified: Boolean = false,
 )
 
 val Medication.isLowStock: Boolean
     get() = stockEnabled && threshold?.let { stock <= it } == true
+
+fun Medication.notificationsPausedOn(day: Long): Boolean =
+    paused || pauseUntilDay?.let { day <= it } == true
 
 @Serializable
 @Entity(
@@ -105,15 +115,21 @@ data class Schedule(
     val effectiveUntil: Long? = null,
     val iconShape: IconShape? = null,
     val courseDays: Int? = null,
+    val intervalDays: Int = 1,
+    val quantities: Map<Int, Long> = emptyMap(),
 ) {
+    fun quantityAt(minute: Int): Long = quantities[minute] ?: quantity
+
     fun occurrences(day: Long): List<Event> {
         if (day < startDay || (endDay != null && day > endDay)) return emptyList()
+        val interval = intervalDays.coerceAtLeast(1)
+        if (interval > 1 && Math.floorMod(day - startDay, interval.toLong()) != 0L) return emptyList()
         val date = LocalDate.ofEpochDay(day)
         if (weekdays and (1 shl (date.dayOfWeek.value - 1)) == 0) return emptyList()
         return minutes.mapNotNull { minute ->
             val wall = wallMinute(day, minute)
             if (wall < effectiveFrom || (effectiveUntil != null && wall >= effectiveUntil)) null
-            else Event(medicationId, name, form, color, dosage, quantity, day, minute, iconShape)
+            else Event(medicationId, name, form, color, dosage, quantityAt(minute), day, minute, iconShape)
         }
     }
 }
@@ -129,8 +145,10 @@ data class Event(
     val day: Long,
     val minute: Int,
     val iconShape: IconShape? = null,
+    val recordKey: String? = null,
 ) {
-    val id get() = "$medicationId/$day/$minute"
+    val id get() = recordKey ?: "$medicationId/$day/$minute"
+    val isAdHoc get() = recordKey != null
     val dateTime get() = LocalDate.ofEpochDay(day).atTime(LocalTime.ofSecondOfDay(minute * 60L))
     fun timestamp(zone: ZoneId = ZoneId.systemDefault()) = dateTime.atZone(zone).toInstant().toEpochMilli()
 
@@ -199,6 +217,7 @@ data class Preferences(
     @ColumnInfo(defaultValue = "1") val soundPlays: Int = 1,
     @ColumnInfo(defaultValue = "0") val snoozeOnDismiss: Boolean = false,
     @ColumnInfo(defaultValue = "0") val lowStockAlerts: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val courseEndAlerts: Boolean = false,
 )
 
 @Entity
@@ -208,6 +227,12 @@ data class Delivery(
     val sent: Int,
     val nextAt: Long?,
     val snoozed: Boolean = false,
+)
+
+@Entity
+data class CourseNotice(
+    @PrimaryKey val noticeKey: String,
+    val notifiedAt: Long,
 )
 
 data class DayEntry(val event: Event, val mark: EventMark?, val medication: Medication?)

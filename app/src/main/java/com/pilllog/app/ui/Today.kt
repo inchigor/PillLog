@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -95,6 +96,7 @@ fun TodayScreen(
     }
     var working by remember(day) { mutableStateOf(emptySet<String>()) }
     var detail by remember(day) { mutableStateOf<String?>(null) }
+    var adHoc by remember(day) { mutableStateOf(false) }
     val done = rows.filter { it.mark?.kind == MarkKind.TAKEN && it.event.id !in staged && it.event.id !in working && it.event.id !in arrivingPending }
     val missed = rows.filter { it.mark?.kind == MarkKind.SKIPPED }
     val pending = rows.filter { it.mark == null || it.event.id in staged || it.event.id in working || it.event.id in arrivingPending }
@@ -173,6 +175,17 @@ fun TodayScreen(
     ) {
         item("calendar") {
             CalendarCard(day, today, monthExpanded, clock, days + monthDays, onDay, first) { monthExpanded = it }
+        }
+        if (day <= today && meds.any { !it.archived }) {
+            item("adhoc") {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+                    FilledTonalButton(onClick = { adHoc = true }) {
+                        Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(stringResource(R.string.adhoc_title))
+                    }
+                }
+            }
         }
         if (day.toEpochDay() !in days) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         if (day.toEpochDay() in days && rows.isEmpty()) {
@@ -289,6 +302,7 @@ fun TodayScreen(
             onUndo = { if (row.mark?.kind == MarkKind.TAKEN) restoreRows(listOf(row.event.id)) },
         ) { detail = null }
     }
+    if (adHoc) AdHocIntakeSheet(meds, day, ui) { adHoc = false }
 }
 
 private fun kotlinx.coroutines.CoroutineScope.launchSafely(job: kotlinx.coroutines.Job, after: () -> Unit) =
@@ -349,6 +363,8 @@ private fun TodayEventRow(
                     Text(event.name, style = MaterialTheme.typography.titleSmall,
                         color = nameColor,
                         textDecoration = if (muted) TextDecoration.LineThrough else null)
+                    if (event.isAdHoc) Text(stringResource(R.string.adhoc_badge),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     val time = if (showTime) localTime(event.dateTime.toLocalTime()) else null
                     val amount = stockAmount(event.form, event.quantity)
                     val summary = if (completed && time != null) "$time · $amount" else amount
@@ -416,11 +432,15 @@ fun EventDialog(
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(stockAmount(event.form, event.quantity))
                 if (event.dosage.isNotBlank()) Text(event.dosage)
+                if (event.isAdHoc) Text(stringResource(R.string.adhoc_badge),
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Text(stringResource(row.status(clock).label), color = statusColor(row.status(clock)))
-                SectionLabel(stringResource(R.string.planned_time))
-                Text("${localDate(planned.toLocalDate())} · ${localTime(planned.toLocalTime())}")
+                if (!event.isAdHoc) {
+                    SectionLabel(stringResource(R.string.planned_time))
+                    Text("${localDate(planned.toLocalDate())} · ${localTime(planned.toLocalTime())}")
+                }
                 if (actual != null) {
-                    SectionLabel(stringResource(R.string.actual_time))
+                    SectionLabel(stringResource(if (event.isAdHoc) R.string.adhoc_time else R.string.actual_time))
                     Text("${localDate(actual.toLocalDate())} · ${localTime(actual.toLocalTime())}")
                     OutlinedButton(onClick = {
                         datePicker(context, picker, actual.toLocalDate()) { date ->

@@ -107,6 +107,33 @@ class UiActions(
         refreshReminders(repo.undo(ids))
         onSuccess()
     }
+
+    fun recordAdHoc(medicationId: String, quantity: Long, at: Long, onFinished: (Boolean) -> Unit = {}) =
+        scope.launch {
+            try {
+                val id = repo.recordAdHocIntake(medicationId, quantity, at)
+                if (id == null) {
+                    message(R.string.error_generic)
+                    onFinished(false)
+                    return@launch
+                }
+                snackbarScope.launch {
+                    val result = snackbar.showSnackbar(
+                        message = context.getString(R.string.adhoc_saved),
+                        actionLabel = context.getString(R.string.undo),
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) undo(listOf(id))
+                }
+                onFinished(true)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                message(R.string.error_generic)
+                onFinished(false)
+            }
+        }
 }
 
 @Composable
@@ -114,8 +141,10 @@ fun PillApp(
     app: PillLogApplication,
     reminderRequest: ReminderGroupRequest? = null,
     stockRequest: String? = null,
+    medicationRequest: String? = null,
     onStockRequestHandled: () -> Unit = {},
     onReminderRequestHandled: (ReminderGroupRequest) -> Unit = {},
+    onMedicationRequestHandled: () -> Unit = {},
 ) {
     val activity = LocalActivity.current
     val context = LocalContext.current
@@ -196,6 +225,16 @@ fun PillApp(
             if (routes.last() != destination) routes = routes + destination
         }
         onStockRequestHandled()
+    }
+    LaunchedEffect(medicationRequest) {
+        val request = medicationRequest ?: return@LaunchedEffect
+        if (repo.dao.medication(request) != null) {
+            historyMed = null
+            historyDay = null
+            historyJournal = false
+            routes = listOf("medications", "med/$request")
+        }
+        onMedicationRequestHandled()
     }
     val selectedDay = day?.let(LocalDate::ofEpochDay) ?: today
     val section = route.substringBefore('/')

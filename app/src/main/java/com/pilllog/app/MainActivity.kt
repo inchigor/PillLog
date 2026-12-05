@@ -2,40 +2,51 @@ package com.pilllog.app
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.pilllog.app.reminder.OPEN_MEDICATION
 import com.pilllog.app.reminder.OPEN_REMINDER_GROUP
 import com.pilllog.app.reminder.OPEN_STOCK
 import com.pilllog.app.reminder.ReminderGroup
 import com.pilllog.app.reminder.ReminderGroupRequest
+import com.pilllog.app.ui.AppLockGate
 import com.pilllog.app.ui.PillApp
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private var stockRequest by mutableStateOf<String?>(null)
 
     private var reminderRequest by mutableStateOf<ReminderGroupRequest?>(null)
+
+    private var medicationRequest by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readRequests(intent)
         enableEdgeToEdge()
         setContent {
-            PillApp(application as PillLogApplication, reminderRequest = reminderRequest, stockRequest = stockRequest,
-                onStockRequestHandled = {
-                    stockRequest = null
-                    if (intent.action == OPEN_STOCK) setIntent(Intent(this, MainActivity::class.java))
-                },
-                onReminderRequestHandled = {
-                    if (reminderRequest === it) {
-                        reminderRequest = null
-                        if (intent.action == OPEN_REMINDER_GROUP) setIntent(Intent(this, MainActivity::class.java))
-                    }
-                },
-            )
+            AppLockGate(application as PillLogApplication) {
+                PillApp(application as PillLogApplication, reminderRequest = reminderRequest, stockRequest = stockRequest,
+                    medicationRequest = medicationRequest,
+                    onStockRequestHandled = {
+                        stockRequest = null
+                        if (intent.action == OPEN_STOCK) setIntent(Intent(this, MainActivity::class.java))
+                    },
+                    onReminderRequestHandled = {
+                        if (reminderRequest === it) {
+                            reminderRequest = null
+                            if (intent.action == OPEN_REMINDER_GROUP) setIntent(Intent(this, MainActivity::class.java))
+                        }
+                    },
+                    onMedicationRequestHandled = {
+                        medicationRequest = null
+                        if (intent.action == OPEN_MEDICATION) setIntent(Intent(this, MainActivity::class.java))
+                    },
+                )
+            }
         }
     }
 
@@ -47,6 +58,9 @@ class MainActivity : ComponentActivity() {
 
     private fun readRequests(intent: Intent) {
         stockRequest = intent.stockRequest()
+        medicationRequest = intent.data?.takeIf {
+            intent.action == OPEN_MEDICATION && it.scheme == "pilllog" && it.authority == "medication"
+        }?.pathSegments?.singleOrNull()
         val tag = intent.data?.takeIf {
             intent.action == OPEN_REMINDER_GROUP && it.scheme == "pilllog" && it.authority == "reminder"
         }?.pathSegments?.singleOrNull()

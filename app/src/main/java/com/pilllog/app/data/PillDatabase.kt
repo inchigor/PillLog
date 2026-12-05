@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
+import androidx.room.Update
 import androidx.room.TypeConverters
 import androidx.room.Upsert
 import androidx.room.migration.Migration
@@ -19,6 +20,9 @@ class Converters {
         if (value.isEmpty()) emptyList() else value.split(',').map(String::toInt)
     @TypeConverter fun eventToString(value: Event): String = Json.encodeToString(value)
     @TypeConverter fun stringToEvent(value: String): Event = Json.decodeFromString(value)
+    @TypeConverter fun quantitiesToString(value: Map<Int, Long>): String = Json.encodeToString(value)
+    @TypeConverter fun stringToQuantities(value: String): Map<Int, Long> =
+        if (value.isBlank()) emptyMap() else Json.decodeFromString(value)
 }
 
 @Dao
@@ -37,17 +41,18 @@ interface PillDao {
     suspend fun schedules(first: Long, last: Long): List<Schedule>
     @Query("""SELECT s.* FROM Schedule s WHERE s.rowid = (
         SELECT rowid FROM Schedule WHERE medicationId = s.medicationId
-        ORDER BY effectiveFrom DESC, rowid DESC LIMIT 1)""")
+        ORDER BY effectiveUntil IS NULL DESC, effectiveFrom DESC, rowid DESC LIMIT 1)""")
     fun observeLatestSchedules(): Flow<List<Schedule>>
     @Query("SELECT * FROM Schedule WHERE medicationId = :id AND effectiveUntil IS NULL")
     suspend fun currentSchedule(id: String): Schedule?
     @Query("SELECT * FROM Schedule ORDER BY rowid") suspend fun schedules(): List<Schedule>
-    @Query("SELECT * FROM Schedule WHERE medicationId = :id ORDER BY effectiveFrom DESC, rowid DESC LIMIT 1")
+    @Query("SELECT * FROM Schedule WHERE medicationId = :id ORDER BY effectiveUntil IS NULL DESC, effectiveFrom DESC, rowid DESC LIMIT 1")
     suspend fun latestSchedule(id: String): Schedule?
     @Query("SELECT * FROM Schedule WHERE effectiveUntil IS NULL") suspend fun currentSchedules(): List<Schedule>
     @Query("UPDATE Schedule SET effectiveUntil = MAX(effectiveFrom, :until) WHERE id = :id")
     suspend fun closeSchedule(id: String, until: Long)
     @Insert suspend fun insertSchedules(values: List<Schedule>)
+    @Update suspend fun updateSchedule(value: Schedule)
     @Query("DELETE FROM Schedule") suspend fun clearSchedules()
     @Query("DELETE FROM Schedule WHERE medicationId = :id") suspend fun deleteScheduleForMedication(id: String)
 
@@ -87,11 +92,18 @@ interface PillDao {
     suspend fun deleteDeliveriesForMedication(id: String)
     @Query("DELETE FROM Delivery WHERE day < :day") suspend fun pruneDeliveries(day: Long)
     @Query("DELETE FROM Delivery") suspend fun clearDeliveries()
+
+    @Query("SELECT * FROM CourseNotice") suspend fun courseNotices(): List<CourseNotice>
+    @Upsert suspend fun saveCourseNotice(value: CourseNotice)
+    @Query("DELETE FROM CourseNotice WHERE noticeKey LIKE :medicationId || '/%'")
+    suspend fun deleteCourseNoticesForMedication(medicationId: String)
+    @Query("DELETE FROM CourseNotice") suspend fun clearCourseNotices()
 }
 
 @Database(
-    entities = [Medication::class, Schedule::class, EventMark::class, StockChange::class, Preferences::class, Delivery::class],
-    version = 7,
+    entities = [Medication::class, Schedule::class, EventMark::class, StockChange::class, Preferences::class,
+        Delivery::class, CourseNotice::class],
+    version = 9,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -140,5 +152,25 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE Medication ADD COLUMN lowStockNotified INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE Preferences ADD COLUMN lowStockAlerts INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Medication ADD COLUMN defaultQuantity INTEGER")
+        db.execSQL("ALTER TABLE Schedule ADD COLUMN intervalDays INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE Schedule ADD COLUMN quantities TEXT NOT NULL DEFAULT '{}'")
+        db.execSQL("ALTER TABLE Preferences ADD COLUMN courseEndAlerts INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS `CourseNotice` (
+            `noticeKey` TEXT NOT NULL,
+            `notifiedAt` INTEGER NOT NULL,
+            PRIMARY KEY(`noticeKey`)
+        )""")
+    }
+}
+
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Medication ADD COLUMN pauseUntilDay INTEGER")
     }
 }

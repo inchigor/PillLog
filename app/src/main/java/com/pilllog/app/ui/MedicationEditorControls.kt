@@ -46,11 +46,13 @@ fun MedicationField(
     minLines: Int = 1,
     maxLines: Int = 1,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    suffix: String? = null,
 ) {
     val title = stringResource(label)
     OutlinedTextField(
         value = value, onValueChange = onValueChange, modifier = Modifier.fillMaxWidth(),
         label = { Text(if (required) stringResource(R.string.required_field, title) else title) },
+        suffix = suffix?.let { { Text(it) } },
         supportingText = helper?.let { id -> { Text(stringResource(id)) } },
         shape = RoundedCornerShape(13.dp), singleLine = maxLines == 1, minLines = minLines, maxLines = maxLines,
         keyboardOptions = keyboardOptions,
