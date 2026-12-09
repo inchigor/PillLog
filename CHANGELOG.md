@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.0 · 2026-12-09
+
+- Add a home cabinet for medicines you keep at home but are not taking right now, with name, form, quantity, an optional expiry date, and a note. Cabinet items do not create schedules and do not appear on Today.
+- Show expiry status for cabinet items and send a quiet expiry notice when an item expires within 30 days, repeated at most once a week. The notice can be turned off in reminder settings.
+- Add an "Add to medications" action that creates an active medication from a cabinet item and moves its quantity into stock.
+- Add "Star on GitHub" and "Support development" links to the About screen.
+- Update the Room schema to version 10 and include the home cabinet in backups. Backups created by 1.2.0 are not backwards compatible with 1.1.0; 1.2.0 restores backups made by 1.1.0 and earlier.
+
+### Русский
+
+- Добавлена домашняя аптечка для лекарств, которые есть дома, но сейчас не принимаются: название, форма, количество, необязательный срок годности и заметка. Записи аптечки не создают расписаний и не попадают в «Сегодня».
+- Для аптечки показываются статусы срока годности, а если срок истекает в течение 30 дней, приходит тихое уведомление не чаще раза в неделю. Уведомление отключается в настройках напоминаний.
+- Добавлено действие «Добавить в лекарства»: из записи аптечки создаётся активное лекарство, а количество переносится в запас.
+- В экран «О приложении» добавлены ссылки «Поставить звезду на GitHub» и «Поддержать разработку».
+- Схема Room обновлена до версии 10, домашняя аптечка включена в резервные копии. Копии, созданные в 1.2.0, несовместимы с 1.1.0; 1.2.0 восстанавливает копии, созданные в 1.1.0 и более ранних версиях.
+
 ## 1.1.0 · 2026-12-05
 
 - Add unplanned intake records that are independent of a schedule and do not create reminders.

@@ -26,6 +26,7 @@ Free and open source, with no ads, accounts, subscriptions, or paid features.
 - **Stay on schedule:** set reminders by weekdays or every N days, use different quantities for each time, or switch to a no-schedule manual mode. Snooze grouped notifications, adjust repeat and sound settings, and pause reminders temporarily or indefinitely.
 - **Keep an accurate diary:** confirm individual or grouped intakes, undo a mistake, explicitly record a missed intake, or add an unplanned intake outside the schedule. An unconfirmed intake is never automatically marked as missed.
 - **Know what is left:** use fractional stock tracking, optional low-stock alerts, and stock coverage estimates; archive medications you no longer need to see.
+- **Keep a home cabinet:** track medicines you keep at home but are not taking right now, with quantity, expiry dates, and a quiet expiry notice; move an item into active medications in one tap.
 - **Review and share your history:** browse seven-day cards and a detailed journal, or export selected medications and dates to PDF or CSV.
 - **Keep control of your data:** No internet permission, no trackers, no analytics. Your data stays on your device. Work offline, export and restore local backups, opt in to encrypted daily or weekly backups in a chosen folder, and optionally lock the app with Android biometrics or device credentials.
 - **Make it yours:** Customize your medications with 11 icon shapes and 24 colors. Choose between light and dark themes. Use the app in English or Russian.
@@ -66,9 +67,9 @@ Android settings control notification delivery, sound, and lock-screen presentat
 
 Yes. Export a local backup and restore it on the other device. You can also enable encrypted scheduled backups to a local folder you choose. See [backups and compatibility](docs/backups.md) for details.
 
-**Can I open a 1.1.0 backup in PillLog 1.0.x?**
+**Can I open a 1.2.0 backup in PillLog 1.1.0?**
 
-No. Backups created by 1.1.0 include schedule and history fields that 1.0.x cannot read. Restore them only in 1.1.0 or newer. PillLog 1.1.0 can restore backups created by 1.0.x.
+No. Backups created by 1.2.0 include the home cabinet, which 1.1.0 cannot read. Restore them only in 1.2.0 or newer. PillLog 1.2.0 can restore backups created by 1.1.0 and older.
 
 **Does PillLog recommend medicines or doses?**
 
