@@ -14,6 +14,7 @@ import com.pilllog.app.data.Preferences
 import com.pilllog.app.data.localDateTime
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
@@ -54,11 +55,15 @@ class CabinetExpiryAlerts(
         if (!prefs.cabinetExpiryAlerts || !manager.areNotificationsEnabled()) return null
         val at = now()
         val today = localDateTime(at).toLocalDate()
-        if (repo.dao.cabinetItems().none { item ->
-                val expires = item.expiresOn ?: return@none false
-                expires <= today.toEpochDay() + WARN_DAYS
-            }) return null
-        val nextDay = if (localDateTime(at).toLocalTime() < NOTICE_TIME) today else today.plusDays(1)
+        val expiries = repo.dao.cabinetItems().mapNotNull { it.expiresOn }
+        if (expiries.isEmpty()) return null
+        val todayEpoch = today.toEpochDay()
+        val dueNow = expiries.any { it <= todayEpoch + WARN_DAYS }
+        val nextDay = if (dueNow) {
+            if (localDateTime(at).toLocalTime() < NOTICE_TIME) today else today.plusDays(1)
+        } else {
+            LocalDate.ofEpochDay(expiries.min() - WARN_DAYS)
+        }
         return nextDay.atTime(NOTICE_TIME).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
 
