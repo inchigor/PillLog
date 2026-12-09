@@ -55,14 +55,20 @@ class CabinetExpiryAlerts(
         if (!prefs.cabinetExpiryAlerts || !manager.areNotificationsEnabled()) return null
         val at = now()
         val today = localDateTime(at).toLocalDate()
-        val expiries = repo.dao.cabinetItems().mapNotNull { it.expiresOn }
-        if (expiries.isEmpty()) return null
+        val items = repo.dao.cabinetItems().filter { it.expiresOn != null }
+        if (items.isEmpty()) return null
         val todayEpoch = today.toEpochDay()
-        val dueNow = expiries.any { it <= todayEpoch + WARN_DAYS }
-        val nextDay = if (dueNow) {
+        val due = items.filter { it.expiresOn!! <= todayEpoch + WARN_DAYS }
+        val nextDay = if (due.any { item ->
+                val notified = item.expiryNotifiedOn ?: return@any true
+                todayEpoch - notified >= REPEAT_DAYS
+            }) {
             if (localDateTime(at).toLocalTime() < NOTICE_TIME) today else today.plusDays(1)
+        } else if (due.isNotEmpty()) {
+            val nextAllowed = due.mapNotNull { it.expiryNotifiedOn?.plus(REPEAT_DAYS) }.minOrNull()
+            LocalDate.ofEpochDay(nextAllowed ?: today.plusDays(1).toEpochDay())
         } else {
-            LocalDate.ofEpochDay(expiries.min() - WARN_DAYS)
+            LocalDate.ofEpochDay(items.minOf { it.expiresOn!! } - WARN_DAYS)
         }
         return nextDay.atTime(NOTICE_TIME).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
