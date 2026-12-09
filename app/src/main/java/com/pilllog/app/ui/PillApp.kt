@@ -142,9 +142,11 @@ fun PillApp(
     reminderRequest: ReminderGroupRequest? = null,
     stockRequest: String? = null,
     medicationRequest: String? = null,
+    cabinetRequest: Boolean = false,
     onStockRequestHandled: () -> Unit = {},
     onReminderRequestHandled: (ReminderGroupRequest) -> Unit = {},
     onMedicationRequestHandled: () -> Unit = {},
+    onCabinetRequestHandled: () -> Unit = {},
 ) {
     val activity = LocalActivity.current
     val context = LocalContext.current
@@ -152,6 +154,7 @@ fun PillApp(
     val prefs by repo.preferences.collectAsStateWithLifecycle(Preferences())
     val meds by repo.medications.collectAsStateWithLifecycle(emptyList())
     val schedules by repo.schedules.collectAsStateWithLifecycle(emptyList())
+    val cabinet by repo.cabinet.collectAsStateWithLifecycle(emptyList())
     val historyPrefs by app.historyPreferences.collectAsStateWithLifecycle(null)
     val schedulesById = remember(schedules) { schedules.associateBy { it.medicationId } }
     val scope = rememberCoroutineScope()
@@ -236,12 +239,18 @@ fun PillApp(
         }
         onMedicationRequestHandled()
     }
+    LaunchedEffect(cabinetRequest) {
+        if (!cabinetRequest) return@LaunchedEffect
+        routes = listOf("cabinet")
+        onCabinetRequestHandled()
+    }
     val selectedDay = day?.let(LocalDate::ofEpochDay) ?: today
     val section = route.substringBefore('/')
     val id = route.substringAfter('/', "")
     val medication = meds.firstOrNull { it.id == id.substringBefore('/') }
     val schedule = schedulesById[medication?.id]
-    val root = section in setOf("today", "history", "medications")
+    val cabinetItem = cabinet.firstOrNull { it.id == id.substringBefore('/') }
+    val root = section in setOf("today", "history", "medications", "cabinet")
     val back = { if (routes.size > 1) routes = routes.dropLast(1) }
     val go: (String) -> Unit = { dest -> if (dest != route) routes = routes + dest }
     var draftDirty by remember(route) { mutableStateOf(false) }
@@ -286,6 +295,8 @@ fun PillApp(
             "history", "historyMed" -> R.string.history
             "historySettings" -> R.string.history_configure
             "medications" -> R.string.medications
+            "cabinet" -> R.string.cabinet
+            "cabinetEdit" -> if (id.isEmpty()) R.string.cabinet_add else R.string.cabinet_edit
             "med" -> R.string.medication_info
             "edit" -> if (id.isEmpty()) R.string.new_medication else R.string.edit_medication
             "stock" -> R.string.stock
@@ -325,6 +336,7 @@ fun PillApp(
                         Triple("today", R.string.today, Icons.Default.Home),
                         Triple("history", R.string.history, Icons.Default.DateRange),
                         Triple("medications", R.string.medications, null),
+                        Triple("cabinet", R.string.cabinet, null),
                     ).forEach { (target, label, icon) ->
                         NavigationBarItem(
                             selected = section == target,
@@ -338,8 +350,11 @@ fun PillApp(
                                 routes = listOf(target)
                             },
                             icon = {
-                                if (icon != null) Icon(icon, null, Modifier.size(22.dp))
-                                else Icon(painterResource(R.drawable.ic_capsule), null, Modifier.size(22.dp))
+                                when {
+                                    target == "cabinet" -> Icon(painterResource(R.drawable.ic_cabinet), null, Modifier.size(22.dp))
+                                    icon != null -> Icon(icon, null, Modifier.size(22.dp))
+                                    else -> Icon(painterResource(R.drawable.ic_capsule), null, Modifier.size(22.dp))
+                                }
                             },
                             label = { Text(stringResource(label)) },
                             colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
@@ -376,6 +391,12 @@ fun PillApp(
                             }
                             "medications" -> MedicationsScreen(meds, schedules, today, clock, ui,
                                 onAdd = { go("edit") }, onOrder = { go("order") }, onOpen = { go("med/$it") })
+                            "cabinet" -> CabinetScreen(cabinet, today, onAdd = { go("cabinetEdit") },
+                                onOpen = { go("cabinetEdit/$it") })
+                            "cabinetEdit" -> if (id.isEmpty() || cabinetItem != null) {
+                                CabinetEditorScreen(cabinetItem, today, ui, close = back,
+                                    onPromoted = { routes = listOf("medications") })
+                            }
                             "med" -> medication?.let { med ->
                                 MedicationScreen(med, schedule, clock, ui,
                                     onEdit = { go("edit/$id") },

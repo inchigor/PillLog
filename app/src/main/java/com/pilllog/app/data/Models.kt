@@ -218,6 +218,7 @@ data class Preferences(
     @ColumnInfo(defaultValue = "0") val snoozeOnDismiss: Boolean = false,
     @ColumnInfo(defaultValue = "0") val lowStockAlerts: Boolean = false,
     @ColumnInfo(defaultValue = "0") val courseEndAlerts: Boolean = false,
+    @ColumnInfo(defaultValue = "1") val cabinetExpiryAlerts: Boolean = true,
 )
 
 @Entity
@@ -233,6 +234,21 @@ data class Delivery(
 data class CourseNotice(
     @PrimaryKey val noticeKey: String,
     val notifiedAt: Long,
+)
+
+@Serializable
+@Entity
+data class CabinetItem(
+    @PrimaryKey val id: String,
+    val name: String,
+    val form: Form,
+    val color: Int = 0,
+    val quantity: Long = 0,
+    val expiresOn: Long? = null,
+    val notes: String = "",
+    val createdAt: Long = 0,
+    val expiryNotifiedOn: Long? = null,
+    val sortOrder: Int? = null,
 )
 
 data class DayEntry(val event: Event, val mark: EventMark?, val medication: Medication?)

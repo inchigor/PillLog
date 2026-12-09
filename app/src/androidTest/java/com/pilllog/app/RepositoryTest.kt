@@ -547,4 +547,30 @@ class RepositoryTest {
         assertFalse(repo.postLowStockAlert(med.id, successfulPost))
     }
 
+    @Test fun cabinetItemsRoundTripThroughBackupAndCanBeRemoved() = runBlocking {
+        val item = CabinetItem(
+            id = UUID.randomUUID().toString(),
+            name = "Fictional cabinet",
+            form = Form.TABLET,
+            color = 3,
+            quantity = 12_500_000,
+            expiresOn = day.plusDays(12).toEpochDay(),
+            notes = "Fictional note",
+            createdAt = now,
+            expiryNotifiedOn = day.toEpochDay(),
+        )
+        repo.saveCabinetItem(item)
+        assertEquals(item, repo.dao.cabinetItem(item.id))
+        val snapshot = repo.snapshot()
+        assertEquals(item.copy(expiryNotifiedOn = null), snapshot.cabinet.single())
+        val output = ByteArrayOutputStream()
+        Backup.write(snapshot, output, null)
+        assertEquals(snapshot, Backup.decode(output.toByteArray(), null))
+
+        repo.deleteCabinetItem(item.id)
+        assertNull(repo.dao.cabinetItem(item.id))
+        repo.restore(snapshot)
+        assertEquals(item.copy(expiryNotifiedOn = null), repo.dao.cabinetItem(item.id))
+    }
+
 }

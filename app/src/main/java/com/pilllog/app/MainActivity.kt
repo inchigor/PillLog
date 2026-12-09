@@ -8,6 +8,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.pilllog.app.reminder.OPEN_CABINET
 import com.pilllog.app.reminder.OPEN_MEDICATION
 import com.pilllog.app.reminder.OPEN_REMINDER_GROUP
 import com.pilllog.app.reminder.OPEN_STOCK
@@ -23,6 +24,8 @@ class MainActivity : FragmentActivity() {
 
     private var medicationRequest by mutableStateOf<String?>(null)
 
+    private var cabinetRequest by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readRequests(intent)
@@ -30,7 +33,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             AppLockGate(application as PillLogApplication) {
                 PillApp(application as PillLogApplication, reminderRequest = reminderRequest, stockRequest = stockRequest,
-                    medicationRequest = medicationRequest,
+                    medicationRequest = medicationRequest, cabinetRequest = cabinetRequest,
                     onStockRequestHandled = {
                         stockRequest = null
                         if (intent.action == OPEN_STOCK) setIntent(Intent(this, MainActivity::class.java))
@@ -45,6 +48,10 @@ class MainActivity : FragmentActivity() {
                         medicationRequest = null
                         if (intent.action == OPEN_MEDICATION) setIntent(Intent(this, MainActivity::class.java))
                     },
+                    onCabinetRequestHandled = {
+                        cabinetRequest = false
+                        if (intent.action == OPEN_CABINET) setIntent(Intent(this, MainActivity::class.java))
+                    },
                 )
             }
         }
@@ -58,6 +65,7 @@ class MainActivity : FragmentActivity() {
 
     private fun readRequests(intent: Intent) {
         stockRequest = intent.stockRequest()
+        cabinetRequest = intent.action == OPEN_CABINET
         medicationRequest = intent.data?.takeIf {
             intent.action == OPEN_MEDICATION && it.scheme == "pilllog" && it.authority == "medication"
         }?.pathSegments?.singleOrNull()

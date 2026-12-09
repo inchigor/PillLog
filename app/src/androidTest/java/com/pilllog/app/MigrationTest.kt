@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pilllog.app.data.MIGRATION_7_8
 import com.pilllog.app.data.MIGRATION_8_9
+import com.pilllog.app.data.MIGRATION_9_10
 import com.pilllog.app.data.PillDatabase
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -52,5 +53,25 @@ class MigrationTest {
                     assertEquals(0, cursor.getInt(0))
                 }
             }
+    }
+
+    @Test fun migrate9To10AddsCabinetAndExpiryPreference() {
+        val name = "migration-9-10.db"
+        helper.createDatabase(name, 9).apply {
+            execSQL("""INSERT INTO Preferences
+                (id,theme,reminders,sound,vibration,privateNotifications,repeats,repeatMinutes,snoozeMinutes)
+                VALUES (0,'SYSTEM',1,1,1,1,1,10,10)""")
+            close()
+        }
+        helper.runMigrationsAndValidate(name, 10, true, MIGRATION_9_10).use { db ->
+            db.query("SELECT cabinetExpiryAlerts FROM Preferences WHERE id = 0").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+            }
+            db.query("SELECT COUNT(*) FROM CabinetItem").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+        }
     }
 }

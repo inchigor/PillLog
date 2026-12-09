@@ -1,0 +1,301 @@
+package com.pilllog.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.pilllog.app.R
+import com.pilllog.app.data.CabinetItem
+import com.pilllog.app.data.Form
+import com.pilllog.app.data.Medication
+import com.pilllog.app.data.parseQuantity
+import com.pilllog.app.data.quantityString
+import java.time.LocalDate
+import java.util.UUID
+
+@Composable
+fun CabinetScreen(
+    items: List<CabinetItem>,
+    today: LocalDate,
+    onAdd: () -> Unit,
+    onOpen: (String) -> Unit,
+) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 5.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item("cabinet-header") {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.cabinet_body), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.width(8.dp))
+                FilledTonalButton(onAdd) {
+                    Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(stringResource(R.string.add))
+                }
+            }
+        }
+        if (items.isEmpty()) item("cabinet-empty") {
+            GroupCard {
+                EmptyState(stringResource(R.string.cabinet_empty), stringResource(R.string.cabinet_empty_body),
+                    stringResource(R.string.cabinet_add), onAdd)
+            }
+        }
+        items(items, key = { it.id }) { item ->
+            CabinetCard(item, today) { onOpen(item.id) }
+        }
+    }
+}
+
+@Composable
+private fun CabinetCard(item: CabinetItem, today: LocalDate, onOpen: () -> Unit) {
+    Surface(
+        onClick = onOpen,
+        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FormIcon(item.form, item.color, 36)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(item.name, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (item.quantity > 0) stockAmount(item.form, item.quantity)
+                        else stringResource(R.string.cabinet_quantity_unknown),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            val (label, color) = expiryLabel(item.expiresOn, today)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = color)
+            if (item.notes.isNotBlank()) {
+                Text(item.notes, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun expiryLabel(expiresOn: Long?, today: LocalDate): Pair<String, androidx.compose.ui.graphics.Color> {
+    if (expiresOn == null) return stringResource(R.string.cabinet_no_expiry) to MaterialTheme.colorScheme.onSurfaceVariant
+    val date = LocalDate.ofEpochDay(expiresOn)
+    val days = expiresOn - today.toEpochDay()
+    return when {
+        days < 0 -> stringResource(R.string.cabinet_expired_on, localDate(date)) to MaterialTheme.colorScheme.error
+        days == 0L -> stringResource(R.string.cabinet_expires_today) to warningInk()
+        days <= 30L -> pluralStringResource(R.plurals.cabinet_expires_in, days.toInt(), days) to warningInk()
+        else -> stringResource(R.string.cabinet_expires_on, localDate(date)) to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+}
+
+@Composable
+fun CabinetEditorScreen(
+    item: CabinetItem?,
+    today: LocalDate,
+    ui: UiActions,
+    close: () -> Unit,
+    onPromoted: () -> Unit,
+) {
+    var name by rememberSaveable(item?.id) { mutableStateOf(item?.name.orEmpty()) }
+    var form by rememberSaveable(item?.id) { mutableStateOf(item?.form ?: Form.TABLET) }
+    var quantity by rememberSaveable(item?.id) {
+        mutableStateOf(item?.quantity?.takeIf { it > 0 }?.let(::quantityString).orEmpty())
+    }
+    var expiresOn by rememberSaveable(item?.id) { mutableStateOf(item?.expiresOn) }
+    var notes by rememberSaveable(item?.id) { mutableStateOf(item?.notes.orEmpty()) }
+    var pickingDate by rememberSaveable { mutableStateOf(false) }
+    var deleteDialog by rememberSaveable { mutableStateOf(false) }
+    var promoteDialog by rememberSaveable { mutableStateOf(false) }
+    val parsedQuantity = if (quantity.isBlank()) 0L else parseQuantity(quantity)
+    val valid = name.isNotBlank() && (quantity.isBlank() || parsedQuantity != null)
+
+    fun save() {
+        val amount = parsedQuantity ?: return
+        val now = System.currentTimeMillis()
+        val value = item?.copy(
+            name = name.trim(), form = form, quantity = amount, expiresOn = expiresOn,
+            notes = notes.trim(),
+            expiryNotifiedOn = if (expiresOn != item.expiresOn) null else item.expiryNotifiedOn,
+        ) ?: CabinetItem(
+            id = UUID.randomUUID().toString(), name = name.trim(), form = form,
+            color = DEFAULT_MEDICATION_COLOR, quantity = amount, expiresOn = expiresOn,
+            notes = notes.trim(), createdAt = now,
+        )
+        ui.update(R.string.cabinet_saved) {
+            ui.repo.saveCabinetItem(value)
+            close()
+        }
+    }
+
+    fun promote() {
+        val current = item ?: return
+        val amount = parsedQuantity ?: return
+        val medication = Medication(
+            id = UUID.randomUUID().toString(), name = name.trim(), form = form, color = current.color,
+            notes = notes.trim(), stockEnabled = amount > 0, stock = 0,
+        )
+        ui.update(R.string.cabinet_promoted) {
+            ui.repo.saveMedication(medication, schedule = null, openingStock = amount.takeIf { it > 0 })
+            ui.repo.deleteCabinetItem(current.id)
+            onPromoted()
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        SectionLabel(stringResource(R.string.cabinet_main), Modifier.padding(start = 4.dp))
+        GroupCard {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                MedicationField(name, { name = it }, R.string.cabinet_name, required = true)
+                Text(stringResource(R.string.cabinet_form), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRowCompat {
+                    Form.entries.forEach { candidate ->
+                        FilterChip(
+                            selected = form == candidate,
+                            onClick = { form = candidate },
+                            label = { Text(stringResource(formLabel(candidate))) },
+                        )
+                    }
+                }
+                MedicationField(
+                    quantity,
+                    { value -> if (value.isBlank() || parseQuantity(value) != null) quantity = value },
+                    R.string.cabinet_quantity,
+                    helper = R.string.cabinet_quantity_help,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    suffix = formUnit(form, 1_000_000L),
+                )
+                if (quantity.isNotBlank() && parsedQuantity == null) {
+                    Text(stringResource(R.string.invalid_quantity), color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall)
+                } else if (quantity == "0" || quantity == "0.0") {
+                    Text(stringResource(R.string.cabinet_quantity_unknown), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        SectionLabel(stringResource(R.string.cabinet_expiry), Modifier.padding(start = 4.dp))
+        GroupCard {
+            SettingRow(
+                stringResource(R.string.cabinet_expiry),
+                expiresOn?.let { localDate(LocalDate.ofEpochDay(it)) } ?: stringResource(R.string.cabinet_no_expiry),
+            ) { pickingDate = true }
+            if (expiresOn != null) {
+                RowDivider()
+                TextButton(onClick = { expiresOn = null }, modifier = Modifier.padding(horizontal = 10.dp)) {
+                    Text(stringResource(R.string.cabinet_clear_expiry))
+                }
+            }
+        }
+
+        SectionLabel(stringResource(R.string.notes), Modifier.padding(start = 4.dp))
+        GroupCard {
+            Column(Modifier.padding(15.dp)) {
+                MedicationField(notes, { notes = it }, R.string.cabinet_notes, minLines = 3, maxLines = 5)
+            }
+        }
+
+        Button(onClick = ::save, enabled = valid, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.save))
+        }
+        if (item != null) {
+            OutlinedButton(onClick = { promoteDialog = true }, enabled = valid,
+                modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.cabinet_promote))
+            }
+            TextButton(onClick = { deleteDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.delete_medication_action), color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+
+    if (pickingDate) {
+        val initial = expiresOn?.let(LocalDate::ofEpochDay) ?: today
+        ScheduleDatePicker(initial, onDismiss = { pickingDate = false }) {
+            expiresOn = it.toEpochDay()
+            pickingDate = false
+        }
+    }
+    if (deleteDialog && item != null) {
+        AlertDialog(
+            onDismissRequest = { deleteDialog = false },
+            title = { Text(stringResource(R.string.cabinet_delete_title)) },
+            text = { Text(stringResource(R.string.cabinet_delete_body, item.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteDialog = false
+                    ui.update(R.string.cabinet_deleted) {
+                        ui.repo.deleteCabinetItem(item.id)
+                        close()
+                    }
+                }) { Text(stringResource(R.string.delete_medication_action), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleteDialog = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    if (promoteDialog && item != null) {
+        AlertDialog(
+            onDismissRequest = { promoteDialog = false },
+            title = { Text(stringResource(R.string.cabinet_promote_title)) },
+            text = { Text(stringResource(R.string.cabinet_promote_body, item.name)) },
+            confirmButton = {
+                TextButton(onClick = { promoteDialog = false; promote() }) {
+                    Text(stringResource(R.string.cabinet_promote_confirm))
+                }
+            },
+            dismissButton = { TextButton(onClick = { promoteDialog = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+

@@ -24,6 +24,7 @@ data class BackupData(
     val marks: List<EventMark>,
     val stock: List<StockChange>,
     val preferences: Preferences,
+    val cabinet: List<CabinetItem> = emptyList(),
 )
 
 @Serializable
@@ -203,6 +204,17 @@ object Backup {
                 require(change.kind == StockKind.TAKEN && change.delta == -event.quantity)
             }
         }
+        require(data.cabinet.map { it.id }.toSet().size == data.cabinet.size)
+        data.cabinet.forEach {
+            require(uuid(it.id) && it.notes.length <= 2000)
+            identity(it.name, it.color)
+            require(it.quantity in 0..MAX_QUANTITY)
+            require(it.expiresOn == null || it.expiresOn in firstDay..lastDay)
+            require(it.createdAt in timestamps)
+            require(it.expiryNotifiedOn == null || it.expiryNotifiedOn in firstDay..lastDay)
+            require(it.sortOrder == null || it.sortOrder >= 0)
+        }
+
         val prefs = data.preferences
         require(prefs.id == 0 && prefs.repeats in REPEAT_COUNTS && prefs.repeatMinutes in 5..60 && prefs.snoozeMinutes in 5..60 && validReminderSound(prefs.reminderSoundUri) && prefs.soundPlays in SOUND_PLAY_COUNTS)
     }

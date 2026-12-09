@@ -98,12 +98,23 @@ interface PillDao {
     @Query("DELETE FROM CourseNotice WHERE noticeKey LIKE :medicationId || '/%'")
     suspend fun deleteCourseNoticesForMedication(medicationId: String)
     @Query("DELETE FROM CourseNotice") suspend fun clearCourseNotices()
+
+    @Query("SELECT * FROM CabinetItem ORDER BY expiresOn IS NULL, expiresOn, name COLLATE NOCASE, id")
+    fun observeCabinet(): Flow<List<CabinetItem>>
+    @Query("SELECT * FROM CabinetItem") suspend fun cabinetItems(): List<CabinetItem>
+    @Query("SELECT * FROM CabinetItem WHERE id = :id") suspend fun cabinetItem(id: String): CabinetItem?
+    @Upsert suspend fun saveCabinetItem(value: CabinetItem)
+    @Insert suspend fun insertCabinet(values: List<CabinetItem>)
+    @Query("DELETE FROM CabinetItem WHERE id = :id") suspend fun deleteCabinetItem(id: String)
+    @Query("DELETE FROM CabinetItem") suspend fun clearCabinet()
+    @Query("UPDATE CabinetItem SET expiryNotifiedOn = :day WHERE id IN (:ids)")
+    suspend fun markCabinetNotified(ids: List<String>, day: Long)
 }
 
 @Database(
     entities = [Medication::class, Schedule::class, EventMark::class, StockChange::class, Preferences::class,
-        Delivery::class, CourseNotice::class],
-    version = 9,
+        Delivery::class, CourseNotice::class, CabinetItem::class],
+    version = 10,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -172,5 +183,24 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
 val MIGRATION_8_9 = object : Migration(8, 9) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE Medication ADD COLUMN pauseUntilDay INTEGER")
+    }
+}
+
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS `CabinetItem` (
+            `id` TEXT NOT NULL,
+            `name` TEXT NOT NULL,
+            `form` TEXT NOT NULL,
+            `color` INTEGER NOT NULL,
+            `quantity` INTEGER NOT NULL,
+            `expiresOn` INTEGER,
+            `notes` TEXT NOT NULL,
+            `createdAt` INTEGER NOT NULL,
+            `expiryNotifiedOn` INTEGER,
+            `sortOrder` INTEGER,
+            PRIMARY KEY(`id`)
+        )""")
+        db.execSQL("ALTER TABLE Preferences ADD COLUMN cabinetExpiryAlerts INTEGER NOT NULL DEFAULT 1")
     }
 }

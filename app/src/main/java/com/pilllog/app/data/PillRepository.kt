@@ -12,6 +12,7 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
     val dao = database.dao()
     val medications = dao.observeMedications()
     val schedules = dao.observeLatestSchedules()
+    val cabinet = dao.observeCabinet()
     val preferences = dao.observePreferences().map { it ?: Preferences() }
 
     fun days(first: LocalDate, last: LocalDate) = combine(
@@ -195,6 +196,14 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
         dao.savePreferences(change(dao.preferences() ?: Preferences()))
     }
 
+    suspend fun saveCabinetItem(value: CabinetItem) = database.withTransaction {
+        dao.saveCabinetItem(value)
+    }
+
+    suspend fun deleteCabinetItem(id: String) = database.withTransaction {
+        dao.deleteCabinetItem(id)
+    }
+
     suspend fun markEvents(
         events: List<Event>, kind: MarkKind, actualAt: Long? = null, allowEarlyToday: Boolean = false,
         preserveDelivery: Boolean = false,
@@ -352,7 +361,14 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
     }
 
     suspend fun snapshot() = database.withTransaction {
-        BackupData(dao.medications().map { it.copy(lowStockNotified = false) }, dao.schedules(), dao.marks(), dao.stock(), dao.preferences() ?: Preferences())
+        BackupData(
+            medications = dao.medications().map { it.copy(lowStockNotified = false) },
+            schedules = dao.schedules(),
+            marks = dao.marks(),
+            stock = dao.stock(),
+            preferences = dao.preferences() ?: Preferences(),
+            cabinet = dao.cabinetItems().map { it.copy(expiryNotifiedOn = null) },
+        )
     }
 
     suspend fun restore(data: BackupData) {
@@ -363,10 +379,12 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
             dao.clearSchedules()
             dao.clearStock()
             dao.clearMedications()
+            dao.clearCabinet()
             dao.insertMedications(data.medications)
             dao.insertSchedules(data.schedules)
             dao.insertStock(data.stock)
             dao.insertMarks(data.marks)
+            dao.insertCabinet(data.cabinet)
             dao.savePreferences(data.preferences)
         }
         normalizeLegacyTemporaryPauses()

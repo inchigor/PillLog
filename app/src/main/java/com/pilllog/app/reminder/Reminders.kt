@@ -73,6 +73,7 @@ class Reminders(
     private val mutex = Mutex()
     private val sound = ReminderSound(context, notifications)
     private val courseAlerts = CourseEndAlerts(context, repo, now)
+    private val cabinetAlerts = CabinetExpiryAlerts(context, repo, now)
     private val nextAlarm = MutableStateFlow<Long?>(null)
     val nextScheduled = nextAlarm.asStateFlow()
 
@@ -92,6 +93,7 @@ class Reminders(
 
     suspend fun refresh(restored: List<String> = emptyList(), fromAlarm: Boolean = false) {
         courseAlerts.refresh()
+        cabinetAlerts.refresh()
         val playback = mutex.withLock {
             val previous = sound.currentSession()
             val republish = restored.mapNotNull(ReminderGroup::fromTag).toMutableSet()
@@ -223,13 +225,14 @@ class Reminders(
             return
         }
         val courseAt = courseAlerts.nextCheckAt()
+        val cabinetAt = cabinetAlerts.nextCheckAt()
         if (!prefs.reminders) {
             alarm.cancel(pending)
             alarm.cancel(fallback)
             nextAlarm.value = null
             sound.stopAll()
             cancelReminders()
-            if (courseAt != null) scheduleAlarm(courseAt, pending, fallback)
+            listOfNotNull(courseAt, cabinetAt).minOrNull()?.let { scheduleAlarm(it, pending, fallback) }
             return
         }
         val now = now()
@@ -330,7 +333,7 @@ class Reminders(
             futureRetries.minOrNull() to reminderRetries.minOrNull()
         }
         val initialAt = repo.nextEvents(now, remindersOnly = true).minOfOrNull { it.at }
-        val next = listOfNotNull(initialAt, retryAt, courseAt).minOrNull()
+        val next = listOfNotNull(initialAt, retryAt, courseAt, cabinetAt).minOrNull()
         if (next == null) {
             nextAlarm.value = null
             alarm.cancel(pending)
