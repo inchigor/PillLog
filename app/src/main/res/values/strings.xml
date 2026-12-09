@@ -384,6 +384,8 @@
     <string name="about_changelog">Changelog</string>
     <string name="about_privacy">Privacy policy</string>
     <string name="about_report_bug">Report a bug</string>
+    <string name="about_star">Star on GitHub</string>
+    <string name="about_support">Support development</string>
     <string name="about_license">License</string>
     <string name="about_no_browser">No browser is available to open this link.</string>
     <string name="stock_forecast_course">Enough for the rest of the course</string>

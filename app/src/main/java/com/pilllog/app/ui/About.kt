@@ -23,6 +23,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import com.pilllog.app.R
 
 private const val PILLLOG_REPOSITORY = "https://github.com/inchigor/PillLog"
+private const val PILLLOG_SUPPORT = "https://inchigor.com/support/"
 
 @Composable
 fun AboutScreen(ui: UiActions) {
@@ -30,9 +31,8 @@ fun AboutScreen(ui: UiActions) {
     val packageInfo = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0) }
     val icon = remember(context) { context.packageManager.getApplicationIcon(context.applicationInfo) }
 
-    fun open(path: String) {
-        val url = Uri.parse(PILLLOG_REPOSITORY + path)
-        val intent = Intent(Intent.ACTION_VIEW, url).apply {
+    fun open(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
             addCategory(Intent.CATEGORY_BROWSABLE)
             selector = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER)
         }
@@ -42,6 +42,8 @@ fun AboutScreen(ui: UiActions) {
             ui.message(R.string.about_no_browser)
         }
     }
+
+    fun openRepository(path: String) = open(PILLLOG_REPOSITORY + path)
 
     SettingsColumn {
         GroupCard {
@@ -69,15 +71,19 @@ fun AboutScreen(ui: UiActions) {
             }
         }
         GroupCard {
-            SettingRow("GitHub") { open("") }
+            SettingRow("GitHub") { openRepository("") }
             RowDivider()
-            SettingRow(stringResource(R.string.about_changelog)) { open("/blob/main/CHANGELOG.md") }
+            SettingRow(stringResource(R.string.about_star)) { open(PILLLOG_REPOSITORY) }
             RowDivider()
-            SettingRow(stringResource(R.string.about_privacy)) { open("/blob/main/PRIVACY.md") }
+            SettingRow(stringResource(R.string.about_changelog)) { openRepository("/blob/main/CHANGELOG.md") }
             RowDivider()
-            SettingRow(stringResource(R.string.about_report_bug)) { open("/issues/new?template=bug_report.md") }
+            SettingRow(stringResource(R.string.about_privacy)) { openRepository("/blob/main/PRIVACY.md") }
             RowDivider()
-            SettingRow(stringResource(R.string.about_license), "GPL-3.0-only") { open("/blob/main/LICENSE") }
+            SettingRow(stringResource(R.string.about_report_bug)) { openRepository("/issues/new?template=bug_report.md") }
+            RowDivider()
+            SettingRow(stringResource(R.string.about_support)) { open(PILLLOG_SUPPORT) }
+            RowDivider()
+            SettingRow(stringResource(R.string.about_license), "GPL-3.0-only") { openRepository("/blob/main/LICENSE") }
         }
     }
 }

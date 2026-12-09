@@ -390,6 +390,8 @@
     <string name="about_changelog">История изменений</string>
     <string name="about_privacy">Политика конфиденциальности</string>
     <string name="about_report_bug">Сообщить об ошибке</string>
+    <string name="about_star">Поставить звезду на GitHub</string>
+    <string name="about_support">Поддержать разработку</string>
     <string name="about_license">Лицензия</string>
     <string name="about_no_browser">Нет браузера, в котором можно открыть ссылку.</string>
     <string name="stock_forecast_course">Хватит до конца курса</string>
