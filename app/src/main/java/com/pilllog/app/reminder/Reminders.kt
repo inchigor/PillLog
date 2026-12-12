@@ -25,16 +25,14 @@ import com.pilllog.app.MainActivity
 import com.pilllog.app.PillLogApplication
 import com.pilllog.app.R
 import com.pilllog.app.data.AlertMode
-import com.pilllog.app.data.DayEntry
 import com.pilllog.app.data.Delivery
 import com.pilllog.app.data.Event
 import com.pilllog.app.data.MarkKind
 import com.pilllog.app.data.Medication
 import com.pilllog.app.data.PillRepository
 import com.pilllog.app.data.Preferences
-import com.pilllog.app.data.entries
+import com.pilllog.app.data.eligibleForReminder
 import com.pilllog.app.data.localDateTime
-import com.pilllog.app.data.notificationsPausedOn
 import com.pilllog.app.data.UNLIMITED_REPEATS
 import com.pilllog.app.data.SNOOZE_INTERVALS
 import kotlinx.coroutines.CancellationException
@@ -149,8 +147,8 @@ class Reminders(
         if (!prefs.reminders || group.day !in (today - 1)..today || group.timestamp() > at) {
             return emptyList()
         }
-        return dayEntries(group.day).filter {
-            it.event.minute == group.minute && it.eligible() &&
+        return repo.dayEntries(group.day).filter {
+            it.event.minute == group.minute && it.eligibleForReminder() &&
                 isChannelEnabled(ensureChannel(mode(prefs, it.medication), prefs))
         }.map { it.event }.filter { (dao.delivery(it.id)?.sent ?: 0) > 0 }
     }
@@ -239,7 +237,7 @@ class Reminders(
         val today = localDateTime(now).toLocalDate().toEpochDay()
         val (retryAt, reminderRetryAt) = repo.database.withTransaction {
             dao.pruneDeliveries(today - 1)
-            val entries = (dayEntries(today - 1) + dayEntries(today)).groupBy { it.event.reminderGroup }
+            val entries = (repo.dayEntries(today - 1) + repo.dayEntries(today)).groupBy { it.event.reminderGroup }
             val deliveries = dao.deliveries().associateBy { it.eventId }
             val futureRetries = mutableListOf<Long>()
             val reminderRetries = mutableListOf<Long>()
@@ -250,7 +248,7 @@ class Reminders(
                 val previous = active[group].orEmpty()
                 val members = entries[group].orEmpty().mapNotNull { row ->
                     val delivery = deliveries[row.event.id]
-                    if (!row.eligible()) {
+                    if (!row.eligibleForReminder()) {
                         // A confirmed member keeps its delivery until undo or pruning.
                         if (delivery != null && row.mark == null) dao.deleteDelivery(row.event.id)
                         return@mapNotNull null
@@ -356,12 +354,6 @@ class Reminders(
             alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, fallback)
         }
     }
-
-    private fun DayEntry.eligible() = mark == null && medication?.archived == false &&
-        !medication.schedulePaused && !medication.notificationsPausedOn(event.day)
-
-    private suspend fun dayEntries(day: Long) =
-        entries(day, dao.schedules(day, day), dao.marks(day, day), dao.medications().associateBy { it.id })
 
     private data class GroupMember(
         val event: Event, val channel: NotificationChannel, val next: Delivery?, val midnight: Long?,

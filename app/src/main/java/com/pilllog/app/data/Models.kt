@@ -268,6 +268,16 @@ fun parseQuantity(text: String): Long? {
 
 fun quantityString(value: Long): String = BigDecimal.valueOf(value, 6).stripTrailingZeros().toPlainString()
 
+private val entryOrder = compareBy<DayEntry>({ it.event.day }, { it.event.minute },
+    { it.medication?.sortOrder ?: Int.MAX_VALUE },
+    { it.medication?.name?.lowercase() ?: it.event.name.lowercase() }, { it.event.id })
+
+internal fun DayEntry.eligibleForReminder() = mark == null && medication?.archived == false &&
+    !medication.schedulePaused && !medication.notificationsPausedOn(event.day)
+
+internal fun nextIntake(rows: List<DayEntry>): Event? =
+    rows.asSequence().filter { it.eligibleForReminder() }.minWithOrNull(entryOrder)?.event
+
 fun entries(day: Long, schedules: List<Schedule>, marks: List<EventMark>, meds: Map<String, Medication>): List<DayEntry> {
     val byId = marks.filter { it.day == day }.associateBy { it.id }
     val events = schedules.flatMap { it.occurrences(day) }.associateBy { it.id }
@@ -275,6 +285,5 @@ fun entries(day: Long, schedules: List<Schedule>, marks: List<EventMark>, meds: 
         val mark = byId[id]
         val event = mark?.event ?: events.getValue(id)
         DayEntry(event, mark, meds[event.medicationId])
-    }.sortedWith(compareBy({ it.event.minute }, { it.medication?.sortOrder ?: Int.MAX_VALUE },
-        { it.medication?.name?.lowercase() ?: it.event.name.lowercase() }, { it.event.id }))
+    }.sortedWith(entryOrder)
 }

@@ -338,6 +338,17 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
             true
         }
 
+    internal suspend fun dayEntries(day: Long) =
+        entries(day, dao.schedules(day, day), dao.marks(day, day), dao.medications().associateBy { it.id })
+
+    internal suspend fun nextIntake(): Event? = database.withTransaction {
+        val at = now()
+        // Today's unmarked entries include due events and earlier schedule revisions.
+        // nextEvents alone only returns future occurrences of open schedules.
+        nextIntake(dayEntries(localDateTime(at).toLocalDate().toEpochDay()))
+            ?: nextIntake(nextEvents(at, remindersOnly = true).map { it.entry })
+    }
+
     suspend fun nextEvents(after: Long, remindersOnly: Boolean): List<NextReminder> = database.withTransaction {
         val zone = ZoneId.systemDefault()
         val date = localDateTime(after).toLocalDate().toEpochDay()

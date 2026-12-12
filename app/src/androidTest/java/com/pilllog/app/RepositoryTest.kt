@@ -49,6 +49,21 @@ class RepositoryTest {
         return med to requireNotNull(repo.dao.currentSchedule(med.id))
     }
 
+    @Test fun nextIntakeKeepsDueRevisionThenUsesFutureScheduleAndPauses() = runBlocking {
+        val (med, plan) = create()
+        val due = plan.occurrences(day.toEpochDay()).first()
+        now += 60_000
+        repo.saveMedication(med, plan.copy(minutes = listOf(480)))
+        assertEquals(due, repo.nextIntake())
+        repo.markEvents(listOf(due), MarkKind.TAKEN)
+        assertEquals(day.plusDays(1).toEpochDay(), repo.nextIntake()?.day)
+        repo.pauseUntil(med.id, day.plusDays(5).toEpochDay())
+        assertEquals(day.plusDays(6).toEpochDay(), repo.nextIntake()?.day)
+        repo.setSchedulePaused(med.id, true)
+        assertNull(repo.nextIntake())
+        assertEquals(1, repo.dao.marks().size)
+    }
+
     @Test fun concurrentConfirmDebitsOnceAndUndoPersistsAcrossReopen() = runBlocking {
         val (med, plan) = create()
         val event = plan.occurrences(day.toEpochDay()).first()
