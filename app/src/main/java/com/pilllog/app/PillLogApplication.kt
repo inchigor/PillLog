@@ -23,6 +23,7 @@ import com.pilllog.app.data.PillRepository
 import com.pilllog.app.reminder.Reminders
 import com.pilllog.app.reminder.LowStockAlerts
 import com.pilllog.app.security.AppLock
+import com.pilllog.app.widget.IntakeWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -54,6 +55,7 @@ class PillLogApplication : Application() {
             runCatching { repository.normalizeLegacyTemporaryPauses() }
         }
         lowStockAlerts.observe(background)
+        IntakeWidget.observe(this)
     }
 
     val localBackups by lazy { LocalBackups(this) }

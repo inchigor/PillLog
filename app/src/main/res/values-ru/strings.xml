@@ -539,4 +539,13 @@
     <string name="cabinet_expiry_setting">Напоминать о сроках годности</string>
     <string name="cabinet_expiry_setting_help">Тихий сигнал в 09:00, если срок годности лекарства в аптечке истекает в течение 30 дней.</string>
     <string name="adhoc_no_medications">Нет активных лекарств для внепланового приёма.</string>
+    <string name="widget_title">Ближайший приём</string>
+    <string name="widget_empty">Нет ближайших приёмов</string>
+    <string name="widget_open">Открыть PillLog</string>
+    <string name="widget_open_today">Открыть «Сегодня» в PillLog</string>
+    <string name="widget_empty_description">Нет ближайших приёмов. Открыть «Сегодня» в PillLog</string>
+    <string name="widget_description">%1$s, %2$s, %3$s. Открыть «Сегодня» в PillLog</string>
+    <string name="widget_date_time">%1$s\n%2$s</string>
+    <string name="widget_locked_description">Ближайший приём, %1$s. Открыть «Сегодня» в PillLog</string>
+    <string name="widget_form_amount">%1$s · %2$s</string>
 </resources>

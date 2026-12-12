@@ -5,6 +5,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pilllog.app.data.*
+import com.pilllog.app.widget.confirmWidgetIntake
+import com.pilllog.app.widget.widgetToken
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
@@ -62,6 +64,30 @@ class RepositoryTest {
         repo.setSchedulePaused(med.id, true)
         assertNull(repo.nextIntake())
         assertEquals(1, repo.dao.marks().size)
+    }
+
+    @Test fun widgetConfirmsOnlyTheDisplayedDueIntakeOnceWhenUnlocked() = runBlocking {
+        val (med, plan) = create()
+        val (other, _) = create("Fictional B")
+        val (due, later) = plan.occurrences(day.toEpochDay())
+        val token = due.widgetToken()
+        assertFalse(repo.confirmWidgetIntake(token) { true })
+        assertFalse(repo.confirmWidgetIntake(token) { null })
+        assertFalse(repo.confirmWidgetIntake(due.copy(quantity = 10).widgetToken()) { false })
+        repo.saveOptions(med.id) { it.copy(paused = true) }
+        assertFalse(repo.confirmWidgetIntake(token) { false })
+        repo.saveOptions(med.id) { it.copy(paused = false) }
+        assertTrue(repo.dao.marks().isEmpty())
+        assertTrue(repo.confirmWidgetIntake(token) { false })
+        assertEquals(other.id, repo.nextIntake()?.medicationId)
+        assertFalse(repo.confirmWidgetIntake(token) { false })
+        assertEquals(1_875_000L, repo.dao.medication(med.id)?.stock)
+        assertEquals(2_000_000L, repo.dao.medication(other.id)?.stock)
+        assertEquals(due.id, repo.dao.marks().single().id)
+        repo.setArchived(other.id, true)
+        assertEquals(later, repo.nextIntake())
+        assertFalse(repo.confirmWidgetIntake(later.widgetToken()) { false })
+        assertEquals(1_875_000L, repo.dao.medication(med.id)?.stock)
     }
 
     @Test fun concurrentConfirmDebitsOnceAndUndoPersistsAcrossReopen() = runBlocking {

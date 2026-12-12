@@ -1,5 +1,6 @@
 package com.pilllog.app.ui
 
+import android.content.res.Resources
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -8,7 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pilllog.app.R
@@ -20,11 +21,13 @@ import com.pilllog.app.data.StockKind
 import com.pilllog.app.data.parseQuantity
 
 @Composable
-fun stockAmount(form: Form, quantity: Long): String {
-    val value = formattedQuantity(quantity)
+fun stockAmount(form: Form, quantity: Long): String = LocalResources.current.stockAmount(form, quantity)
+
+internal fun Resources.stockAmount(form: Form, quantity: Long): String {
+    val russian = configuration.locales[0].language == "ru"
+    val value = formattedQuantity(quantity, configuration.locales[0])
     val whole = kotlin.math.abs(quantity / 1_000_000L)
     val fractional = quantity % 1_000_000L != 0L
-    val russian = locale().language == "ru"
     val count = when {
         fractional -> 2
         russian -> (whole % 100).toInt()
@@ -32,15 +35,15 @@ fun stockAmount(form: Form, quantity: Long): String {
         else -> 2
     }
     return when (form) {
-        Form.TABLET -> stringResource(R.string.stock_unit_tablets, value)
-        Form.CAPSULE -> stringResource(R.string.stock_unit_capsules, value)
-        Form.DROPS -> if (fractional) stringResource(R.string.stock_fractional_drops, value)
-            else pluralStringResource(R.plurals.stock_unit_drops, count, value)
-        Form.SPRAY, Form.INJECTION -> if (fractional) stringResource(R.string.stock_fractional_doses, value)
-            else pluralStringResource(R.plurals.stock_unit_doses, count, value)
-        Form.MILLILITER -> stringResource(R.string.stock_unit_ml, value)
-        Form.SACHET -> stringResource(R.string.stock_unit_sachet, value)
-        Form.GRAM -> stringResource(R.string.stock_unit_gram, value)
+        Form.TABLET -> getString(R.string.stock_unit_tablets, value)
+        Form.CAPSULE -> getString(R.string.stock_unit_capsules, value)
+        Form.DROPS -> if (fractional) getString(R.string.stock_fractional_drops, value)
+            else getQuantityString(R.plurals.stock_unit_drops, count, value)
+        Form.SPRAY, Form.INJECTION -> if (fractional) getString(R.string.stock_fractional_doses, value)
+            else getQuantityString(R.plurals.stock_unit_doses, count, value)
+        Form.MILLILITER -> getString(R.string.stock_unit_ml, value)
+        Form.SACHET -> getString(R.string.stock_unit_sachet, value)
+        Form.GRAM -> getString(R.string.stock_unit_gram, value)
         Form.OTHER -> value
     }
 }

@@ -438,12 +438,15 @@ fun <T> ChoiceDialog(title: String, values: List<T>, current: T, label: @Composa
 @Composable fun locale(): Locale = LocalConfiguration.current.locales[0]
 @Composable fun localDate(date: LocalDate): String =
     date.format(DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(locale()))
-@Composable fun localTime(time: LocalTime): String {
-    val context = LocalContext.current
-    val pattern = DateFormat.getBestDateTimePattern(locale(), if (DateFormat.is24HourFormat(context)) "Hm" else "hm")
-    return time.format(DateTimeFormatter.ofPattern(pattern, locale()))
+@Composable fun localTime(time: LocalTime): String = localTime(LocalContext.current, time, locale())
+
+internal fun localTime(context: android.content.Context, time: LocalTime, locale: Locale): String {
+    val pattern = DateFormat.getBestDateTimePattern(locale, if (DateFormat.is24HourFormat(context)) "Hm" else "hm")
+    return time.format(DateTimeFormatter.ofPattern(pattern, locale))
 }
-@Composable fun formattedQuantity(value: Long) = if (locale().language == "ru") quantityString(value).replace('.', ',') else quantityString(value)
+@Composable fun formattedQuantity(value: Long) = formattedQuantity(value, locale())
+internal fun formattedQuantity(value: Long, locale: Locale) =
+    if (locale.language == "ru") quantityString(value).replace('.', ',') else quantityString(value)
 
 @Composable
 fun pickerTheme(): Int = if (MaterialTheme.colorScheme.background == dark.background) R.style.PickerDark else R.style.PickerLight

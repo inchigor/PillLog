@@ -35,6 +35,7 @@ import com.pilllog.app.data.eligibleForReminder
 import com.pilllog.app.data.localDateTime
 import com.pilllog.app.data.UNLIMITED_REPEATS
 import com.pilllog.app.data.SNOOZE_INTERVALS
+import com.pilllog.app.widget.IntakeWidget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -556,6 +557,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val result = goAsync()
         app.background.launch {
             try {
+                if (intent.action != SNOOZE && intent.action != DISMISSED) IntakeWidget.refresh(app)
                 when (intent.action) {
                     SNOOZE -> intent.data?.lastPathSegment?.let { app.reminders.snooze(it) }
                     DISMISSED -> app.reminders.dismissed(intent.data?.lastPathSegment)
