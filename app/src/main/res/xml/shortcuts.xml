@@ -1,0 +1,12 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="today" android:shortcutShortLabel="@string/today"
+        android:icon="@drawable/ic_shortcut_today">
+        <intent android:action="com.pilllog.app.OPEN_TODAY"
+            android:targetPackage="com.pilllog.app" android:targetClass="com.pilllog.app.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="ad_hoc" android:shortcutShortLabel="@string/adhoc_title"
+        android:icon="@drawable/ic_shortcut_add">
+        <intent android:action="com.pilllog.app.OPEN_AD_HOC"
+            android:targetPackage="com.pilllog.app" android:targetClass="com.pilllog.app.MainActivity"/>
+    </shortcut>
+</shortcuts>

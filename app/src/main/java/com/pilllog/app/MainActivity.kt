@@ -17,7 +17,14 @@ import com.pilllog.app.reminder.ReminderGroupRequest
 import com.pilllog.app.ui.AppLockGate
 import com.pilllog.app.ui.PillApp
 
+enum class TodayRequest(val action: String) {
+    TODAY("com.pilllog.app.OPEN_TODAY"),
+    AD_HOC("com.pilllog.app.OPEN_AD_HOC"),
+}
+
 class MainActivity : FragmentActivity() {
+    private var todayRequest by mutableStateOf<TodayRequest?>(null)
+
     private var stockRequest by mutableStateOf<String?>(null)
 
     private var reminderRequest by mutableStateOf<ReminderGroupRequest?>(null)
@@ -34,6 +41,13 @@ class MainActivity : FragmentActivity() {
             AppLockGate(application as PillLogApplication) {
                 PillApp(application as PillLogApplication, reminderRequest = reminderRequest, stockRequest = stockRequest,
                     medicationRequest = medicationRequest, cabinetRequest = cabinetRequest,
+                    todayRequest = todayRequest,
+                    onTodayRequestHandled = { request ->
+                        if (todayRequest == request) {
+                            todayRequest = null
+                            if (intent.action == request.action) setIntent(Intent(this, MainActivity::class.java))
+                        }
+                    },
                     onStockRequestHandled = {
                         stockRequest = null
                         if (intent.action == OPEN_STOCK) setIntent(Intent(this, MainActivity::class.java))
@@ -64,6 +78,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun readRequests(intent: Intent) {
+        todayRequest = TodayRequest.entries.firstOrNull { it.action == intent.action }
         stockRequest = intent.stockRequest()
         cabinetRequest = intent.action == OPEN_CABINET
         medicationRequest = intent.data?.takeIf {

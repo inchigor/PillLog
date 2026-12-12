@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pilllog.app.PillLogApplication
 import com.pilllog.app.R
+import com.pilllog.app.TodayRequest
 import com.pilllog.app.data.*
 import com.pilllog.app.reminder.ReminderAccess
 import com.pilllog.app.reminder.ReminderGroupRequest
@@ -144,6 +145,8 @@ fun PillApp(
     medicationRequest: String? = null,
     cabinetRequest: Boolean = false,
     onStockRequestHandled: () -> Unit = {},
+    todayRequest: TodayRequest? = null,
+    onTodayRequestHandled: (TodayRequest) -> Unit = {},
     onReminderRequestHandled: (ReminderGroupRequest) -> Unit = {},
     onMedicationRequestHandled: () -> Unit = {},
     onCabinetRequestHandled: () -> Unit = {},
@@ -152,7 +155,8 @@ fun PillApp(
     val context = LocalContext.current
     val repo = app.repository
     val prefs by repo.preferences.collectAsStateWithLifecycle(Preferences())
-    val meds by repo.medications.collectAsStateWithLifecycle(emptyList())
+    val medications by repo.medications.collectAsStateWithLifecycle(initialValue = null)
+    val meds = medications.orEmpty()
     val schedules by repo.schedules.collectAsStateWithLifecycle(emptyList())
     val cabinet by repo.cabinet.collectAsStateWithLifecycle(emptyList())
     val historyPrefs by app.historyPreferences.collectAsStateWithLifecycle(null)
@@ -215,6 +219,13 @@ fun PillApp(
     var historyDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var historyJournal by rememberSaveable { mutableStateOf(false) }
     var historyMed by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(todayRequest) {
+        if (todayRequest == null) return@LaunchedEffect
+        confirmation = null
+        clock = System.currentTimeMillis()
+        day = null
+        routes = listOf("today")
+    }
     LaunchedEffect(reminderRequest) {
         val request = reminderRequest ?: return@LaunchedEffect
         confirmation = null
@@ -372,6 +383,8 @@ fun PillApp(
                                 ui, selectedDay, today, clock, meds,
                                 onDay = { day = it.toEpochDay().takeUnless { d -> d == today.toEpochDay() } },
                                 onAdd = { go("edit") }, reminderRequest = reminderRequest,
+                                todayRequest = todayRequest.takeIf { medications != null },
+                                onTodayRequestHandled = onTodayRequestHandled,
                                 onReminderRequestHandled = onReminderRequestHandled,
                             )
                             "history" -> HistoryScreen(

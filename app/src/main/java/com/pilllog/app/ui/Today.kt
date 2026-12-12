@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pilllog.app.R
+import com.pilllog.app.TodayRequest
 import com.pilllog.app.data.*
 import com.pilllog.app.reminder.ReminderGroupRequest
 import kotlinx.coroutines.delay
@@ -53,6 +54,8 @@ import kotlin.math.roundToInt
 fun TodayScreen(
     ui: UiActions, day: LocalDate, today: LocalDate, clock: Long, meds: List<Medication>,
     onDay: (LocalDate) -> Unit, onAdd: () -> Unit, reminderRequest: ReminderGroupRequest? = null,
+    todayRequest: TodayRequest? = null,
+    onTodayRequestHandled: (TodayRequest) -> Unit = {},
     onReminderRequestHandled: (ReminderGroupRequest) -> Unit = {},
 ) {
     var periodStart by rememberSaveable { mutableLongStateOf(centeredWeekStart(day).toEpochDay()) }
@@ -97,6 +100,14 @@ fun TodayScreen(
     var working by remember(day) { mutableStateOf(emptySet<String>()) }
     var detail by remember(day) { mutableStateOf<String?>(null) }
     var adHoc by remember(day) { mutableStateOf(false) }
+    LaunchedEffect(todayRequest, day, today) {
+        val request = todayRequest ?: return@LaunchedEffect
+        if (day != today) return@LaunchedEffect
+        detail = null
+        adHoc = request == TodayRequest.AD_HOC && meds.any { !it.archived }
+        if (request == TodayRequest.AD_HOC && !adHoc) ui.message(R.string.adhoc_no_medications)
+        onTodayRequestHandled(request)
+    }
     val done = rows.filter { it.mark?.kind == MarkKind.TAKEN && it.event.id !in staged && it.event.id !in working && it.event.id !in arrivingPending }
     val missed = rows.filter { it.mark?.kind == MarkKind.SKIPPED }
     val pending = rows.filter { it.mark == null || it.event.id in staged || it.event.id in working || it.event.id in arrivingPending }

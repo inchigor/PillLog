@@ -528,4 +528,5 @@
     <string name="cabinet_expiry_notification_text">Some medicines in your cabinet are expired or expiring soon.</string>
     <string name="cabinet_expiry_setting">Cabinet expiry notice</string>
     <string name="cabinet_expiry_setting_help">A quiet notice at 09:00 when a cabinet item expires within 30 days.</string>
+    <string name="adhoc_no_medications">No active medications for an unplanned intake.</string>
 </resources>

@@ -538,4 +538,5 @@
     <string name="cabinet_expiry_notification_text">В аптечке есть лекарства с истёкшим или истекающим сроком годности.</string>
     <string name="cabinet_expiry_setting">Напоминать о сроках годности</string>
     <string name="cabinet_expiry_setting_help">Тихий сигнал в 09:00, если срок годности лекарства в аптечке истекает в течение 30 дней.</string>
+    <string name="adhoc_no_medications">Нет активных лекарств для внепланового приёма.</string>
 </resources>
