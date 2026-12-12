@@ -6,6 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.pilllog.app.data.MIGRATION_7_8
 import com.pilllog.app.data.MIGRATION_8_9
 import com.pilllog.app.data.MIGRATION_9_10
+import com.pilllog.app.data.MIGRATION_10_11
 import com.pilllog.app.data.PillDatabase
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -71,6 +72,23 @@ class MigrationTest {
             db.query("SELECT COUNT(*) FROM CabinetItem").use { cursor ->
                 assertEquals(true, cursor.moveToFirst())
                 assertEquals(0, cursor.getInt(0))
+            }
+        }
+    }
+
+    @Test fun migrate10To11AddsDosageWithEmptyDefault() {
+        val name = "migration-10-11.db"
+        helper.createDatabase(name, 10).apply {
+            execSQL("""INSERT INTO CabinetItem
+                (id,name,form,color,quantity,expiresOn,notes,createdAt,expiryNotifiedOn,sortOrder)
+                VALUES ('cabinet-1','Fictional','TABLET',3,12,NULL,'note',1000,NULL,NULL)""")
+            close()
+        }
+        helper.runMigrationsAndValidate(name, 11, true, MIGRATION_10_11).use { db ->
+            db.query("SELECT name, dosage FROM CabinetItem WHERE id = 'cabinet-1'").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals("Fictional", cursor.getString(0))
+                assertEquals("", cursor.getString(1))
             }
         }
     }

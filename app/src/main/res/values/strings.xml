@@ -500,6 +500,8 @@
     <string name="cabinet_main">Medicine</string>
     <string name="cabinet_name">Name</string>
     <string name="cabinet_form">Form</string>
+    <string name="cabinet_dosage">Dosage</string>
+    <string name="cabinet_dosage_help">Optional, e.g. 500 mg.</string>
     <string name="cabinet_quantity">Quantity</string>
     <string name="cabinet_quantity_help">Optional. Leave empty if you do not know the amount.</string>
     <string name="cabinet_quantity_unknown">Quantity not specified</string>

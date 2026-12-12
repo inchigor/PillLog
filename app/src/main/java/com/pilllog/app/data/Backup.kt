@@ -206,7 +206,7 @@ object Backup {
         }
         require(data.cabinet.map { it.id }.toSet().size == data.cabinet.size)
         data.cabinet.forEach {
-            require(uuid(it.id) && it.notes.length <= 2000)
+            require(uuid(it.id) && it.notes.length <= 2000 && it.dosage.length <= 120)
             identity(it.name, it.color)
             require(it.quantity in 0..MAX_QUANTITY)
             require(it.expiresOn == null || it.expiresOn in firstDay..lastDay)
