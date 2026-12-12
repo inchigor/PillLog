@@ -249,6 +249,7 @@ data class CabinetItem(
     val createdAt: Long = 0,
     val expiryNotifiedOn: Long? = null,
     val sortOrder: Int? = null,
+    @ColumnInfo(defaultValue = "") val dosage: String = "",
 )
 
 data class DayEntry(val event: Event, val mark: EventMark?, val medication: Medication?)

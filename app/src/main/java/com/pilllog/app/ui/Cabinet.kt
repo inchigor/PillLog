@@ -102,6 +102,11 @@ private fun CabinetCard(item: CabinetItem, today: LocalDate, onOpen: () -> Unit)
                 FormIcon(item.form, item.color, 36)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(item.name, style = MaterialTheme.typography.titleMedium)
+                    if (item.dosage.isNotBlank()) {
+                        Text(item.dosage, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     Text(
                         if (item.quantity > 0) stockAmount(item.form, item.quantity)
                         else stringResource(R.string.cabinet_quantity_unknown),
@@ -150,6 +155,7 @@ fun CabinetEditorScreen(
     }
     var expiresOn by rememberSaveable(item?.id) { mutableStateOf(item?.expiresOn) }
     var notes by rememberSaveable(item?.id) { mutableStateOf(item?.notes.orEmpty()) }
+    var dosage by rememberSaveable(item?.id) { mutableStateOf(item?.dosage.orEmpty()) }
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     var deleteDialog by rememberSaveable { mutableStateOf(false) }
     var promoteDialog by rememberSaveable { mutableStateOf(false) }
@@ -161,12 +167,12 @@ fun CabinetEditorScreen(
         val now = System.currentTimeMillis()
         val value = item?.copy(
             name = name.trim(), form = form, quantity = amount, expiresOn = expiresOn,
-            notes = notes.trim(),
+            notes = notes.trim(), dosage = dosage.trim(),
             expiryNotifiedOn = if (expiresOn != item.expiresOn) null else item.expiryNotifiedOn,
         ) ?: CabinetItem(
             id = UUID.randomUUID().toString(), name = name.trim(), form = form,
             color = DEFAULT_MEDICATION_COLOR, quantity = amount, expiresOn = expiresOn,
-            notes = notes.trim(), createdAt = now,
+            notes = notes.trim(), dosage = dosage.trim(), createdAt = now,
         )
         ui.update(R.string.cabinet_saved) {
             ui.repo.saveCabinetItem(value)
@@ -179,7 +185,7 @@ fun CabinetEditorScreen(
         val amount = parsedQuantity ?: return
         val medication = Medication(
             id = UUID.randomUUID().toString(), name = name.trim(), form = form, color = current.color,
-            notes = notes.trim(), stockEnabled = amount > 0, stock = 0,
+            notes = listOf(dosage.trim(), notes.trim()).filter { it.isNotEmpty() }.joinToString("\\n"), stockEnabled = amount > 0, stock = 0,
         )
         ui.update(R.string.cabinet_promoted) {
             ui.repo.saveMedication(medication, schedule = null, openingStock = amount.takeIf { it > 0 })
@@ -196,6 +202,8 @@ fun CabinetEditorScreen(
         GroupCard {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 MedicationField(name, { name = it }, R.string.cabinet_name, required = true)
+                MedicationField(dosage, { dosage = it.take(120) }, R.string.cabinet_dosage,
+                    helper = R.string.cabinet_dosage_help)
                 Text(stringResource(R.string.cabinet_form), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRowCompat {

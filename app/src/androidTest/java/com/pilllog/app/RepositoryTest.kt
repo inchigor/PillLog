@@ -556,6 +556,7 @@ class RepositoryTest {
             quantity = 12_500_000,
             expiresOn = day.plusDays(12).toEpochDay(),
             notes = "Fictional note",
+            dosage = "500 mg",
             createdAt = now,
             expiryNotifiedOn = day.toEpochDay(),
         )

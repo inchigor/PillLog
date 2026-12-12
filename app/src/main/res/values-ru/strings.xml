@@ -508,6 +508,8 @@
     <string name="cabinet_main">Лекарство</string>
     <string name="cabinet_name">Название</string>
     <string name="cabinet_form">Форма</string>
+    <string name="cabinet_dosage">Дозировка</string>
+    <string name="cabinet_dosage_help">Необязательно, например 500 мг.</string>
     <string name="cabinet_quantity">Количество</string>
     <string name="cabinet_quantity_help">Необязательно. Оставьте пустым, если количество неизвестно.</string>
     <string name="cabinet_quantity_unknown">Количество не указано</string>

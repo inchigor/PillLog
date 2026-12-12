@@ -114,7 +114,7 @@ interface PillDao {
 @Database(
     entities = [Medication::class, Schedule::class, EventMark::class, StockChange::class, Preferences::class,
         Delivery::class, CourseNotice::class, CabinetItem::class],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -202,5 +202,11 @@ val MIGRATION_9_10 = object : Migration(9, 10) {
             PRIMARY KEY(`id`)
         )""")
         db.execSQL("ALTER TABLE Preferences ADD COLUMN cabinetExpiryAlerts INTEGER NOT NULL DEFAULT 1")
+    }
+}
+
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE CabinetItem ADD COLUMN dosage TEXT NOT NULL DEFAULT ''")
     }
 }
