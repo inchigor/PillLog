@@ -103,8 +103,8 @@ class RepositoryTest {
         assertEquals(due.id, repo.dao.marks().single().id)
         repo.setArchived(other.id, true)
         assertEquals(later, repo.nextIntake())
-        assertFalse(repo.confirmWidgetIntake(later.widgetToken()) { false })
-        assertEquals(1_875_000L, repo.dao.medication(med.id)?.stock)
+        assertTrue(repo.confirmWidgetIntake(later.widgetToken()) { false })
+        assertEquals(1_750_000L, repo.dao.medication(med.id)?.stock)
     }
 
     @Test fun concurrentConfirmDebitsOnceAndUndoPersistsAcrossReopen() = runBlocking {

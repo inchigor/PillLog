@@ -545,8 +545,11 @@
     <string name="widget_theme">Тема фона</string>
     <string name="widget_auto">Авто</string>
     <string name="widget_opacity">Непрозрачность фона %1$d%%</string>
-    <string name="widget_title">Ближайшие приёмы</string>
-    <string name="widget_compact_title">Ближайший приём</string>
+    <string name="widget_title">Ближайший приём</string>
+    <string name="widget_compact_title">Ближайший приём компактный</string>
+    <string name="widget_take">Принял</string>
+    <string name="widget_open_short">Открыть</string>
+    <string name="widget_next">Далее: %1$s</string>
     <string name="widget_tomorrow">Завтра</string>
     <string name="widget_empty">Нет ближайших приёмов</string>
     <string name="widget_open">Открыть PillLog</string>

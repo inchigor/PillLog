@@ -8,22 +8,50 @@
         android:importantForAccessibility="no"/>
     <LinearLayout
         android:layout_width="match_parent" android:layout_height="match_parent"
-        android:paddingHorizontal="10dp" android:paddingVertical="4dp"
-        android:orientation="vertical">
-        <TextView
-            android:id="@+id/widget_header"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/widget_title" android:textColor="@color/widget_primary"
-            android:textSize="14sp" android:textStyle="bold" android:includeFontPadding="false"
-            android:ellipsize="end" android:maxLines="1"/>
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:paddingHorizontal="12dp" android:paddingVertical="8dp">
         <LinearLayout
-            android:id="@+id/widget_rows"
-            android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-            android:orientation="vertical" android:visibility="gone"/>
-        <TextView
-            android:id="@+id/widget_empty"
-            android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-            android:gravity="center" android:text="@string/widget_empty"
-            android:textColor="@color/widget_text" android:textSize="15sp"/>
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/widget_day"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textSize="13sp" android:textStyle="bold" android:textColor="@color/widget_primary"
+                android:includeFontPadding="false" android:maxLines="1"/>
+            <TextView
+                android:id="@+id/widget_time"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:textSize="24sp" android:textStyle="bold" android:textColor="@color/widget_primary"
+                android:includeFontPadding="false" android:maxLines="1"/>
+            <TextView
+                android:id="@+id/widget_name"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:textSize="19sp" android:textStyle="bold" android:textColor="@color/widget_text"
+                android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end"/>
+            <TextView
+                android:id="@+id/widget_amount"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textSize="15sp" android:textColor="@color/widget_text"
+                android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"/>
+            <TextView
+                android:id="@+id/widget_next"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:textSize="13sp" android:textColor="@color/widget_text"
+                android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+                android:visibility="gone"/>
+        </LinearLayout>
+        <Button
+            android:id="@+id/widget_action"
+            android:layout_width="96dp" android:layout_height="match_parent"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/widget_action_background"
+            android:text="@string/widget_take" android:textSize="16sp" android:textStyle="bold"
+            android:textColor="@color/widget_text" android:includeFontPadding="false"
+            android:minWidth="0dp" android:minHeight="0dp"
+            android:visibility="gone"/>
     </LinearLayout>
 </FrameLayout>

@@ -12,7 +12,7 @@ import java.io.IOException
 private val Context.widgetStore by preferencesDataStore("widget")
 private val styleKey = stringPreferencesKey("style")
 private val opacityKey = intPreferencesKey("opacity_percent")
-internal const val MIN_OPACITY = 40
+internal const val MIN_OPACITY = 0
 
 internal enum class WidgetStyle { AUTO, LIGHT, DARK }
 
@@ -34,12 +34,12 @@ internal suspend fun Context.setWidgetOpacity(percent: Int) {
     widgetStore.edit { it[opacityKey] = percent.coerceIn(MIN_OPACITY, 100) }
 }
 
-internal data class WidgetPalette(val background: Int, val primary: Int, val text: Int)
+internal data class WidgetPalette(val background: Int, val primary: Int, val text: Int, val onPrimary: Int)
 
 internal fun widgetPalette(style: WidgetStyle, night: Boolean, opacityPercent: Int): WidgetPalette {
     val dark = style == WidgetStyle.DARK || (style == WidgetStyle.AUTO && night)
     val alpha = (opacityPercent.coerceIn(MIN_OPACITY, 100) * 255 + 50) / 100
     // Match widget_background, widget_primary and widget_text in values[-night].
-    return if (dark) WidgetPalette((alpha shl 24) or 0x222720, 0xFFA9CDB1.toInt(), 0xFFE8ECE4.toInt())
-    else WidgetPalette((alpha shl 24) or 0xF6F3ED, 0xFF42654F.toInt(), 0xFF252921.toInt())
+    return if (dark) WidgetPalette((alpha shl 24) or 0x222720, 0xFFA9CDB1.toInt(), 0xFFE8ECE4.toInt(), 0xFF222720.toInt())
+    else WidgetPalette((alpha shl 24) or 0xF6F3ED, 0xFF42654F.toInt(), 0xFF252921.toInt(), 0xFFF6F3ED.toInt())
 }

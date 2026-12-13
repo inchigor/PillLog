@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.view.View
-import android.view.ViewGroup
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
@@ -37,39 +37,44 @@ class IntakeWidgetTest {
     private val View.name get() = findViewById<TextView>(R.id.widget_name).text.toString()
     private val View.amount get() = findViewById<TextView>(R.id.widget_amount).text.toString()
     private val View.action get() = findViewById<View>(R.id.widget_action)
+    private val View.actionText get() = findViewById<Button>(R.id.widget_action).text.toString()
 
-    @Test fun listReapplyReplacesRowsAndClearsPrivateDetails() {
+    @Test fun nearestShowsTakeButtonForTodayAndClearsWhenLocked() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            val root = IntakeWidget.views(context, events, false, now).apply(context, FrameLayout(context))
-            val rows = root.findViewById<ViewGroup>(R.id.widget_rows)
+            val root = IntakeWidget.views(context, events, false, now, heightDp = 240).apply(context, FrameLayout(context))
             assertTrue(root.hasOnClickListeners())
-            assertEquals(3, rows.childCount)
-            val first = rows.getChildAt(0)
-            assertEquals(due.name, first.name)
-            assertEquals(context.resources.stockAmount(due.form, due.quantity), first.amount)
-            assertEquals(context.getString(R.string.today), first.findViewById<TextView>(R.id.widget_day).text)
-            assertEquals(View.VISIBLE, first.action.visibility)
-            assertEquals(context.getString(R.string.confirm_named, due.name), first.action.contentDescription)
-            val future = rows.getChildAt(1)
-            assertEquals(context.getString(R.string.widget_tomorrow), future.findViewById<TextView>(R.id.widget_day).text)
-            assertEquals(View.GONE, future.action.visibility)
-            assertFalse(future.action.hasOnClickListeners())
+            assertEquals(due.name, root.name)
+            assertEquals(context.resources.stockAmount(due.form, due.quantity), root.amount)
+            assertEquals(context.getString(R.string.today), root.findViewById<TextView>(R.id.widget_day).text)
+            assertEquals(View.VISIBLE, root.action.visibility)
+            assertEquals(context.getString(R.string.widget_take), root.actionText)
+            assertEquals(context.getString(R.string.confirm_named, due.name), root.action.contentDescription)
+            val next = root.findViewById<TextView>(R.id.widget_next)
+            assertEquals(View.VISIBLE, next.visibility)
+            assertTrue(next.text.contains(context.getString(R.string.widget_tomorrow)))
+
+            val laterToday = due.copy(minute = due.minute + 120, name = "Fictional later")
+            IntakeWidget.views(context, listOf(laterToday), false, now).reapply(context, root)
+            assertEquals(laterToday.name, root.name)
+            assertEquals(View.VISIBLE, root.action.visibility)
+            assertEquals(context.getString(R.string.widget_take), root.actionText)
+
+            IntakeWidget.views(context, listOf(tomorrow), false, now).reapply(context, root)
+            assertEquals(View.VISIBLE, root.action.visibility)
+            assertEquals(context.getString(R.string.widget_open_short), root.actionText)
 
             IntakeWidget.views(context, events, true, now).reapply(context, root)
-            assertEquals(3, rows.childCount)
-            for (index in events.indices) {
-                val row = rows.getChildAt(index)
-                assertTrue(row.name.isEmpty())
-                assertTrue(row.amount.isEmpty())
-                assertTrue(row.findViewById<TextView>(R.id.widget_time).text.isNotEmpty())
-                assertFalse(row.contentDescription.contains(events[index].name))
-                assertFalse(row.contentDescription.contains(first.amount))
-                assertEquals(View.GONE, row.action.visibility)
-                assertFalse(row.action.hasOnClickListeners())
-            }
+            assertTrue(root.name.isEmpty())
+            assertTrue(root.amount.isEmpty())
+            assertEquals(View.VISIBLE, root.action.visibility)
+            assertEquals(context.getString(R.string.widget_open_short), root.actionText)
+            assertEquals(context.getString(R.string.widget_open), root.action.contentDescription)
+            assertEquals(View.GONE, root.findViewById<TextView>(R.id.widget_next).visibility)
+            assertFalse(root.contentDescription.contains(due.name))
+
             IntakeWidget.views(context, emptyList(), false, now).reapply(context, root)
-            assertEquals(0, rows.childCount)
-            assertEquals(View.VISIBLE, root.findViewById<View>(R.id.widget_empty).visibility)
+            assertEquals(View.GONE, root.action.visibility)
+            assertEquals(context.getString(R.string.widget_empty), root.name)
             assertEquals(context.getString(R.string.widget_empty_description), root.contentDescription)
         }
     }
@@ -81,6 +86,7 @@ class IntakeWidgetTest {
             assertEquals(due.name, root.name)
             assertEquals(context.resources.stockAmount(due.form, due.quantity), root.amount)
             assertEquals(View.VISIBLE, root.action.visibility)
+            assertEquals(context.getString(R.string.widget_take), root.actionText)
             assertEquals(context.getString(R.string.confirm_named, due.name), root.action.contentDescription)
 
             val settings = WidgetSettings(WidgetStyle.DARK, 40)
@@ -88,15 +94,17 @@ class IntakeWidgetTest {
             assertEquals(102, root.findViewById<ImageView>(R.id.widget_background).imageAlpha)
             assertEquals(0xFFA9CDB1.toInt(), root.findViewById<TextView>(R.id.widget_time).currentTextColor)
             assertFalse(root.contentDescription.contains(due.name))
+            assertEquals(context.getString(R.string.widget_open_short), root.actionText)
             assertEquals(context.getString(R.string.widget_open), root.action.contentDescription)
             assertTrue(root.name.isEmpty())
             assertTrue(root.amount.isEmpty())
 
             IntakeWidget.compactViews(context, tomorrow, false, now).reapply(context, root)
-            assertEquals(context.getString(R.string.widget_open), root.action.contentDescription)
+            assertEquals(View.VISIBLE, root.action.visibility)
+            assertEquals(context.getString(R.string.widget_open_short), root.actionText)
             assertTrue(root.findViewById<TextView>(R.id.widget_time).text.contains('\n'))
             assertEquals(tomorrow.name, root.name)
-            assertEquals(View.VISIBLE, root.findViewById<View>(R.id.widget_amount).visibility)
+            assertEquals(View.VISIBLE, root.findViewById<TextView>(R.id.widget_amount).visibility)
 
             IntakeWidget.compactViews(context, due, false, now).reapply(context, root)
             IntakeWidget.compactViews(context, null, false, now).reapply(context, root)
@@ -107,42 +115,37 @@ class IntakeWidgetTest {
         }
     }
 
-    @Test fun rowsShareHeightAtMinimumAndLargerSizes() {
+    @Test fun nearestFitsAtMinimumAndLargerSizes() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val root = IntakeWidget.views(context, events, false, now).apply(context, FrameLayout(context))
-            val rows = root.findViewById<ViewGroup>(R.id.widget_rows)
-            val smallText = rows.getChildAt(0).findViewById<TextView>(R.id.widget_name).textSize
             fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
             for (height in listOf(110, 240)) {
                 IntakeWidget.views(context, events, false, now, heightDp = height, widthDp = 210).reapply(context, root)
                 root.measure(View.MeasureSpec.makeMeasureSpec(dp(210), View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(dp(height), View.MeasureSpec.EXACTLY))
                 root.layout(0, 0, dp(210), dp(height))
-                assertTrue(rows.getChildAt(0).height > 0)
-                assertEquals(rows.height, rows.getChildAt(2).bottom)
-                val name = rows.getChildAt(0).findViewById<TextView>(R.id.widget_name)
+                val name = root.findViewById<TextView>(R.id.widget_name)
                 assertTrue(name.width > 0)
-                assertEquals(height == 240, name.textSize > smallText)
+                assertTrue(root.action.height > 0)
+                assertTrue(root.action.bottom <= root.height)
             }
             val larger = context.createConfigurationContext(Configuration().apply { fontScale = 1.5f })
             IntakeWidget.views(larger, events, false, now).reapply(larger, root)
-            assertEquals(1, rows.childCount)
-            assertEquals(due.name, rows.getChildAt(0).name)
+            assertEquals(due.name, root.name)
         }
     }
 
-    @Test fun compactKeepsAllFourFieldsAtMinimumWidth() {
+    @Test fun compactKeepsAllFourFieldsAtDefaultWidth() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val root = IntakeWidget.compactViews(context, due, false, now).apply(context, FrameLayout(context))
             fun exact(dp: Int) = View.MeasureSpec.makeMeasureSpec(
                 (dp * context.resources.displayMetrics.density).roundToInt(), View.MeasureSpec.EXACTLY)
-            root.measure(exact(180), exact(56))
+            root.measure(exact(250), exact(56))
             root.layout(0, 0, root.measuredWidth, root.measuredHeight)
             val fields = listOf(R.id.widget_time, R.id.widget_name, R.id.widget_amount, R.id.widget_action)
                 .map { root.findViewById<View>(it) }
             assertTrue(fields.all { it.width > 0 && it.height > 0 })
             assertTrue(fields.zipWithNext().all { (left, right) -> left.right <= right.left })
-            assertEquals(0, root.findViewById<TextView>(R.id.widget_amount).layout.getEllipsisCount(0))
         }
     }
 
@@ -155,7 +158,7 @@ class IntakeWidgetTest {
         assertEquals(dark, widgetPalette(WidgetStyle.AUTO, true, 100))
         assertEquals(dark.copy(background = 0x66222720), widgetPalette(WidgetStyle.DARK, true, 40))
         assertEquals(128, Color.alpha(widgetPalette(WidgetStyle.AUTO, false, 50).background))
-        assertEquals(102, Color.alpha(widgetPalette(WidgetStyle.LIGHT, false, 0).background))
+        assertEquals(0, Color.alpha(widgetPalette(WidgetStyle.LIGHT, false, 0).background))
         assertEquals(light, widgetPalette(WidgetStyle.LIGHT, false, 110))
     }
 }

@@ -535,8 +535,11 @@
     <string name="widget_theme">Background theme</string>
     <string name="widget_auto">Auto</string>
     <string name="widget_opacity">Background opacity %1$d%%</string>
-    <string name="widget_title">Upcoming intakes</string>
-    <string name="widget_compact_title">Next intake</string>
+    <string name="widget_title">Next intake</string>
+    <string name="widget_compact_title">Next intake compact</string>
+    <string name="widget_take">Taken</string>
+    <string name="widget_open_short">Open</string>
+    <string name="widget_next">Next: %1$s</string>
     <string name="widget_tomorrow">Tomorrow</string>
     <string name="widget_empty">No upcoming intakes</string>
     <string name="widget_open">Open PillLog</string>

@@ -54,8 +54,8 @@ internal suspend fun PillRepository.confirmWidgetIntake(token: String, lockEnabl
         val event = upcomingIntakes(MAX_INTAKES).firstOrNull { it.widgetToken() == token }
             ?: return@withTransaction false
         if (lockEnabled() != false) return@withTransaction false
-        // markEvents rechecks the time with early confirmation disabled.
-        markEvents(listOf(event), MarkKind.TAKEN).isNotEmpty()
+        // The button is an explicit tap for today's intake, like Today.
+        markEvents(listOf(event), MarkKind.TAKEN, allowEarlyToday = true).isNotEmpty()
     }
 
 class IntakeWidgetCompact : IntakeWidget()
@@ -140,32 +140,43 @@ open class IntakeWidget : AppWidgetProvider() {
         ): RemoteViews {
             val palette = settings.palette(context)
             val open = openToday(context)
-            // Reserve vertical padding and the header. Prefer fewer complete rows at large font scales.
-            val fontScale = context.resources.configuration.fontScale
-            val available = (heightDp.coerceAtLeast(110) - 8) / fontScale - 17
-            val rows = events.take((available / 28).toInt().coerceIn(1, MAX_INTAKES))
-            val spacious = widthDp / fontScale >= 210 && available >= 44 * rows.size
+            val event = events.firstOrNull()
             return RemoteViews(context.packageName, R.layout.intake_widget).apply {
                 configureRoot(open, palette)
-                setTextColor(R.id.widget_header, palette.primary)
-                setTextViewTextSize(R.id.widget_header, TypedValue.COMPLEX_UNIT_SP, if (spacious) 17f else 14f)
-                setTextColor(R.id.widget_empty, palette.text)
-                setContentDescription(R.id.widget_root, context.getString(
-                    if (events.isEmpty()) R.string.widget_empty_description else R.string.widget_open_today))
-                setViewVisibility(R.id.widget_empty, if (events.isEmpty()) View.VISIBLE else View.GONE)
-                setViewVisibility(R.id.widget_rows, if (events.isEmpty()) View.GONE else View.VISIBLE)
-                // Hosts may reapply the update to a hierarchy containing unlocked rows.
-                removeAllViews(R.id.widget_rows)
-                for (event in rows) {
-                    val row = RemoteViews(context.packageName, R.layout.intake_widget_row)
-                    row.bindEvent(context, event, locked, now, palette, open, compact = false)
-                    if (spacious) {
-                        row.setTextViewTextSize(R.id.widget_time, TypedValue.COMPLEX_UNIT_SP, 17f)
-                        row.setTextViewTextSize(R.id.widget_name, TypedValue.COMPLEX_UNIT_SP, 17f)
-                        row.setTextViewTextSize(R.id.widget_day, TypedValue.COMPLEX_UNIT_SP, 14f)
-                        row.setTextViewTextSize(R.id.widget_amount, TypedValue.COMPLEX_UNIT_SP, 14f)
+                if (event != null) {
+                    bindEvent(context, event, locked, now, palette, open, compact = false)
+                    if (heightDp >= 180) {
+                        setTextViewTextSize(R.id.widget_time, TypedValue.COMPLEX_UNIT_SP, 30f)
+                        setTextViewTextSize(R.id.widget_name, TypedValue.COMPLEX_UNIT_SP, 22f)
+                        setTextViewTextSize(R.id.widget_day, TypedValue.COMPLEX_UNIT_SP, 15f)
+                        setTextViewTextSize(R.id.widget_amount, TypedValue.COMPLEX_UNIT_SP, 17f)
+                        setTextViewTextSize(R.id.widget_next, TypedValue.COMPLEX_UNIT_SP, 14f)
+                        setTextViewTextSize(R.id.widget_action, TypedValue.COMPLEX_UNIT_SP, 17f)
                     }
-                    addView(R.id.widget_rows, row)
+                    val next = events.getOrNull(1)
+                    if (!locked && next != null && heightDp >= 140) {
+                        val locale = context.resources.configuration.locales[0]
+                        val today = localDateTime(now).toLocalDate()
+                        val nextTime = localTime(context, next.dateTime.toLocalTime(), locale)
+                        val nextDay = dayLabel(context, next.dateTime.toLocalDate(), today)
+                        setTextViewText(R.id.widget_next, context.getString(
+                            R.string.widget_next,
+                            context.getString(R.string.widget_date_time, nextDay, nextTime).replace("\n", " ")))
+                        setTextColor(R.id.widget_next, palette.text)
+                        setViewVisibility(R.id.widget_next, View.VISIBLE)
+                    } else {
+                        setViewVisibility(R.id.widget_next, View.GONE)
+                    }
+                } else {
+                    setTextViewText(R.id.widget_day, "")
+                    setTextViewText(R.id.widget_time, "")
+                    setTextViewText(R.id.widget_name, context.getString(R.string.widget_empty))
+                    setTextColor(R.id.widget_name, palette.text)
+                    setTextViewText(R.id.widget_amount, "")
+                    setViewVisibility(R.id.widget_amount, View.GONE)
+                    setViewVisibility(R.id.widget_next, View.GONE)
+                    setViewVisibility(R.id.widget_action, View.GONE)
+                    setContentDescription(R.id.widget_root, context.getString(R.string.widget_empty_description))
                 }
             }
         }
@@ -212,6 +223,15 @@ open class IntakeWidget : AppWidgetProvider() {
             setInt(R.id.widget_background, "setImageAlpha", Color.alpha(palette.background))
         }
 
+        private fun dayLabel(context: Context, date: java.time.LocalDate, today: java.time.LocalDate): String {
+            val locale = context.resources.configuration.locales[0]
+            return when (date) {
+                today -> context.getString(R.string.today)
+                today.plusDays(1) -> context.getString(R.string.widget_tomorrow)
+                else -> date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(locale))
+            }
+        }
+
         private fun RemoteViews.bindEvent(
             context: Context, event: Event, locked: Boolean, now: Long, palette: WidgetPalette,
             open: PendingIntent, compact: Boolean,
@@ -220,11 +240,7 @@ open class IntakeWidget : AppWidgetProvider() {
             val time = localTime(context, event.dateTime.toLocalTime(), locale)
             val today = localDateTime(now).toLocalDate()
             val date = event.dateTime.toLocalDate()
-            val day = when (date) {
-                today -> context.getString(R.string.today)
-                today.plusDays(1) -> context.getString(R.string.widget_tomorrow)
-                else -> date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(locale))
-            }
+            val day = dayLabel(context, date, today)
             val whenText = context.getString(R.string.widget_date_time, day, time)
             val name = if (locked) "" else event.name
             val amount = if (locked) "" else {
@@ -246,23 +262,27 @@ open class IntakeWidget : AppWidgetProvider() {
             setTextColor(R.id.widget_time, palette.primary)
             setTextColor(R.id.widget_name, palette.text)
             setTextColor(R.id.widget_amount, palette.text)
-            setContentDescription(if (compact) R.id.widget_root else R.id.widget_row,
+            setContentDescription(R.id.widget_root,
                 if (locked) context.getString(R.string.widget_locked_description, whenText)
                 else context.getString(R.string.widget_description, whenText, name, amount))
 
-            val confirm = !locked && event.canConfirmAt(now)
-            if (!compact && !confirm) return
-            val action = if (confirm) PendingIntent.getBroadcast(context, 0,
-                Intent(context, if (compact) IntakeWidgetCompact::class.java else IntakeWidget::class.java)
-                    .setAction(CONFIRM).setData("pilllog://widget/${event.widgetToken()}".toUri()),
-                PendingIntent.FLAG_IMMUTABLE) else open
-            setViewVisibility(R.id.widget_action, View.VISIBLE)
-            setImageViewResource(R.id.widget_icon, if (confirm) R.drawable.ic_widget_check else R.drawable.ic_widget_open)
-            setInt(R.id.widget_icon, "setColorFilter", palette.background or Color.BLACK)
-            setInt(R.id.widget_button, "setColorFilter", palette.primary)
-            setContentDescription(R.id.widget_action, if (confirm) context.getString(R.string.confirm_named, name)
-                else context.getString(R.string.widget_open))
-            setOnClickPendingIntent(R.id.widget_action, action)
+            val confirm = !locked && !date.isAfter(today)
+            setInt(R.id.widget_action, "setBackgroundColor", palette.primary)
+            setTextColor(R.id.widget_action, palette.onPrimary)
+            if (confirm) {
+                setViewVisibility(R.id.widget_action, View.VISIBLE)
+                setTextViewText(R.id.widget_action, context.getString(R.string.widget_take))
+                setContentDescription(R.id.widget_action, context.getString(R.string.confirm_named, name))
+                setOnClickPendingIntent(R.id.widget_action, PendingIntent.getBroadcast(context, 0,
+                    Intent(context, if (compact) IntakeWidgetCompact::class.java else IntakeWidget::class.java)
+                        .setAction(CONFIRM).setData("pilllog://widget/${event.widgetToken()}".toUri()),
+                    PendingIntent.FLAG_IMMUTABLE))
+            } else {
+                setViewVisibility(R.id.widget_action, View.VISIBLE)
+                setTextViewText(R.id.widget_action, context.getString(R.string.widget_open_short))
+                setContentDescription(R.id.widget_action, context.getString(R.string.widget_open))
+                setOnClickPendingIntent(R.id.widget_action, open)
+            }
         }
     }
 }
