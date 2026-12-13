@@ -159,9 +159,8 @@ open class IntakeWidget : AppWidgetProvider() {
                         val today = localDateTime(now).toLocalDate()
                         val nextTime = localTime(context, next.dateTime.toLocalTime(), locale)
                         val nextDay = dayLabel(context, next.dateTime.toLocalDate(), today)
-                        setTextViewText(R.id.widget_next, context.getString(
-                            R.string.widget_next,
-                            context.getString(R.string.widget_date_time, nextDay, nextTime).replace("\n", " ")))
+                        val nextText = if (next.dateTime.toLocalDate() == today) nextTime else "$nextDay $nextTime"
+                        setTextViewText(R.id.widget_next, context.getString(R.string.widget_next, nextText))
                         setTextColor(R.id.widget_next, palette.text)
                         setViewVisibility(R.id.widget_next, View.VISIBLE)
                     } else {

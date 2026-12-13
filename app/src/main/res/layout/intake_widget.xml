@@ -46,7 +46,8 @@
         </LinearLayout>
         <Button
             android:id="@+id/widget_action"
-            android:layout_width="96dp" android:layout_height="match_parent"
+            android:layout_width="88dp" android:layout_height="52dp"
+            android:layout_gravity="center_vertical"
             android:layout_marginStart="10dp"
             android:background="@drawable/widget_action_background"
             android:text="@string/widget_take" android:textSize="16sp" android:textStyle="bold"
