@@ -41,14 +41,14 @@ fun AdHocIntakeSheet(
     val selected = active.firstOrNull { it.id == selectedId }
     val schedule = selected?.let { index[it.id] }
     val parsed = parseQuantity(quantity)
-    val unit = selected?.let { formUnit(it.form, parsed ?: 1) }
+    val unit = selected?.let { formUnit(it.form, parsed ?: 1_000_000L) }
     val context = LocalContext.current
     val picker = pickerTheme()
 
     LaunchedEffect(selectedId, schedule?.id) {
         if (selectedId != null) {
             val med = active.firstOrNull { it.id == selectedId } ?: return@LaunchedEffect
-            val value = schedule?.quantity ?: med.defaultQuantity ?: 1
+            val value = schedule?.quantity ?: med.defaultQuantity ?: 1_000_000L
             quantity = quantityString(value)
         }
     }
