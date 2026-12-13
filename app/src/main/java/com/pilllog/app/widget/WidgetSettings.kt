@@ -12,17 +12,25 @@ import java.io.IOException
 private val Context.widgetStore by preferencesDataStore("widget")
 private val styleKey = stringPreferencesKey("style")
 private val opacityKey = intPreferencesKey("opacity_percent")
+private val textSizeKey = stringPreferencesKey("text_size")
 internal const val MIN_OPACITY = 0
 
 internal enum class WidgetStyle { AUTO, LIGHT, DARK }
 
-internal data class WidgetSettings(val style: WidgetStyle = WidgetStyle.AUTO, val opacityPercent: Int = 100)
+internal enum class WidgetTextSize(val scale: Float) { SMALL(0.85f), NORMAL(1f), LARGE(1.2f) }
+
+internal data class WidgetSettings(
+    val style: WidgetStyle = WidgetStyle.AUTO,
+    val opacityPercent: Int = 100,
+    val textSize: WidgetTextSize = WidgetTextSize.NORMAL,
+)
 
 internal val Context.widgetSettings
     get() = widgetStore.data.map { prefs ->
         WidgetSettings(
             WidgetStyle.entries.firstOrNull { it.name == prefs[styleKey] } ?: WidgetStyle.AUTO,
             (prefs[opacityKey] ?: 100).coerceIn(MIN_OPACITY, 100),
+            WidgetTextSize.entries.firstOrNull { it.name == prefs[textSizeKey] } ?: WidgetTextSize.NORMAL,
         )
     }.catch { if (it is IOException) emit(WidgetSettings()) else throw it }
 
@@ -32,6 +40,10 @@ internal suspend fun Context.setWidgetStyle(style: WidgetStyle) {
 
 internal suspend fun Context.setWidgetOpacity(percent: Int) {
     widgetStore.edit { it[opacityKey] = percent.coerceIn(MIN_OPACITY, 100) }
+}
+
+internal suspend fun Context.setWidgetTextSize(size: WidgetTextSize) {
+    widgetStore.edit { it[textSizeKey] = size.name }
 }
 
 internal data class WidgetPalette(val background: Int, val primary: Int, val text: Int, val onPrimary: Int)

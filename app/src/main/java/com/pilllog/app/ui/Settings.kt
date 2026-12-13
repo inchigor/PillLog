@@ -31,8 +31,10 @@ import com.pilllog.app.data.*
 import com.pilllog.app.reminder.ReminderAccess
 import com.pilllog.app.widget.MIN_OPACITY
 import com.pilllog.app.widget.WidgetStyle
+import com.pilllog.app.widget.WidgetTextSize
 import com.pilllog.app.widget.setWidgetOpacity
 import com.pilllog.app.widget.setWidgetStyle
+import com.pilllog.app.widget.setWidgetTextSize
 import com.pilllog.app.widget.widgetSettings
 import java.time.LocalDate
 import java.util.UUID
@@ -141,6 +143,7 @@ private fun WidgetSettingsSection(ui: UiActions) {
     val settings by remember(ui.app) { ui.app.widgetSettings }.collectAsStateWithLifecycle(null)
     val current = settings ?: return
     var showStyles by remember { mutableStateOf(false) }
+    var showTextSizes by remember { mutableStateOf(false) }
     var opacity by remember(current.opacityPercent) { mutableIntStateOf(current.opacityPercent) }
     val label = stringResource(R.string.widget_opacity, opacity)
     fun styleLabel(style: WidgetStyle) = when (style) {
@@ -148,9 +151,16 @@ private fun WidgetSettingsSection(ui: UiActions) {
         WidgetStyle.LIGHT -> R.string.theme_light
         WidgetStyle.DARK -> R.string.theme_dark
     }
+    fun textSizeLabel(size: WidgetTextSize) = when (size) {
+        WidgetTextSize.SMALL -> R.string.widget_text_small
+        WidgetTextSize.NORMAL -> R.string.widget_text_normal
+        WidgetTextSize.LARGE -> R.string.widget_text_large
+    }
     SectionLabel(stringResource(R.string.widget_settings), Modifier.padding(start = 4.dp))
     GroupCard {
         SettingRow(stringResource(R.string.widget_theme), stringResource(styleLabel(current.style))) { showStyles = true }
+        RowDivider()
+        SettingRow(stringResource(R.string.widget_text_size), stringResource(textSizeLabel(current.textSize))) { showTextSizes = true }
         RowDivider()
         Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 9.dp)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
@@ -168,6 +178,11 @@ private fun WidgetSettingsSection(ui: UiActions) {
     if (showStyles) ChoiceDialog(
         stringResource(R.string.widget_theme), WidgetStyle.entries, current.style, { stringResource(styleLabel(it)) },
         onDismiss = { showStyles = false }, onSelect = { style -> ui.update { ui.app.setWidgetStyle(style) } },
+    )
+    if (showTextSizes) ChoiceDialog(
+        stringResource(R.string.widget_text_size), WidgetTextSize.entries, current.textSize,
+        { stringResource(textSizeLabel(it)) },
+        onDismiss = { showTextSizes = false }, onSelect = { size -> ui.update { ui.app.setWidgetTextSize(size) } },
     )
 }
 

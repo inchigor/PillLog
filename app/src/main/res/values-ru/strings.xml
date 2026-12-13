@@ -545,6 +545,10 @@
     <string name="widget_theme">Тема фона</string>
     <string name="widget_auto">Авто</string>
     <string name="widget_opacity">Непрозрачность фона %1$d%%</string>
+    <string name="widget_text_size">Размер текста</string>
+    <string name="widget_text_small">Мелкий</string>
+    <string name="widget_text_normal">Обычный</string>
+    <string name="widget_text_large">Крупный</string>
     <string name="widget_title">Ближайший приём</string>
     <string name="widget_compact_title">Ближайший приём компактный</string>
     <string name="widget_take">Принял</string>

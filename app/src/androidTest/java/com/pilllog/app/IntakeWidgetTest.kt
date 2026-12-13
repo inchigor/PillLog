@@ -17,6 +17,7 @@ import com.pilllog.app.ui.stockAmount
 import com.pilllog.app.widget.IntakeWidget
 import com.pilllog.app.widget.WidgetSettings
 import com.pilllog.app.widget.WidgetStyle
+import com.pilllog.app.widget.WidgetTextSize
 import com.pilllog.app.widget.widgetPalette
 import org.junit.Assert.*
 import org.junit.Test
@@ -146,6 +147,18 @@ class IntakeWidgetTest {
                 .map { root.findViewById<View>(it) }
             assertTrue(fields.all { it.width > 0 && it.height > 0 })
             assertTrue(fields.zipWithNext().all { (left, right) -> left.right <= right.left })
+        }
+    }
+
+    @Test fun textSizeScalesWidgetText() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            fun nameSize(size: WidgetTextSize): Float {
+                val root = IntakeWidget.views(
+                    context, events, false, now, WidgetSettings(textSize = size),
+                ).apply(context, FrameLayout(context))
+                return root.findViewById<TextView>(R.id.widget_name).textSize
+            }
+            assertTrue(nameSize(WidgetTextSize.LARGE) > nameSize(WidgetTextSize.SMALL))
         }
     }
 

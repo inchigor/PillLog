@@ -153,6 +153,7 @@ open class IntakeWidget : AppWidgetProvider() {
                         setTextViewTextSize(R.id.widget_next, TypedValue.COMPLEX_UNIT_SP, 14f)
                         setTextViewTextSize(R.id.widget_action, TypedValue.COMPLEX_UNIT_SP, 17f)
                     }
+                    applyTextScale(settings, compact = false, spacious = heightDp >= 180)
                     val next = events.getOrNull(1)
                     if (!locked && next != null && heightDp >= 140) {
                         val locale = context.resources.configuration.locales[0]
@@ -189,6 +190,7 @@ open class IntakeWidget : AppWidgetProvider() {
                 configureRoot(open, palette)
                 if (event != null) {
                     bindEvent(context, event, locked, now, palette, open, compact = true)
+                    applyTextScale(settings, compact = true, spacious = false)
                 } else {
                     setTextColor(R.id.widget_time, palette.primary)
                     setTextColor(R.id.widget_name, palette.text)
@@ -213,6 +215,24 @@ open class IntakeWidget : AppWidgetProvider() {
         private fun WidgetSettings.palette(context: Context): WidgetPalette {
             val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
             return widgetPalette(style, night == Configuration.UI_MODE_NIGHT_YES, opacityPercent)
+        }
+
+        private fun RemoteViews.applyTextScale(settings: WidgetSettings, compact: Boolean, spacious: Boolean) {
+            val scale = settings.textSize.scale
+            if (scale == 1f) return
+            if (compact) {
+                setTextViewTextSize(R.id.widget_time, TypedValue.COMPLEX_UNIT_SP, 15f * scale)
+                setTextViewTextSize(R.id.widget_name, TypedValue.COMPLEX_UNIT_SP, 15f * scale)
+                setTextViewTextSize(R.id.widget_amount, TypedValue.COMPLEX_UNIT_SP, 13f * scale)
+                setTextViewTextSize(R.id.widget_action, TypedValue.COMPLEX_UNIT_SP, 14f * scale)
+            } else {
+                setTextViewTextSize(R.id.widget_day, TypedValue.COMPLEX_UNIT_SP, (if (spacious) 15f else 13f) * scale)
+                setTextViewTextSize(R.id.widget_time, TypedValue.COMPLEX_UNIT_SP, (if (spacious) 30f else 24f) * scale)
+                setTextViewTextSize(R.id.widget_name, TypedValue.COMPLEX_UNIT_SP, (if (spacious) 22f else 19f) * scale)
+                setTextViewTextSize(R.id.widget_amount, TypedValue.COMPLEX_UNIT_SP, (if (spacious) 17f else 15f) * scale)
+                setTextViewTextSize(R.id.widget_next, TypedValue.COMPLEX_UNIT_SP, (if (spacious) 14f else 13f) * scale)
+                setTextViewTextSize(R.id.widget_action, TypedValue.COMPLEX_UNIT_SP, (if (spacious) 17f else 16f) * scale)
+            }
         }
 
         private fun RemoteViews.configureRoot(open: PendingIntent, palette: WidgetPalette) {
