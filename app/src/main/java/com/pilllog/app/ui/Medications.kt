@@ -4,11 +4,11 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -16,20 +16,17 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -40,13 +37,13 @@ import com.pilllog.app.R
 import com.pilllog.app.data.*
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.time.LocalTime
 import java.util.UUID
 
 @Composable
-fun MedicationsScreen(meds: List<Medication>, schedules: List<Schedule>, today: LocalDate, clock: Long, ui: UiActions,
+fun MedicationsScreen(meds: List<Medication>, schedules: List<Schedule>, today: LocalDate, clock: Long, ui: UiActions, header: ForestActions,
                       onAdd: () -> Unit, onOrder: () -> Unit, onOpen: (String) -> Unit) {
     val active = meds.filter { !it.archived && !it.schedulePaused }
     val paused = meds.filter { !it.archived && it.schedulePaused }
@@ -58,26 +55,14 @@ fun MedicationsScreen(meds: List<Medication>, schedules: List<Schedule>, today: 
     var showArchive by rememberSaveable { mutableStateOf(false) }
     var refillId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    LazyColumn(Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 5.dp, bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val inset = Modifier.padding(horizontal = LocalForest.current.gutter)
+    val motion = animationsEnabled()
+    ForestList {
         item("list-header") {
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (meds.size > 1) FilledTonalIconButton(onOrder) {
-                        Icon(painterResource(R.drawable.ic_medication_sort), stringResource(R.string.medication_order))
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                FilledTonalButton(onAdd) {
-                    Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(stringResource(R.string.add))
-                }
-            }
+            CatalogHeader(stringResource(R.string.medications), meds.size, header, onAdd, onOrder.takeIf { meds.size > 1 })
         }
         if (meds.isEmpty()) item("empty") {
-            GroupCard {
+            GroupCard(inset) {
                 EmptyState(stringResource(R.string.empty_medications), stringResource(R.string.empty_medications_body),
                     stringResource(R.string.add_first), onAdd)
             }
@@ -93,26 +78,26 @@ fun MedicationsScreen(meds: List<Medication>, schedules: List<Schedule>, today: 
                 else -> null
             }
             val forecast = remember(med, schedule, clock, marked) { marked?.let { stockForecast(med, schedule, clock, it) } }
-            MedicationCard(med, schedule, status, forecast, Modifier.animateItem(),
+            MedicationCard(med, schedule, status, forecast, if (motion) inset.animateItem() else inset,
                 onRefill = if (med.stockEnabled) { { refillId = med.id } } else null,
                 pausedUntil = pausedUntil) { onOpen(med.id) }
         }
         if (paused.isNotEmpty()) item("paused") {
-            GroupCard(Modifier.animateItem()) {
+            GroupCard(if (motion) inset.animateItem() else inset) {
                 SectionDisclosure(stringResource(R.string.schedule_paused_count, paused.size), showPaused) { showPaused = !showPaused }
             }
         }
         if (showPaused) items(paused, key = { it.id }) { med ->
-            MedicationCard(med, scheduleIndex[med.id], null, null, Modifier.animateItem(), compact = true,
+            MedicationCard(med, scheduleIndex[med.id], null, null, if (motion) inset.animateItem() else inset, compact = true,
                 onRefill = if (med.stockEnabled) { { refillId = med.id } } else null) { onOpen(med.id) }
         }
         if (archived.isNotEmpty()) item("archive") {
-            GroupCard(Modifier.animateItem()) {
+            GroupCard(if (motion) inset.animateItem() else inset) {
                 SectionDisclosure(stringResource(R.string.archive_count, archived.size), showArchive) { showArchive = !showArchive }
             }
         }
         if (showArchive) items(archived, key = { it.id }) { med ->
-            MedicationCard(med, scheduleIndex[med.id], null, null, Modifier.animateItem(), compact = true) { onOpen(med.id) }
+            MedicationCard(med, scheduleIndex[med.id], null, null, if (motion) inset.animateItem() else inset, compact = true) { onOpen(med.id) }
         }
     }
     meds.firstOrNull { !it.archived && it.stockEnabled && it.id == refillId }?.let { med ->
@@ -126,44 +111,51 @@ private fun MedicationCard(
     compact: Boolean = false, onRefill: (() -> Unit)? = null, pausedUntil: LocalDate? = null,
     onOpen: () -> Unit,
 ) {
-    Surface(onClick = onOpen, color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(24.dp), shadowElevation = 2.dp, border = LocalForest.current.border,
-        modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    val forest = LocalForest.current
+    val big = largeText()
+    val singleTime = !compact && schedule?.minutes?.size == 1
+    Surface(onClick = onOpen, color = forest.colors.surface, shape = MaterialTheme.shapes.large,
+        border = forest.border, modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.heightIn(min = 98.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.alpha(if (compact) .48f else 1f)) {
-                    FormIcon(med.form, med.color, if (compact) 40 else 44, iconShape = med.iconShape)
+                if (!big) Box(Modifier.alpha(if (compact) .55f else 1f)) {
+                    FormIcon(med.form, med.color, if (compact) 44 else 56, 16.dp, med.iconShape)
                 }
-                Text(med.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            schedule?.let {
-                val amount = scheduleDose(it)
-                MedicationSummary(if (compact) amount else "$amount · ${scheduleDays(it)}")
-                if (!compact) {
-                    MedicationSummary(scheduleTimes(it))
-                    courseSummary(it)?.let { end -> MedicationSummary(end) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(med.name, style = MaterialTheme.typography.titleMedium)
+                    if (med.stockEnabled) {
+                        val amount = displayAmount(med.form, med.stock)
+                        Text(if (med.isLowStock) stringResource(R.string.today_stock_low, amount) else amount,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (med.isLowStock) warningInk() else forest.colors.onSurfaceVariant)
+                    }
+                    if (schedule != null) {
+                        val dose = scheduleDose(schedule)
+                        MedicationSummary(if (compact) dose else "$dose · ${scheduleDays(schedule)}")
+                        if (big && singleTime) Text(scheduleTimes(schedule),
+                            style = MaterialTheme.typography.labelLarge, color = forest.colors.primary)
+                    }
                 }
-            }
-            if (pausedUntil != null) {
-                PauseStatus(pausedUntil)
-            } else if (status != null) {
-                Text(status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            }
-            if (med.stockEnabled) {
-                if (schedule != null) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceContainerHigh)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.weight(1f, fill = false)) { StockBadge(med) }
-                    if (onRefill != null) {
-                        IconButton(onClick = onRefill) {
+                if ((!big && singleTime) || onRefill != null) {
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (!big && singleTime) Text(scheduleTimes(schedule),
+                            style = MaterialTheme.typography.titleSmall, color = forest.colors.primary)
+                        if (onRefill != null) IconButton(onClick = onRefill, modifier = Modifier.size(forest.target)) {
                             Icon(Icons.Default.Add, stringResource(R.string.stock_refill_named, med.name),
-                                Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                                tint = forest.colors.primary)
                         }
                     }
                 }
-                forecast?.let { Text(forecastLabel(it), style = MaterialTheme.typography.bodySmall) }
             }
+            if (pausedUntil != null) PauseStatus(pausedUntil)
+            else if (status != null) Text(status, style = MaterialTheme.typography.labelMedium, color = forest.colors.primary)
+            if (schedule != null && !compact) {
+                if (!singleTime) Text(scheduleTimes(schedule), style = MaterialTheme.typography.labelLarge,
+                    color = forest.colors.primary)
+                courseSummary(schedule)?.let { MedicationSummary(it) }
+            }
+            forecast?.let { MedicationSummary(forecastLabel(it)) }
         }
     }
 }
@@ -192,8 +184,7 @@ private fun PauseStatus(pausedUntil: LocalDate) {
 
 @Composable
 private fun MedicationSummary(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -207,7 +198,7 @@ private fun scheduleDays(schedule: Schedule): String {
 
 @Composable
 internal fun scheduleDose(schedule: Schedule): String =
-    if (schedule.quantities.values.all { it == schedule.quantity }) stockAmount(schedule.form, schedule.quantity)
+    if (schedule.quantities.values.all { it == schedule.quantity }) displayAmount(schedule.form, schedule.quantity)
     else stringResource(R.string.mixed_doses)
 
 @Composable
@@ -261,11 +252,11 @@ fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiAc
     val editSchedule = if (med.archived) null else onEdit
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        GroupCard {
-            Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.alpha(if (med.archived || med.schedulePaused) .48f else 1f)) {
-                    FormIcon(med.form, med.color, 46, iconShape = med.iconShape)
+        GroupCard(shadowElevation = LocalForest.current.elevation) {
+            Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (!largeText()) Box(Modifier.alpha(if (med.archived || med.schedulePaused) .48f else 1f)) {
+                    FormIcon(med.form, med.color, 56, iconShape = med.iconShape)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(med.name, style = MaterialTheme.typography.headlineSmall)
@@ -306,7 +297,7 @@ fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiAc
             SectionLabel(stringResource(R.string.general), Modifier.padding(start = 4.dp))
             GroupCard {
                 MedicationDetail(R.string.med_intake_amount_field,
-                    med.defaultQuantity?.let { stockAmount(med.form, it) } ?: stringResource(R.string.not_set),
+                    med.defaultQuantity?.let { displayAmount(med.form, it) } ?: stringResource(R.string.not_set),
                     editSchedule)
                 if (med.notes.isNotBlank()) {
                     RowDivider()
@@ -317,7 +308,7 @@ fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiAc
         SectionLabel(stringResource(R.string.stock), Modifier.padding(start = 4.dp))
         GroupCard {
             SettingRow(stringResource(R.string.stock_balance),
-                if (med.stockEnabled) stockAmount(med.form, med.stock) else stringResource(R.string.stock_off),
+                if (med.stockEnabled) displayAmount(med.form, med.stock) else stringResource(R.string.stock_off),
                 onClick = onStock)
             if (forecast != null) {
                 RowDivider()
@@ -795,11 +786,16 @@ fun StockScreen(med: Medication, ui: UiActions) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 7.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item("balance") {
-            GroupCard {
+            GroupCard(shadowElevation = LocalForest.current.elevation) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SectionLabel(med.name)
-                    Text(if (med.stockEnabled) stockAmount(med.form, med.stock) else stringResource(R.string.stock_off),
-                        style = MaterialTheme.typography.headlineSmall)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                        if (!largeText()) FormIcon(med.form, med.color, 56, 16.dp, med.iconShape)
+                        Column(Modifier.weight(1f)) {
+                            SectionLabel(med.name)
+                            Text(if (med.stockEnabled) displayAmount(med.form, med.stock) else stringResource(R.string.stock_off),
+                                style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
                     if (med.stockEnabled && med.threshold?.let { med.stock <= it } == true) {
                         Text(stringResource(R.string.stock_low_warning), style = MaterialTheme.typography.labelMedium,
                             color = warningInk())

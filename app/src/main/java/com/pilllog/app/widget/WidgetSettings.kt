@@ -1,6 +1,9 @@
 package com.pilllog.app.widget
 
 import android.content.Context
+import androidx.compose.ui.graphics.toArgb
+import com.pilllog.app.Readability
+import com.pilllog.app.ui.ForestTokens
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -49,6 +52,7 @@ internal data class WidgetSettings(
     val opacityPercent: Int = 100,
     val textSize: WidgetTextSize = WidgetTextSize.NORMAL,
     val lastTaken: WidgetTakenConfirmation? = null,
+    val readability: Readability = Readability.NORMAL,
 )
 
 internal val Context.widgetSettings
@@ -108,12 +112,13 @@ internal data class WidgetPalette(
     val secondaryText: Int, val dark: Boolean,
 )
 
-internal fun widgetPalette(style: WidgetStyle, night: Boolean, opacityPercent: Int): WidgetPalette {
+internal fun widgetPalette(style: WidgetStyle, night: Boolean, opacityPercent: Int, mode: Readability = Readability.NORMAL): WidgetPalette {
     val dark = style == WidgetStyle.DARK || (style == WidgetStyle.AUTO && night)
     val alpha = (opacityPercent.coerceIn(MIN_OPACITY, 100) * 255 + 50) / 100
-    // Match widget_background, widget_primary and widget_text in values[-night].
-    return if (dark) WidgetPalette((alpha shl 24) or 0x222720, 0xFFA9CDB1.toInt(), 0xFFE8ECE4.toInt(),
-        0xFF222720.toInt(), 0xFFBECBBF.toInt(), dark)
-    else WidgetPalette((alpha shl 24) or 0xF6F3ED, 0xFF42654F.toInt(), 0xFF252921.toInt(),
-        0xFFF6F3ED.toInt(), 0xFF505F53.toInt(), dark)
+    val colors = ForestTokens(dark, mode).colors
+    return WidgetPalette(
+        (alpha shl 24) or (colors.background.toArgb() and 0x00FFFFFF),
+        colors.primary.toArgb(), colors.onSurface.toArgb(), colors.onPrimary.toArgb(),
+        colors.onSurfaceVariant.toArgb(), dark,
+    )
 }

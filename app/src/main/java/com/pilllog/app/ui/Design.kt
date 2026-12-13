@@ -1,40 +1,29 @@
 package com.pilllog.app.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.runtime.getValue
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pilllog.app.PillLogApplication
-import com.pilllog.app.Readability
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,14 +32,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -59,30 +47,41 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pilllog.app.DisplayOptions
+import com.pilllog.app.PillLogApplication
 import com.pilllog.app.R
+import com.pilllog.app.Readability
 import com.pilllog.app.data.AlertMode
 import com.pilllog.app.data.Form
 import com.pilllog.app.data.IconShape
 import com.pilllog.app.data.defaultIcon
 import com.pilllog.app.data.quantityString
-import kotlin.random.Random
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal class ForestTokens(val dark: Boolean, val mode: Readability) {
+internal class ForestTokens(
+    val dark: Boolean, val mode: Readability, val options: DisplayOptions = DisplayOptions(),
+    val winter: Boolean = false,
+) {
     val high = mode == Readability.HIGH
-    val target = if (high) 56.dp else 48.dp
-    val stroke = if (high) 2.dp else 1.dp
+    val bold = high || options.bold
+    val clearBorders = high || options.borders
+    val target = if (bold || clearBorders) 56.dp else 48.dp
+    val stroke = if (clearBorders) 2.dp else 1.dp
+    val radius = 20.dp
+    val gutter = 15.dp
+    val elevation = 5.dp
 
     fun tint(color: Color): Color {
         if (mode != Readability.SOFT) return color
         val gray = .30f * color.red + .59f * color.green + .11f * color.blue
-        return lerp(color, Color(gray, gray, gray), .52f)
+        return lerp(color, Color(gray, gray, gray, color.alpha), .52f)
     }
 
-    private fun tone(day: Long, night: Long) = tint(Color(if (dark) night else day))
+    fun tone(day: Long, night: Long) = tint(Color(if (dark) night else day))
     private val accent = if (high) tone(0xFF003F30, 0xFFA2FFDC) else tone(0xFF12604E, 0xFF99E5C5)
     private val background = if (high) tone(0xFFFFFFFF, 0xFF070908) else tone(0xFFF2F6F2, 0xFF101E1B)
     private val surface = if (high) tone(0xFFFFFFFF, 0xFF121514) else tone(0xFFFFFFFF, 0xFF1B302B)
@@ -92,7 +91,10 @@ internal class ForestTokens(val dark: Boolean, val mode: Readability) {
     private val selected = tone(0xFFD9EEE4, 0xFF24483D)
     private val outline = if (high) ink else tone(0xFF647B73, 0xFFA3B9B1)
     private val boundary = if (high) ink else tone(0xFFCEDCD6, 0xFF446159)
-    val border = if (high) BorderStroke(stroke, boundary) else null
+    val border = BorderStroke(stroke, ink.copy(alpha = if (clearBorders) .75f else .065f))
+    val shadow = tone(0xFF0D372E, 0xFF0A2B29)
+    val trackStart = tone(0xFFAAE8BF, 0xFF9DECD3)
+    val trackEnd = tone(0xFFFFE09E, 0xFFFFE1A3)
     val taken = tone(0xFF155E45, 0xFFA3F1D0)
     val waiting = secondary
     val overdue = tone(0xFF783D06, 0xFFFFD193)
@@ -120,47 +122,64 @@ internal class ForestTokens(val dark: Boolean, val mode: Readability) {
 }
 
 internal val LocalForest = staticCompositionLocalOf { ForestTokens(false, Readability.NORMAL) }
-private val type = Typography().let {
-    it.copy(
-        headlineSmall = it.headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
-        titleLarge = it.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 21.sp, lineHeight = 27.sp),
-        titleMedium = it.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        titleSmall = it.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+private fun forestTypography(bold: Boolean): Typography {
+    fun style(size: Int, weight: Int) = androidx.compose.ui.text.TextStyle(
+        fontSize = size.sp, lineHeight = (size * 1.23f).sp,
+        fontWeight = FontWeight(if (bold) 700 else weight),
+        letterSpacing = (if (size >= 27) -.75f else 0f).sp,
+    )
+    return Typography(
+        displayLarge = style(34, 700), displayMedium = style(32, 700), displaySmall = style(30, 700),
+        headlineLarge = style(34, 700), headlineMedium = style(27, 700), headlineSmall = style(23, 700),
+        titleLarge = style(20, 650), titleMedium = style(19, 650), titleSmall = style(16, 600),
+        bodyLarge = style(16, 500), bodyMedium = style(15, 400), bodySmall = style(14, 400),
+        labelLarge = style(15, 600), labelMedium = style(13, 600), labelSmall = style(13, 500),
     )
 }
-
-private val strongType = type.copy(
-    titleLarge = type.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-    titleMedium = type.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-    titleSmall = type.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-    bodyLarge = type.bodyLarge.copy(fontWeight = FontWeight.Bold),
-    bodyMedium = type.bodyMedium.copy(fontWeight = FontWeight.Bold),
-    bodySmall = type.bodySmall.copy(fontWeight = FontWeight.Bold),
-    labelLarge = type.labelLarge.copy(fontWeight = FontWeight.Bold),
-    labelMedium = type.labelMedium.copy(fontWeight = FontWeight.Bold),
-)
 
 @Composable
 fun PillTheme(darkMode: Boolean, content: @Composable () -> Unit) {
     val app = LocalContext.current.applicationContext as PillLogApplication
-    val mode = app.readability.mode.collectAsStateWithLifecycle(Readability.NORMAL).value
-    ForestTheme(darkMode, mode, content)
+    val mode by app.readability.mode.collectAsStateWithLifecycle(Readability.NORMAL)
+    val options by app.readability.options.collectAsStateWithLifecycle(DisplayOptions())
+    val winter by app.seasonalSnow.enabled.collectAsStateWithLifecycle(false)
+    ForestTheme(darkMode, mode, options, winter, content)
 }
 
 @Composable
-internal fun ForestTheme(darkMode: Boolean, mode: Readability, content: @Composable () -> Unit) {
-    val tokens = remember(darkMode, mode) { ForestTokens(darkMode, mode) }
-    CompositionLocalProvider(LocalForest provides tokens, LocalMinimumInteractiveComponentSize provides tokens.target) {
-        MaterialTheme(colorScheme = tokens.colors, typography = if (tokens.high) strongType else type, content = content)
+internal fun ForestTheme(
+    darkMode: Boolean, mode: Readability, options: DisplayOptions = DisplayOptions(),
+    winter: Boolean = false, content: @Composable () -> Unit,
+) {
+    val tokens = remember(darkMode, mode, options, winter) { ForestTokens(darkMode, mode, options, winter) }
+    val typography = remember(tokens.bold) { forestTypography(tokens.bold) }
+    val motion = options.motion && mode == Readability.NORMAL && !tokens.bold && !tokens.clearBorders && systemMotion()
+    CompositionLocalProvider(LocalForest provides tokens, LocalMinimumInteractiveComponentSize provides tokens.target,
+        LocalMotion provides motion) {
+        MaterialTheme(colorScheme = tokens.colors, typography = typography,
+            shapes = Shapes(large = RoundedCornerShape(tokens.radius)), content = content)
     }
 }
 
+private val LocalMotion = staticCompositionLocalOf { false }
+
 @Composable
-internal fun animationsEnabled(): Boolean {
-    val context = LocalContext.current
-    return remember(context) {
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+internal fun animationsEnabled() = LocalMotion.current
+
+@Composable
+private fun systemMotion(): Boolean {
+    val resolver = LocalContext.current.contentResolver
+    val key = Settings.Global.ANIMATOR_DURATION_SCALE
+    fun enabled() = Settings.Global.getFloat(resolver, key, 1f) > 0f
+    var active by remember(resolver) { mutableStateOf(enabled()) }
+    DisposableEffect(resolver) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { active = enabled() }
+        }
+        resolver.registerContentObserver(Settings.Global.getUriFor(key), false, observer)
+        onDispose { resolver.unregisterContentObserver(observer) }
     }
+    return active
 }
 
 @Composable fun successInk() = LocalForest.current.taken
@@ -265,41 +284,46 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
     val isDark = LocalForest.current.dark
     val base = LocalForest.current.tint(medicationColor(index))
     val tileTint = if (base == Color.White) Color(0xFF8A968E) else base
-    val tile = tileTint.copy(alpha = if (isDark) .22f else .18f)
+    val tile = tileTint.copy(alpha = if (isDark) .32f else .14f)
     val fill = if (base == Color.White) Color(0xFFC9D4CE) else base
     val ink = if (base == Color.White) Color(0xFF68716B)
         else if (isDark) lerp(base, Color.White, .45f) else lerp(base, Color(0xFF182820), .42f)
-    val shapeFill = fill
     val detail = when {
         base == Color.White -> Color(0xFF68716B)
         base.luminance() >= .30f -> lerp(base, Color(0xFF182820), .62f)
         else -> lerp(base, Color.White, .75f)
     }
-    val highlight = lerp(fill, Color.White, .55f)
-    val background = tile
-    Canvas(Modifier.size(size.dp).background(background, RoundedCornerShape(cornerRadius))) {
+    val highlight = lerp(fill, Color.White, .78f)
+    val shade = lerp(fill, Color.Black, .22f)
+    val shapeBrush = Brush.verticalGradient(listOf(highlight, fill, shade))
+    Canvas(Modifier.size(size.dp)) {
         val unit = this.size.width / 40
         fun p(x: Float, y: Float) = Offset(x * unit, y * unit)
         fun s(w: Float, h: Float) = Size(w * unit, h * unit)
         val line = 1.7f * unit
+        drawRoundRect(tile, cornerRadius = CornerRadius(cornerRadius.toPx()))
         when (iconShape ?: form.defaultIcon) {
-            IconShape.CAPSULE -> rotate(-42f) {
-                val capsuleSize = s(27f, 13.5f)
-                val radius = CornerRadius(6.75f * unit)
-                val origin = p(6.5f, 13.25f)
-                drawRoundRect(ink.copy(alpha = .22f), origin + Offset(0f, 1.8f * unit), capsuleSize, radius)
-                drawRoundRect(shapeFill, origin, capsuleSize, radius)
+            IconShape.CAPSULE -> rotate(-38f) {
+                val capsule = s(28f, 13.4f)
+                val radius = CornerRadius(6.7f * unit)
+                val origin = p(6f, 13.3f)
+                drawRoundRect(shade.copy(.36f), origin + p(0f, 2f), capsule, radius)
+                drawRoundRect(Brush.verticalGradient(listOf(Color.White, highlight), 13 * unit, 27 * unit),
+                    origin, capsule, radius)
                 clipRect(left = 20 * unit) {
-                    drawRoundRect(highlight, origin, capsuleSize, radius)
+                    drawRoundRect(Brush.verticalGradient(listOf(lerp(fill, Color.White, .28f), fill, shade),
+                        13 * unit, 27 * unit), origin, capsule, radius)
                 }
-                drawRoundRect(ink.copy(alpha = .5f), origin, capsuleSize, radius, style = Stroke(1.2f * unit))
-                drawLine(Color.White.copy(alpha = .65f), p(9.5f, 16.8f), p(16.5f, 16.8f), 1.6f * unit, StrokeCap.Round)
-                drawLine(detail, p(20f, 13.25f), p(20f, 26.75f), line)
+                drawRoundRect(ink.copy(.5f), origin, capsule, radius, style = Stroke(.7f * unit))
+                drawLine(Color.White.copy(.65f), p(11f, 16f), p(28f, 16f), 1.3f * unit, StrokeCap.Round)
             }
-            IconShape.SCORED -> {
-                drawCircle(ink.copy(alpha = .22f), 12f * unit, p(20f, 21.6f))
-                drawCircle(Brush.radialGradient(listOf(highlight, fill), p(20f, 20f), 12f * unit), 12f * unit, p(20f, 20f))
-                drawLine(detail, p(13.5f, 26.5f), p(26.5f, 13.5f), line, StrokeCap.Round)
+            IconShape.SCORED, IconShape.ROUND -> rotate(-38f) {
+                drawCircle(shade, 11 * unit, center + p(0f, 2f))
+                drawCircle(Brush.verticalGradient(listOf(highlight, fill), 9 * unit, 32 * unit), 11 * unit)
+                if ((iconShape ?: form.defaultIcon) == IconShape.SCORED) {
+                    drawLine(shade.copy(.8f), p(10f, 20f), p(30f, 20f), 1.4f * unit)
+                    drawLine(highlight, p(10f, 20.7f), p(30f, 20.7f), .7f * unit)
+                }
             }
             IconShape.DROPS -> {
                 val drop = Path().apply {
@@ -314,8 +338,8 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
                 drawCircle(Color.White.copy(alpha = .65f), 1.5f * unit, p(16.8f, 24.5f))
             }
             IconShape.SPRAY -> {
-                drawRoundRect(ink.copy(alpha = .22f), p(15f, 17.6f), s(13f, 15f), CornerRadius(3 * unit))
-                drawRoundRect(shapeFill, p(15f, 16f), s(13f, 15f), CornerRadius(3 * unit))
+                drawRoundRect(ink.copy(alpha = .30f), p(15f, 17.6f), s(13f, 15f), CornerRadius(3 * unit))
+                drawRoundRect(shapeBrush, p(15f, 16f), s(13f, 15f), CornerRadius(3 * unit))
                 drawRoundRect(ink.copy(alpha = .5f), p(15f, 16f), s(13f, 15f), CornerRadius(3 * unit), style = Stroke(1.2f * unit))
                 drawLine(Color.White.copy(alpha = .5f), p(17.8f, 19f), p(17.8f, 28f), 1.8f * unit, StrokeCap.Round)
                 drawLine(ink, p(21f, 15f), p(21f, 10f), line, StrokeCap.Round)
@@ -324,31 +348,27 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
                 drawCircle(ink, unit, p(8f, 13f))
             }
             IconShape.INJECTION -> rotate(42f) {
-                drawRoundRect(shapeFill, p(16f, 12f), s(8f, 13f), CornerRadius(unit))
+                drawRoundRect(shapeBrush, p(16f, 12f), s(8f, 13f), CornerRadius(unit))
                 drawRoundRect(ink.copy(alpha = .5f), p(16f, 12f), s(8f, 13f), CornerRadius(unit), style = Stroke(1.2f * unit))
                 drawLine(ink, p(20f, 25f), p(20f, 32f), line, StrokeCap.Round)
                 drawLine(ink, p(20f, 8f), p(20f, 12f), line, StrokeCap.Round)
                 drawLine(ink, p(16f, 8f), p(24f, 8f), line, StrokeCap.Round)
                 drawLine(detail, p(17f, 19f), p(21f, 19f), line, StrokeCap.Round)
             }
-            IconShape.ROUND -> {
-                drawCircle(ink.copy(alpha = .22f), 11.5f * unit, p(20f, 21.6f))
-                drawCircle(Brush.radialGradient(listOf(highlight, fill), p(20f, 20f), 11.5f * unit), 11.5f * unit, p(20f, 20f))
-            }
-            IconShape.OVAL -> rotate(-32f) {
-                drawOval(ink.copy(alpha = .22f), p(6f, 14.8f), s(28f, 15f))
-                drawOval(shapeFill, p(6f, 13f), s(28f, 15f))
+            IconShape.OVAL -> rotate(-38f) {
+                drawOval(ink.copy(alpha = .30f), p(6f, 14.8f), s(28f, 15f))
+                drawOval(shapeBrush, p(6f, 13f), s(28f, 15f))
                 drawOval(ink.copy(alpha = .5f), p(6f, 13f), s(28f, 15f), style = Stroke(1.2f * unit))
                 drawOval(Color.White.copy(alpha = .55f), p(10f, 15.5f), s(7f, 3.4f))
             }
-            IconShape.OBLONG -> rotate(-32f) {
-                drawRoundRect(ink.copy(alpha = .22f), p(5f, 15.8f), s(30f, 13f), CornerRadius(4.5f * unit))
-                drawRoundRect(shapeFill, p(5f, 14f), s(30f, 13f), CornerRadius(4.5f * unit))
+            IconShape.OBLONG -> rotate(-38f) {
+                drawRoundRect(ink.copy(alpha = .30f), p(5f, 15.8f), s(30f, 13f), CornerRadius(4.5f * unit))
+                drawRoundRect(shapeBrush, p(5f, 14f), s(30f, 13f), CornerRadius(4.5f * unit))
                 drawRoundRect(ink.copy(alpha = .5f), p(5f, 14f), s(30f, 13f), CornerRadius(4.5f * unit), style = Stroke(1.2f * unit))
                 drawLine(Color.White.copy(alpha = .55f), p(9f, 17.5f), p(18f, 17.5f), 1.6f * unit, StrokeCap.Round)
             }
             IconShape.DRAGEE -> {
-                drawCircle(ink.copy(alpha = .22f), 10.5f * unit, p(20f, 21.6f))
+                drawCircle(ink.copy(alpha = .30f), 10.5f * unit, p(20f, 21.6f))
                 drawCircle(Brush.radialGradient(listOf(highlight, fill), p(20f, 20f), 10.5f * unit), 10.5f * unit, p(20f, 20f))
                 drawOval(Color.White.copy(alpha = .68f), p(15f, 15f), s(5f, 3f))
             }
@@ -360,7 +380,7 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
                     lineTo(9 * unit, 31 * unit)
                     close()
                 }
-                drawPath(packet, shapeFill)
+                drawPath(packet, shapeBrush)
                 drawPath(packet, ink, style = Stroke(line))
                 drawLine(detail, p(11f, 13f), p(29f, 13f), line)
                 listOf(p(17f, 25f), p(21f, 21f), p(25f, 26f)).forEach { drawCircle(detail, unit, it) }
@@ -374,19 +394,19 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
                     lineTo(28 * unit, 10 * unit)
                     close()
                 }
-                clipRect(top = 21 * unit) { drawPath(glass, shapeFill) }
+                clipRect(top = 21 * unit) { drawPath(glass, shapeBrush) }
                 drawPath(glass, ink, style = Stroke(line))
                 drawLine(detail, p(14f, 21f), p(26f, 21f), line)
             }
-            IconShape.BOTTLE -> {
-                drawRoundRect(shapeFill, p(11f, 14f), s(18f, 18f), CornerRadius(4 * unit))
-                drawRoundRect(shapeFill, p(15f, 8f), s(10f, 6f), CornerRadius(unit))
-                drawRoundRect(ink, p(11f, 14f), s(18f, 18f), CornerRadius(4 * unit), style = Stroke(line))
-                drawRoundRect(ink, p(15f, 8f), s(10f, 6f), CornerRadius(unit), style = Stroke(line))
-                drawRect(detail.copy(alpha = .25f), p(12f, 21f), s(16f, 6f))
+            IconShape.BOTTLE -> rotate(-9f) {
+                drawRoundRect(shade, p(15f, 6f), s(10f, 6f), CornerRadius(2 * unit))
+                drawRoundRect(Brush.horizontalGradient(listOf(shade, fill, shade)), p(11f, 12f),
+                    s(18f, 22f), CornerRadius(4 * unit))
+                drawRect(highlight, p(11f, 18f), s(18f, 10f))
+                drawCircle(fill, 2.7f * unit, p(20f, 23f))
             }
             IconShape.OTHER -> {
-                drawRoundRect(shapeFill, p(10f, 10f), s(20f, 20f), CornerRadius(6 * unit))
+                drawRoundRect(shapeBrush, p(10f, 10f), s(20f, 20f), CornerRadius(6 * unit))
                 drawRoundRect(ink, p(10f, 10f), s(20f, 20f), CornerRadius(6 * unit), style = Stroke(line))
                 drawLine(detail, p(15f, 20f), p(25f, 20f), line, StrokeCap.Round)
                 drawLine(detail, p(20f, 15f), p(20f, 25f), line, StrokeCap.Round)
@@ -396,142 +416,34 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
 }
 
 @Composable
-fun PillTopBar(
-    title: String, onBack: (() -> Unit)? = null, onSettings: (() -> Unit)? = null,
-    subtitle: String? = null, onToday: (() -> Unit)? = null,
-) {
+fun PillTopBar(title: String, onBack: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.background) {
         Row(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)
-                .padding(start = if (onBack == null) 19.dp else 5.dp, end = 10.dp).heightIn(min = 56.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().padding(start = 5.dp, end = 10.dp).heightIn(min = 56.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (onBack != null) IconButton(onClick = onBack) {
+            IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
-            } else if (title == stringResource(R.string.app_name)) {
-                FormIcon(Form.CAPSULE, 0, 30)
-                Spacer(Modifier.width(9.dp))
             }
-            Column(Modifier.weight(1f).padding(vertical = if (subtitle == null) 8.dp else 6.dp)) {
-                Text(title, style = MaterialTheme.typography.titleLarge)
-                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (onToday != null) IconButton(onClick = onToday) {
-                Icon(Icons.Default.DateRange, stringResource(R.string.return_to_today), tint = MaterialTheme.colorScheme.primary)
-            }
-            if (onSettings != null) IconButton(onClick = onSettings) {
-                Icon(Icons.Default.Settings, stringResource(R.string.settings), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text(title, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
         }
     }
 }
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text, modifier, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
 }
 
 @Composable
 fun GroupCard(
-    modifier: Modifier = Modifier, cornerRadius: Dp = 19.dp, color: Color? = null,
+    modifier: Modifier = Modifier, cornerRadius: Dp = LocalForest.current.radius, color: Color? = null,
     shadowElevation: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(cornerRadius),
         color = color ?: MaterialTheme.colorScheme.surface, shadowElevation = shadowElevation,
         border = LocalForest.current.border) {
         Column(content = content)
-    }
-}
-
-/** Static Quiet Forest backdrop: gradient sky, sun that tracks day progress, layered ridges. */
-@Composable
-internal fun ForestLandscape(modifier: Modifier = Modifier, level: Float = 0f, animate: Boolean = true) {
-    val transition = rememberInfiniteTransition(label = "forest sparkles")
-    val sparkleTime by transition.animateFloat(
-        0f, 1f, infiniteRepeatable(tween(3600, easing = LinearEasing), RepeatMode.Reverse), label = "sparkle time",
-    )
-    val forest = LocalForest.current
-    val dark = forest.dark
-    fun tone(day: Long, night: Long) = forest.tint(Color(if (dark) night else day))
-    val skyTop = tone(0xFFD5EBE4, 0xFF102A31)
-    val horizon = tone(0xFFFFE4BA, 0xFF48647A)
-    val skyBase = tone(0xFFF2BE8E, 0xFF765F72)
-    val sunlight = tone(0xFFFFF9DA, 0xFFFFEBCC)
-    val farRidge = tone(0xFFB9CBB7, 0xFF435568)
-    val nearRidge = tone(0xFF85ADA0, 0xFF2F4854)
-    val farTrees = tone(0xFF497F71, 0xFF1C3842)
-    val nearTrees = tone(0xFF174B40, 0xFF0E292B)
-    val shadow = tone(0xFF0D372E, 0xFF0A2B29)
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        drawRect(Brush.verticalGradient(listOf(skyTop, horizon, skyBase)))
-        val sun = Offset(w * (.58f + .15f * level.coerceIn(0f, 1f)), h * .24f)
-        drawCircle(Brush.radialGradient(listOf(sunlight.copy(.82f), Color.Transparent), sun, w * .33f), w * .33f, sun)
-        drawCircle(sunlight, w * .089f, sun)
-        for (i in 1..3) drawCircle(sunlight.copy(.38f), w * (.09f + i * .024f), sun, style = Stroke(.7.dp.toPx()))
-        val random = Random(81)
-        if (dark) repeat(48) {
-            drawCircle(sunlight.copy(random.nextFloat() * .65f), (.4f + random.nextFloat() * .7f).dp.toPx(),
-                Offset(w * random.nextFloat(), h * .5f * random.nextFloat()))
-        }
-        fun ridge(y: Float, depth: Float, phase: Double, color: Color, trees: Boolean) {
-            fun top(x: Float) = h * (y + depth * (kotlin.math.sin(x * 6.8 + phase) * .61 +
-                kotlin.math.cos(x * 13.0 + phase) * .29 + kotlin.math.sin(x * 31.0 + phase) * .1 +
-                kotlin.math.sin(x * 87.0) * .028)).toFloat()
-            val path = Path().apply {
-                moveTo(0f, h)
-                for (i in 0..200) lineTo(w * i / 200f, top(i / 200f))
-                lineTo(w, h)
-                close()
-            }
-            drawPath(path, color)
-            if (trees) repeat(165) {
-                val x = random.nextFloat()
-                val treeH = h * (.012f + random.nextFloat() * .075f) * (.45f + kotlin.math.abs(x - .5f) * 2)
-                val root = top(x) + treeH * .12f
-                val left = x * w
-                drawPath(Path().apply {
-                    repeat(4) { b ->
-                        val base = root - treeH * (3 - b) * .19f
-                        val r = treeH * (.067f + b * .03f)
-                        moveTo(left - r, base)
-                        lineTo(left, base - treeH * .44f)
-                        lineTo(left + r, base)
-                        close()
-                    }
-                }, color)
-            }
-        }
-        ridge(.59f, .11f, 1.0, farRidge, false)
-        ridge(.65f, .12f, 4.0, nearRidge, false)
-        ridge(.73f, .15f, 5.4, farTrees, true)
-        ridge(.81f, .13f, 3.4, nearTrees, true)
-        val sparkleRandom = Random(4242)
-        val t = if (animate) sparkleTime else .35f
-        repeat(27) { i ->
-            val x = sparkleRandom.nextFloat() * w
-            val y = h * (.30f + .55f * sparkleRandom.nextFloat())
-            val phase = kotlin.math.sin(t * 6.28318f + i * 1.7f)
-            val alpha = ((if (animate) .35f + .6f * kotlin.math.abs(phase) else .5f)).coerceIn(0f, .95f)
-            val color = if (y < h * .55f) sunlight else Color.White
-            if (i % 3 == 0) {
-                val r = (2.4f + sparkleRandom.nextFloat() * 3f).dp.toPx() * (0.75f + 0.3f * phase)
-                val star = Path().apply {
-                    moveTo(x, y - r)
-                    quadraticBezierTo(x, y, x + r, y)
-                    quadraticBezierTo(x, y, x, y + r)
-                    quadraticBezierTo(x, y, x - r, y)
-                    quadraticBezierTo(x, y, x, y - r)
-                    close()
-                }
-                drawPath(star, color.copy(alpha = alpha))
-            } else {
-                drawCircle(color.copy(alpha = alpha), (0.8f + sparkleRandom.nextFloat() * 1.4f).dp.toPx(), Offset(x, y))
-            }
-        }
-        drawRect(Brush.verticalGradient(listOf(Color.Transparent, shadow.copy(.87f)), h * .55f, h))
     }
 }
 
@@ -595,7 +507,7 @@ fun <T> ChoiceDialog(title: String, values: List<T>, current: T, label: @Composa
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             values.forEach { value ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(role = Role.RadioButton) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).selectable(value == current, role = Role.RadioButton) {
                     onSelect(value)
                     onDismiss()
                 }.heightIn(min = LocalForest.current.target), verticalAlignment = Alignment.CenterVertically) {

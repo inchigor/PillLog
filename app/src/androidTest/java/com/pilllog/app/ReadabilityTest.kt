@@ -1,6 +1,10 @@
 package com.pilllog.app
 
 import android.content.Context
+import android.content.res.Configuration
+import com.pilllog.app.data.Form
+import com.pilllog.app.ui.stockAmount
+import java.util.Locale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -28,7 +32,12 @@ class ReadabilityTest {
                 val store = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) { file }
                 val settings = ReadabilitySettings(store)
                 assertEquals(expected, settings.mode.first())
-                if (next != null) settings.save(next)
+                val custom = DisplayOptions(bold = true, borders = true, motion = false)
+                assertEquals(if (expected == Readability.NORMAL) DisplayOptions() else custom, settings.options.first())
+                if (next != null) {
+                    settings.save(next)
+                    settings.save(if (next == Readability.NORMAL) DisplayOptions() else custom)
+                }
             } finally {
                 job.cancelAndJoin()
             }
@@ -41,6 +50,43 @@ class ReadabilityTest {
         } finally {
             file.delete()
         }
+    }
+
+    @Test fun seasonalSnowSurvivesClosingAndReopeningDataStore() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = File(context.cacheDir, "${UUID.randomUUID()}.preferences_pb")
+        suspend fun reopen(expected: Boolean, next: Boolean?) {
+            val job = SupervisorJob()
+            try {
+                val store = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) { file }
+                val settings = SeasonalSnowSettings(store)
+                assertEquals(expected, settings.enabled.first())
+                if (next != null) settings.save(next)
+            } finally {
+                job.cancelAndJoin()
+            }
+        }
+        try {
+            reopen(false, true)
+            reopen(true, false)
+            reopen(false, null)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun cardUnitsFollowLocaleAndPreserveFractionalQuantities() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        fun label(language: String, form: Form, quantity: Long): String {
+            val configuration = Configuration(context.resources.configuration)
+            configuration.setLocale(Locale.forLanguageTag(language))
+            return context.createConfigurationContext(configuration).resources.stockAmount(form, quantity, longUnits = true)
+        }
+        assertEquals("21 таблетка", label("ru", Form.TABLET, 21_000_000))
+        assertEquals("12 капсул", label("ru", Form.CAPSULE, 12_000_000))
+        assertEquals("0,125 таблетки", label("ru", Form.TABLET, 125_000))
+        assertEquals("1 capsule", label("en", Form.CAPSULE, 1_000_000))
+        assertEquals("1.125 tablets", label("en", Form.TABLET, 1_125_000))
     }
 
     @Test fun forestTextHasAccessibleContrastInBothThemes() {
@@ -58,6 +104,7 @@ class ReadabilityTest {
                 for (text in listOf(colors.onSurface, colors.onSurfaceVariant, colors.primary,
                     forest.taken, forest.waiting, forest.overdue, forest.skipped)) check(text, surface)
             }
+            check(Color.White, forest.shadow)
             check(colors.onPrimary, colors.primary)
             check(colors.inversePrimary, colors.inverseSurface)
             check(colors.inverseOnSurface, colors.inverseSurface)

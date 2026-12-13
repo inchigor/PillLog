@@ -2,16 +2,16 @@
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowBackground">#F6F3ED</item>
+        <item name="android:windowBackground">#F2F6F2</item>
     </style>
     <style name="ReminderPanelTheme" parent="AppTheme">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
     </style>
     <style name="PickerLight" parent="android:style/Theme.Material.Light.Dialog.Alert">
-        <item name="android:colorAccent">#42654F</item>
+        <item name="android:colorAccent">#12604E</item>
     </style>
     <style name="PickerDark" parent="android:style/Theme.Material.Dialog.Alert">
-        <item name="android:colorAccent">#A9CDB1</item>
+        <item name="android:colorAccent">#99E5C5</item>
     </style>
 </resources>

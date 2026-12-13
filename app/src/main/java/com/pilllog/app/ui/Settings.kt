@@ -69,7 +69,10 @@ fun SettingsScreen(
     val lockEnabled by ui.app.appLock.enabled.collectAsStateWithLifecycle(null)
     var theme by remember { mutableStateOf(false) }
     var readability by remember { mutableStateOf(false) }
-    val mode = LocalForest.current.mode
+    val forest = LocalForest.current
+    val mode = forest.mode
+    val options = forest.options
+    val snowEnabled = forest.winter
     var demo by remember { mutableStateOf(false) }
     var lockUnavailable by remember { mutableStateOf(false) }
     val lockTitle = stringResource(R.string.app_lock_auth_title)
@@ -77,10 +80,31 @@ fun SettingsScreen(
     val language = stringResource(if (locale().language == "ru") R.string.language_russian else R.string.language_english)
     SettingsColumn {
         SectionLabel(stringResource(R.string.appearance), Modifier.padding(start = 4.dp))
-        GroupCard {
+        GroupCard(shadowElevation = forest.elevation) {
+            if (!largeText()) Box(Modifier.fillMaxWidth().height(116.dp)) {
+                ForestBackdrop(Modifier.matchParentSize(), tall = false)
+                Text(stringResource(R.string.display_forest), Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.titleLarge, color = forest.colors.onBackground)
+            }
             SettingRow(stringResource(R.string.theme), stringResource(themeLabel(prefs.theme))) { theme = true }
             RowDivider()
             SettingRow(stringResource(R.string.readability), stringResource(readabilityLabel(mode))) { readability = true }
+            RowDivider()
+            ToggleRow(stringResource(R.string.display_bold), options.bold) {
+                ui.update { ui.app.readability.save(options.copy(bold = it)) }
+            }
+            ToggleRow(stringResource(R.string.display_borders), options.borders) {
+                ui.update { ui.app.readability.save(options.copy(borders = it)) }
+            }
+            ToggleRow(stringResource(R.string.display_motion), options.motion,
+                if (mode != Readability.NORMAL || options.bold || options.borders) stringResource(R.string.motion_hint) else null) {
+                ui.update { ui.app.readability.save(options.copy(motion = it)) }
+            }
+            ToggleRow(stringResource(R.string.seasonal_snow), snowEnabled,
+                if (snowEnabled && animationsEnabled()) stringResource(R.string.snow_hint)
+                else stringResource(if (snowEnabled) R.string.snow_on else R.string.snow_off)) {
+                ui.update { ui.app.seasonalSnow.save(it) }
+            }
             RowDivider()
             if (Build.VERSION.SDK_INT >= 33) {
                 SettingRow(stringResource(R.string.app_language), language) {
@@ -179,7 +203,7 @@ private fun WidgetSettingsSection(ui: UiActions) {
         WidgetTextSize.LARGE -> R.string.widget_text_large
     }
     SectionLabel(stringResource(R.string.widget_settings), Modifier.padding(start = 4.dp))
-    WidgetPreview(current.copy(opacityPercent = opacity, lastTaken = null))
+    WidgetPreview(current.copy(opacityPercent = opacity, lastTaken = null, readability = LocalForest.current.mode))
     GroupCard {
         SettingRow(stringResource(R.string.widget_theme), stringResource(styleLabel(current.style))) { showStyles = true }
         RowDivider()

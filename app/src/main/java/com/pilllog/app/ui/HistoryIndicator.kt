@@ -36,14 +36,14 @@ internal fun HistoryIndicator(statuses: List<EventStatus>, modifier: Modifier, w
                 }
                 else -> {
                     val taken = parts.single() == EventStatus.TAKEN
-                    val fill = if (weekly && taken) Color(0xFF287456) else colors.single()
+                    val fill = colors.single()
                     drawCircle(fill, radius * if (weekly) .94f else .87f)
                     val color = if (fill.luminance() > .42f) Color.Black else Color.White
                     if (weekly && taken) {
                         val corner = center + Offset(-radius * .17f, radius * .32f)
                         val thickness = radius * .16f
-                        drawLine(Color.White, center + Offset(-radius * .48f, 0f), corner, thickness, StrokeCap.Round)
-                        drawLine(Color.White, corner, center + Offset(radius * .48f, -radius * .34f), thickness, StrokeCap.Round)
+                        drawLine(color, center + Offset(-radius * .48f, 0f), corner, thickness, StrokeCap.Round)
+                        drawLine(color, corner, center + Offset(radius * .48f, -radius * .34f), thickness, StrokeCap.Round)
                     } else if (taken) {
                         val elbow = center + Offset(-radius * .10f, radius * .27f)
                         drawLine(color, center + Offset(-radius * .39f, 0f), elbow, radius * .15f)

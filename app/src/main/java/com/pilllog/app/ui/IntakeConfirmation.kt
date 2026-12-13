@@ -20,7 +20,7 @@ fun IntakeConfirmationSheet(events: List<Event>, onDismiss: () -> Unit, onConfir
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
@@ -29,15 +29,18 @@ fun IntakeConfirmationSheet(events: List<Event>, onDismiss: () -> Unit, onConfir
             Text(stringResource(R.string.intake_review_body), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             events.forEach { event ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    FormIcon(event.form, event.color, size = 30, cornerRadius = 9.dp, iconShape = event.iconShape)
-                    Column(Modifier.weight(1f)) {
-                        Text(event.name, style = MaterialTheme.typography.titleSmall)
-                        Text(stockAmount(event.form, event.quantity), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                GroupCard {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (!largeText()) FormIcon(event.form, event.color, size = 44, iconShape = event.iconShape)
+                        Column(Modifier.weight(1f)) {
+                            Text(event.name, style = MaterialTheme.typography.titleMedium)
+                            Text(displayAmount(event.form, event.quantity), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(localTime(event.dateTime.toLocalTime()), style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary)
+                        }
                     }
-                    Text(localTime(event.dateTime.toLocalTime()), style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             FlowRowCompat {

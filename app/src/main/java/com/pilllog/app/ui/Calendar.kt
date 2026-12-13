@@ -1,10 +1,14 @@
 package com.pilllog.app.ui
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
@@ -36,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.pilllog.app.R
 import com.pilllog.app.data.DayEntry
 import com.pilllog.app.data.MarkKind
@@ -71,16 +76,16 @@ fun centeredWeekStart(date: LocalDate): LocalDate =
     date.minusDays(3).coerceIn(LocalDate.of(1900, 1, 1), LocalDate.of(9999, 12, 25))
 
 @Composable
-private fun calendarGestures(
+private fun Modifier.calendarGestures(
     previous: LocalDate, following: LocalDate, monthly: Boolean,
-    onDay: (LocalDate) -> Unit, onExpand: (Boolean) -> Unit,
+    onDay: (LocalDate) -> Unit, onExpand: (Boolean) -> Unit, scroll: ScrollState,
 ): Modifier {
     val navigate by rememberUpdatedState(onDay)
     val expand by rememberUpdatedState(onExpand)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val previousLabel = stringResource(if (monthly) R.string.previous_month else R.string.previous_week)
     val nextLabel = stringResource(if (monthly) R.string.next_month else R.string.next_week)
-    return Modifier
+    return this
         .pointerInput(previous, following, monthly, rtl) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -88,7 +93,11 @@ private fun calendarGestures(
                 val start = awaitTouchSlopOrCancellation(down.id) { change, offset ->
                     // Leave vertical swipes in the other direction to the schedule list.
                     val horizontal = abs(offset.x) > abs(offset.y)
-                    if (horizontal || (offset.y > 0f) != monthly) {
+                    // Pan oversized weeks before turning the page at either edge.
+                    val page = if (horizontal) {
+                        if ((offset.x > 0f) != rtl) !scroll.canScrollBackward else !scroll.canScrollForward
+                    } else (offset.y > 0f) != monthly
+                    if (page) {
                         drag = offset
                         change.consume()
                     }
@@ -142,11 +151,11 @@ fun CalendarCard(
     val weeks = if (monthly) ((last.toEpochDay() - start.toEpochDay()) / 7 + 1).toInt() else 1
     val locale = locale()
     val monthHeader = day.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale))
+    val forest = LocalForest.current
     GroupCard(
-        modifier = Modifier.animateContentSize().then(calendarGestures(previous, following, monthly, onDay, onExpand)),
-        cornerRadius = if (landscape) 24.dp else 14.dp,
-        color = if (landscape && !LocalForest.current.high) MaterialTheme.colorScheme.surface.copy(alpha = .92f) else null,
-        shadowElevation = if (landscape) 3.dp else 0.dp,
+        modifier = Modifier.padding(horizontal = if (forest.high) 2.dp else 12.dp),
+        cornerRadius = 22.dp,
+        color = if (landscape && !LocalForest.current.high) MaterialTheme.colorScheme.surface.copy(alpha = .95f) else null,
     ) {
         if (!compact) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { onDay(previous) }, enabled = previous.year >= 1900) {
@@ -158,59 +167,74 @@ fun CalendarCard(
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.next))
             }
         }
-        if (!compact) Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp)) {
-            DayOfWeek.entries.forEach {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Text(it.getDisplayName(TextStyle.SHORT_STANDALONE, locale).trimEnd('.'),
-                        style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+            val density = LocalDensity.current
+            val cellWidth = maxOf(forest.target, with(density) { 27.sp.toDp() })
+            val width = maxOf(maxWidth, cellWidth * 7 + 10.dp)
+            val scroll = rememberScrollState()
+            LaunchedEffect(day, width, maxWidth) {
+                val index = ((day.toEpochDay() - start.toEpochDay()) % 7).toInt()
+                scroll.scrollTo(with(density) { (cellWidth * (index + .5f) + 5.dp - maxWidth / 2).roundToPx() }.coerceAtLeast(0))
             }
-        }
-        Column(Modifier.padding(horizontal = 5.dp)) {
-            repeat(weeks) { week ->
-                Row(Modifier.fillMaxWidth()) {
-                    repeat(7) { offset ->
-                        val cell = start.plusDays((week * 7 + offset).toLong())
-                        val active = cell == day
-                        val outside = monthly && YearMonth.from(cell) != currentMonth
-                        val counts = rows[cell.toEpochDay()].orEmpty().groupingBy { it.status(clock) }.eachCount()
-                        val statusDescription = stringResource(R.string.matrix_cell, localDate(cell).trimEnd('.'),
-                            counts[EventStatus.TAKEN] ?: 0, counts[EventStatus.SKIPPED] ?: 0,
-                            counts[EventStatus.UNCONFIRMED] ?: 0, counts[EventStatus.SCHEDULED] ?: 0)
-                        val description = if (cell == today) {
-                            stringResource(R.string.calendar_today_description, statusDescription)
-                        } else statusDescription
-                        val foreground = when {
-                            active -> MaterialTheme.colorScheme.onPrimaryContainer
-                            cell == today -> MaterialTheme.colorScheme.primary
-                            outside -> MaterialTheme.colorScheme.onSurfaceVariant
-                            else -> MaterialTheme.colorScheme.onSurface
+            Column(
+                Modifier.horizontalScroll(scroll, enabled = width > maxWidth).width(width)
+                    .calendarGestures(previous, following, monthly, onDay, onExpand, scroll)
+            ) {
+                if (!compact) Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp)) {
+                    DayOfWeek.entries.forEach {
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            Text(weekdayLabel(it),
+                                style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Column(
-                            Modifier.weight(1f).padding(horizontal = 1.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                                .then(if (cell == today) {
-                                    Modifier.border(LocalForest.current.stroke, MaterialTheme.colorScheme.primary, RoundedCornerShape(11.dp))
-                                } else Modifier)
-                                .selectable(active, role = Role.Button, enabled = cell.year in 1900..9999) { onDay(cell) }
-                                .semantics { contentDescription = description }
-                                .heightIn(min = LocalForest.current.target).padding(vertical = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            if (compact) {
-                                Text(cell.dayOfWeek.getDisplayName(TextStyle.SHORT_STANDALONE, locale).trimEnd('.'),
-                                    style = MaterialTheme.typography.labelSmall, maxLines = 1, color = foreground)
-                            }
-                            Text(cell.dayOfMonth.toString(), color = foreground,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (active || cell == today) FontWeight.Bold else FontWeight.Normal)
-                            Row(Modifier.height(7.dp), horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                EventStatus.entries.filter { it in counts }.forEach {
-                                    Box(Modifier.size(4.dp).background(statusColor(it), CircleShape))
+                    }
+                }
+                Column(Modifier.padding(horizontal = 5.dp)) {
+                    repeat(weeks) { week ->
+                        Row(Modifier.fillMaxWidth()) {
+                            repeat(7) { offset ->
+                                val cell = start.plusDays((week * 7 + offset).toLong())
+                                val active = cell == day
+                                val outside = monthly && YearMonth.from(cell) != currentMonth
+                                val counts = rows[cell.toEpochDay()].orEmpty().groupingBy { it.status(clock) }.eachCount()
+                                val statusDescription = stringResource(R.string.matrix_cell, localDate(cell).trimEnd('.'),
+                                    counts[EventStatus.TAKEN] ?: 0, counts[EventStatus.SKIPPED] ?: 0,
+                                    counts[EventStatus.UNCONFIRMED] ?: 0, counts[EventStatus.SCHEDULED] ?: 0)
+                                val description = if (cell == today) {
+                                    stringResource(R.string.calendar_today_description, statusDescription)
+                                } else statusDescription
+                                val foreground = when {
+                                    active -> MaterialTheme.colorScheme.onPrimary
+                                    cell == today -> MaterialTheme.colorScheme.primary
+                                    outside -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
+                                Column(
+                                    Modifier.weight(1f)
+                                        .clip(RoundedCornerShape(17.dp))
+                                        .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                        .then(if (cell == today) {
+                                            Modifier.border(LocalForest.current.stroke, MaterialTheme.colorScheme.primary, RoundedCornerShape(17.dp))
+                                        } else Modifier)
+                                        .selectable(active, role = Role.Button, enabled = cell.year in 1900..9999) { onDay(cell) }
+                                        .semantics { contentDescription = description }
+                                        .heightIn(min = LocalForest.current.target).padding(vertical = 2.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    if (compact) {
+                                        Text(weekdayLabel(cell.dayOfWeek),
+                                            style = MaterialTheme.typography.labelSmall, maxLines = 1, color = foreground)
+                                    }
+                                    Text(cell.dayOfMonth.toString(), color = foreground,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = if (active || cell == today) FontWeight.Bold else FontWeight.Medium)
+                                    Row(Modifier.height(7.dp), horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        EventStatus.entries.filter { it in counts }.forEach {
+                                            Box(Modifier.size(4.dp).background(if (active) foreground else statusColor(it), CircleShape))
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -218,18 +242,29 @@ fun CalendarCard(
                 }
             }
         }
-        val handleLabel = stringResource(if (monthly) R.string.calendar_collapse else R.string.calendar_expand)
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.size(width = 96.dp, height = LocalForest.current.target)
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(role = Role.Button, onClickLabel = handleLabel) { onExpand(!monthly) }
-                    .semantics { contentDescription = handleLabel },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(width = 32.dp, height = 4.dp)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .45f), CircleShape))
-            }
+    }
+}
+
+@Composable
+internal fun weekdayLabel(day: DayOfWeek): String {
+    val locale = locale()
+    return day.getDisplayName(TextStyle.SHORT_STANDALONE, locale).trimEnd('.').take(2)
+        .replaceFirstChar { it.titlecase(locale) }
+}
+
+@Composable
+internal fun CalendarHandle(monthly: Boolean, onExpand: (Boolean) -> Unit) {
+    val handleLabel = stringResource(if (monthly) R.string.calendar_collapse else R.string.calendar_expand)
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(width = 96.dp, height = LocalForest.current.target)
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(role = Role.Button, onClickLabel = handleLabel) { onExpand(!monthly) }
+                .semantics { contentDescription = handleLabel },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(width = 32.dp, height = 4.dp)
+                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .45f), CircleShape))
         }
     }
 }
@@ -240,4 +275,12 @@ fun compactDateLabel(day: LocalDate, today: LocalDate): String {
     val skeleton = if (day.year == today.year) "EEEMMMd" else "yEEEMMMd"
     val pattern = DateFormat.getBestDateTimePattern(locale, skeleton)
     return day.format(DateTimeFormatter.ofPattern(pattern, locale)).replaceFirstChar { it.titlecase(locale) }
+}
+
+@Composable
+fun fullDateLabel(day: LocalDate): String {
+    val locale = locale()
+    val pattern = DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd")
+    return day.format(DateTimeFormatter.ofPattern(pattern, locale))
+        .replaceFirstChar { it.titlecase(locale) }
 }

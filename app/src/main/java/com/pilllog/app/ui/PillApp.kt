@@ -5,10 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -321,59 +317,31 @@ fun PillApp(
             "reminderDiagnostics" -> R.string.reminder_diagnostics
             else -> R.string.app_name
         }
+        val header = ForestActions(
+            settings = { go("settings") },
+            toggleTheme = {
+                val next = if (dark) ThemeMode.LIGHT else ThemeMode.DARK
+                ui.update { ui.repo.updatePreferences { it.copy(theme = next) } }
+            },
+        )
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
             topBar = {
-                // On the Today root the header is drawn inside the screen over the forest landscape.
-                if (section == "today") {
-                } else PillTopBar(stringResource(title), onBack = if (root) null else navigateBack,
-                    onSettings = if (root) { { go("settings") } } else null,
-                    subtitle = if (section == "today") compactDateLabel(selectedDay, today) else null,
-                    onToday = when {
-                        section == "today" && selectedDay != today -> { { day = null } }
-                        section == "history" && historyJournal && historyDay != null -> { { historyDay = null } }
-                        else -> null
-                    },
-                )
+                if (!root) PillTopBar(stringResource(title), onBack = navigateBack)
             },
             bottomBar = {
                 Column {
                     SnackbarHost(snackbar)
-                if (root) NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    tonalElevation = 0.dp,
-                ) {
-                    listOf(
-                        Triple("today", R.string.today, Icons.Default.Home),
-                        Triple("history", R.string.history, Icons.Default.DateRange),
-                        Triple("medications", R.string.medications, null),
-                        Triple("cabinet", R.string.cabinet, null),
-                    ).forEach { (target, label, icon) ->
-                        NavigationBarItem(
-                            selected = section == target,
-                            onClick = {
-                                if (target == "history" && section != target) {
-                                    historyMed = null
-                                    historyDay = null
-                                    historyJournal = false
-                                }
-                                if (target == "today" && section == target) day = null
-                                routes = listOf(target)
-                            },
-                            icon = {
-                                when {
-                                    target == "cabinet" -> Icon(painterResource(R.drawable.ic_cabinet), null, Modifier.size(22.dp))
-                                    icon != null -> Icon(icon, null, Modifier.size(22.dp))
-                                    else -> Icon(painterResource(R.drawable.ic_capsule), null, Modifier.size(22.dp))
-                                }
-                            },
-                            label = { Text(stringResource(label)) },
-                            colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
-                        )
+                    if (root) ForestNavigation(section) { target ->
+                        if (target == "history" && section != target) {
+                            historyMed = null
+                            historyDay = null
+                            historyJournal = false
+                        }
+                        if (target == "today" && section == target) day = null
+                        routes = listOf(target)
                     }
-                }
                 }
             },
         ) { padding ->
@@ -388,13 +356,14 @@ fun PillApp(
                                 todayRequest = todayRequest.takeIf { medications != null },
                                 onTodayRequestHandled = onTodayRequestHandled,
                                 onReminderRequestHandled = onReminderRequestHandled,
-                                onSettings = { go("settings") },
+                                header = header,
                             )
                             "history" -> HistoryScreen(
                                 ui, historyDay?.let(LocalDate::ofEpochDay) ?: today, today, clock, meds, schedulesById, historyPrefs, historyMed,
                                 historyJournal, onJournal = { historyJournal = it },
                                 onFilter = { historyMed = it },
-                                onSettings = { go("historySettings") },
+                                onSettings = { go("historySettings") }, header = header,
+                                onToday = if (historyJournal && historyDay != null) { { historyDay = null } } else null,
                                 onOpen = { med, date -> go("historyMed/${med.id}/${date.toEpochDay()}") },
                                 onDay = { historyDay = it.toEpochDay().takeUnless { d -> d == today.toEpochDay() } },
                             )
@@ -405,9 +374,9 @@ fun PillApp(
                                 val date = id.substringAfter('/', "").toLongOrNull()?.let(LocalDate::ofEpochDay) ?: today
                                 MedicationHistoryScreen(ui, med, schedule, historyPrefs ?: HistoryPreferences(), date, today, clock)
                             }
-                            "medications" -> MedicationsScreen(meds, schedules, today, clock, ui,
+                            "medications" -> MedicationsScreen(meds, schedules, today, clock, ui, header,
                                 onAdd = { go("edit") }, onOrder = { go("order") }, onOpen = { go("med/$it") })
-                            "cabinet" -> CabinetScreen(cabinet, today, onAdd = { go("cabinetEdit") },
+                            "cabinet" -> CabinetScreen(cabinet, today, header, onAdd = { go("cabinetEdit") },
                                 onOpen = { go("cabinetEdit/$it") })
                             "cabinetEdit" -> if (id.isEmpty() || cabinetItem != null) {
                                 CabinetEditorScreen(cabinetItem, today, ui, close = back,

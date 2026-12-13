@@ -85,6 +85,8 @@ fun HistorySettingsScreen(
             if (abs(overshoot) > 1f && list.scrollBy((overshoot / 5).coerceIn(-22f, 22f)) != 0f) drag(id, 0f)
         }
     }
+    val motion = animationsEnabled()
+    val shape = MaterialTheme.shapes.large
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         LazyColumn(Modifier.weight(1f), state = list, verticalArrangement = Arrangement.spacedBy(6.dp),
             contentPadding = PaddingValues(vertical = 8.dp)) {
@@ -98,8 +100,8 @@ fun HistorySettingsScreen(
                     val current = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == med.id }?.offset?.toFloat() ?: origin
                     translationY = origin + displacement - current
                     shadowElevation = 3.dp.toPx()
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
-                } else Modifier.animateItem()
+                    this.shape = shape
+                } else if (motion) Modifier.animateItem() else Modifier
                 GroupCard(modifier) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = {
@@ -112,7 +114,7 @@ fun HistorySettingsScreen(
                             val up = stringResource(R.string.move_medication_up, med.name)
                             val down = stringResource(R.string.move_medication_down, med.name)
                             val index = visible.indexOf(med)
-                            Box(Modifier.size(48.dp).semantics {
+                            Box(Modifier.size(LocalForest.current.target).semantics {
                                 customActions = buildList {
                                     visible.getOrNull(index - 1)?.let { previous -> add(CustomAccessibilityAction(up) { move(med.id, previous.id) }) }
                                     visible.getOrNull(index + 1)?.let { next -> add(CustomAccessibilityAction(down) { move(med.id, next.id) }) }
@@ -138,7 +140,7 @@ fun HistorySettingsScreen(
                 SectionLabel(stringResource(R.string.history_hidden), Modifier.padding(4.dp))
             }
             items(hidden, key = { it.id }) { med ->
-                GroupCard(Modifier.animateItem()) {
+                GroupCard(if (motion) Modifier.animateItem() else Modifier) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = {
                             change(draft.copy(hidden = draft.hidden - med.id, restored = draft.restored + med.id))

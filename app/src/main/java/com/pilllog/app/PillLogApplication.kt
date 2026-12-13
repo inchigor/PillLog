@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -41,14 +42,45 @@ private val historyKey = stringPreferencesKey("history_cards")
 
 enum class Readability { NORMAL, HIGH, SOFT }
 
+internal data class DisplayOptions(
+    val bold: Boolean = false,
+    val borders: Boolean = false,
+    val motion: Boolean = true,
+)
+
 internal class ReadabilitySettings(private val store: DataStore<Preferences>) {
     private val key = stringPreferencesKey("readability")
+    private val bold = booleanPreferencesKey("bold_text")
+    private val borders = booleanPreferencesKey("clear_borders")
+    private val motion = booleanPreferencesKey("motion")
+    val options = store.data.map {
+        DisplayOptions(it[bold] ?: false, it[borders] ?: false, it[motion] ?: true)
+    }.catch { if (it is IOException) emit(DisplayOptions()) else throw it }
+
+    suspend fun save(options: DisplayOptions) {
+        store.edit {
+            it[bold] = options.bold
+            it[borders] = options.borders
+            it[motion] = options.motion
+        }
+    }
+
     val mode = store.data.map { prefs ->
         Readability.entries.firstOrNull { it.name == prefs[key] } ?: Readability.NORMAL
     }.catch { if (it is IOException) emit(Readability.NORMAL) else throw it }
 
     suspend fun save(mode: Readability) {
         store.edit { it[key] = mode.name }
+    }
+}
+
+internal class SeasonalSnowSettings(private val store: DataStore<Preferences>) {
+    private val key = booleanPreferencesKey("seasonal_snow")
+    val enabled = store.data.map { prefs -> prefs[key] ?: false }
+        .catch { if (it is IOException) emit(false) else throw it }
+
+    suspend fun save(value: Boolean) {
+        store.edit { it[key] = value }
     }
 }
 
@@ -75,6 +107,7 @@ class PillLogApplication : Application() {
     val localBackups by lazy { LocalBackups(this) }
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     internal val readability by lazy { ReadabilitySettings(deviceSettings) }
+    internal val seasonalSnow by lazy { SeasonalSnowSettings(deviceSettings) }
 
     val historyPreferences by lazy {
         deviceSettings.data.map { settings ->

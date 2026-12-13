@@ -23,7 +23,12 @@ import com.pilllog.app.data.parseQuantity
 @Composable
 fun stockAmount(form: Form, quantity: Long): String = LocalResources.current.stockAmount(form, quantity)
 
-internal fun Resources.stockAmount(form: Form, quantity: Long): String {
+/** Long labels for cards. Keep compact units in fields, notifications and widgets. */
+@Composable
+internal fun displayAmount(form: Form, quantity: Long): String =
+    LocalResources.current.stockAmount(form, quantity, longUnits = true)
+
+internal fun Resources.stockAmount(form: Form, quantity: Long, longUnits: Boolean = false): String {
     val russian = configuration.locales[0].language == "ru"
     val value = formattedQuantity(quantity, configuration.locales[0])
     val whole = kotlin.math.abs(quantity / 1_000_000L)
@@ -35,8 +40,10 @@ internal fun Resources.stockAmount(form: Form, quantity: Long): String {
         else -> 2
     }
     return when (form) {
-        Form.TABLET -> getString(R.string.stock_unit_tablets, value)
-        Form.CAPSULE -> getString(R.string.stock_unit_capsules, value)
+        Form.TABLET -> if (longUnits) getQuantityString(R.plurals.tablet_amount, count, value)
+            else getString(R.string.stock_unit_tablets, value)
+        Form.CAPSULE -> if (longUnits) getQuantityString(R.plurals.capsule_amount, count, value)
+            else getString(R.string.stock_unit_capsules, value)
         Form.DROPS -> if (fractional) getString(R.string.stock_fractional_drops, value)
             else getQuantityString(R.plurals.stock_unit_drops, count, value)
         Form.SPRAY, Form.INJECTION -> if (fractional) getString(R.string.stock_fractional_doses, value)
@@ -60,7 +67,7 @@ fun StockBadge(med: Medication) {
     val low = med.isLowStock
     val label = stringResource(if (low) R.string.today_stock_low else R.string.today_stock, stockAmount(med.form, med.stock))
     Surface(
-        shape = RoundedCornerShape(7.dp),
+        shape = RoundedCornerShape(12.dp),
         color = if (low) warningInk().copy(alpha = .10f) else MaterialTheme.colorScheme.surfaceContainer,
         contentColor = if (low) warningInk() else MaterialTheme.colorScheme.onSurfaceVariant,
     ) {
@@ -79,14 +86,22 @@ fun StockRefillSheet(med: Medication, ui: UiActions, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = { if (!saving) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
     ) {
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.stock_add), style = MaterialTheme.typography.titleLarge)
-            SectionLabel(med.name)
-            StockBadge(med)
+            GroupCard {
+                Row(Modifier.padding(14.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (!largeText()) FormIcon(med.form, med.color, 48, iconShape = med.iconShape)
+                    Column(Modifier.weight(1f)) {
+                        Text(med.name, style = MaterialTheme.typography.titleMedium)
+                        StockBadge(med)
+                    }
+                }
+            }
             SectionLabel(stringResource(R.string.package_size))
             FlowRowCompat {
                 PACKAGE_SIZES.forEach { size ->
@@ -95,7 +110,7 @@ fun StockRefillSheet(med: Medication, ui: UiActions, onDismiss: () -> Unit) {
                 }
             }
             QuantityField(amount, { amount = it; selectedPackage = null }, R.string.refill_amount)
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(13.dp)) {
+            GroupCard(color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SectionLabel(stringResource(R.string.stock_after_refill))
                     Text(preview?.let { stockAmount(med.form, it) } ?: "—", style = MaterialTheme.typography.titleMedium)

@@ -7,9 +7,9 @@
         android:src="@drawable/widget_background" android:scaleType="fitXY"
         android:importantForAccessibility="no"/>
     <ImageView
-        android:id="@+id/widget_orbit"
-        android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_gravity="top|start" android:src="@drawable/widget_orbit"
+        android:id="@+id/widget_forest"
+        android:layout_width="match_parent" android:layout_height="58dp" android:scaleType="fitXY"
+        android:layout_gravity="bottom|start" android:src="@drawable/widget_forest"
         android:importantForAccessibility="no"/>
     <LinearLayout
         android:layout_width="match_parent" android:layout_height="match_parent"
@@ -87,11 +87,17 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:gravity="center" android:includeFontPadding="false"
                 android:maxLines="1" android:ellipsize="end"/>
-            <ImageView
-                android:id="@+id/widget_progress_bar"
-                android:layout_width="match_parent" android:layout_height="5dp"
-                android:layout_marginTop="6dp" android:importantForAccessibility="no"
-                android:src="@drawable/widget_progress" android:scaleType="fitXY"/>
+            <FrameLayout
+                android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="6dp">
+                <ImageView
+                    android:id="@+id/widget_progress_track" android:alpha="0.18"
+                    android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:importantForAccessibility="no" android:src="@drawable/widget_segments" android:scaleType="fitXY"/>
+                <ImageView
+                    android:id="@+id/widget_progress_bar"
+                    android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:importantForAccessibility="no" android:src="@drawable/widget_progress" android:scaleType="fitXY"/>
+            </FrameLayout>
         </LinearLayout>
         <TextView
             android:id="@+id/widget_next"

@@ -56,10 +56,10 @@ fun AdHocIntakeSheet(
     ModalBottomSheet(
         onDismissRequest = { if (!saving) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
     ) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
@@ -67,8 +67,14 @@ fun AdHocIntakeSheet(
             Text(stringResource(R.string.adhoc_body), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             GroupCard {
-                SettingRow(selected?.name ?: stringResource(R.string.medications),
-                    stringResource(R.string.adhoc_choose)) { choosing = true }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (selected != null && !largeText()) {
+                        Spacer(Modifier.width(14.dp))
+                        FormIcon(selected.form, selected.color, 44, iconShape = selected.iconShape)
+                    }
+                    SettingRow(selected?.name ?: stringResource(R.string.medications),
+                        stringResource(R.string.adhoc_choose)) { choosing = true }
+                }
                 RowDivider()
                 Row(Modifier.fillMaxWidth().heightIn(min = 55.dp).padding(horizontal = 15.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -98,10 +104,8 @@ fun AdHocIntakeSheet(
             }
             error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically) {
+            FlowRowCompat {
                 TextButton(enabled = !saving, onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-                Spacer(Modifier.width(4.dp))
                 Button(enabled = !saving && selected != null && parsed != null, onClick = {
                     if (saving) return@Button
                     val med = selected ?: return@Button

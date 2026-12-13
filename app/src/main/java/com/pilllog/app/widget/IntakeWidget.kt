@@ -197,7 +197,7 @@ open class IntakeWidget : AppWidgetProvider() {
             app.background.launch {
                 val changes = app.repository.database.invalidationTracker
                     .createFlow("Medication", "Schedule", "EventMark", emitInitialState = true)
-                combine(changes, app.appLock.enabled.filterNotNull(), app.widgetSettings) { _, _, _ -> Unit }
+                combine(changes, app.appLock.enabled.filterNotNull(), app.widgetSettings, app.readability.mode) { _, _, _, _ -> Unit }
                     .collect { refresh(app) }
             }
         }
@@ -212,7 +212,7 @@ open class IntakeWidget : AppWidgetProvider() {
                     val ids = manager.getAppWidgetIds(ComponentName(app, IntakeWidget::class.java))
                     val compactIds = manager.getAppWidgetIds(ComponentName(app, IntakeWidgetCompact::class.java))
                     if (ids.isEmpty() && compactIds.isEmpty()) return
-                    val settings = app.widgetSettings.first()
+                    val settings = app.widgetSettings.first().copy(readability = app.readability.mode.first())
                     val locked = app.lockEnabled()
                     val now = System.currentTimeMillis()
                     val taken = settings.lastTaken
@@ -317,13 +317,13 @@ open class IntakeWidget : AppWidgetProvider() {
                 setViewVisibility(R.id.widget_progress_group, if (summary == null) View.GONE else View.VISIBLE)
                 setTextViewText(R.id.widget_progress_label, progressLabel)
                 setTextColor(R.id.widget_progress_label, palette.secondaryText)
-                setInt(R.id.widget_progress_bar, "setBackgroundColor", (palette.primary and 0x00FFFFFF) or 0x28000000)
+                setInt(R.id.widget_progress_track, "setColorFilter", palette.primary)
                 setInt(R.id.widget_progress_bar, "setColorFilter", palette.primary)
                 setInt(R.id.widget_progress_bar, "setImageLevel", summary?.let { 10000 * it.taken / it.total } ?: 0)
                 setTextViewText(R.id.widget_next, nextText.orEmpty())
                 setTextColor(R.id.widget_next, palette.secondaryText)
-                setInt(R.id.widget_orbit, "setColorFilter", palette.primary)
-                setInt(R.id.widget_orbit, "setImageAlpha", Color.alpha(palette.background))
+                setInt(R.id.widget_forest, "setColorFilter", palette.primary)
+                setInt(R.id.widget_forest, "setImageAlpha", Color.alpha(palette.background))
                 setInt(R.id.widget_rule, "setBackgroundColor", (palette.primary and 0x00FFFFFF) or 0x38000000)
                 setViewVisibility(R.id.widget_rule, if (next == null) View.GONE else View.VISIBLE)
                 setInt(R.id.widget_amount, "setBackgroundResource",
@@ -390,7 +390,7 @@ open class IntakeWidget : AppWidgetProvider() {
 
         private fun WidgetSettings.palette(context: Context): WidgetPalette {
             val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-            return widgetPalette(style, night == Configuration.UI_MODE_NIGHT_YES, opacityPercent)
+            return widgetPalette(style, night == Configuration.UI_MODE_NIGHT_YES, opacityPercent, readability)
         }
 
         private val WidgetPalette.accentDrawable: Int

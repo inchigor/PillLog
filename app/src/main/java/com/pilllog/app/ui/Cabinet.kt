@@ -2,26 +2,19 @@ package com.pilllog.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +25,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,30 +47,20 @@ import java.util.UUID
 fun CabinetScreen(
     items: List<CabinetItem>,
     today: LocalDate,
+    header: ForestActions,
     onAdd: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 5.dp, bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    ForestList {
         item("cabinet-header") {
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.cabinet_body), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(Modifier.width(8.dp))
-                FilledTonalButton(onAdd) {
-                    Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(stringResource(R.string.add))
-                }
-            }
+            CatalogHeader(stringResource(R.string.cabinet), items.size, header, onAdd)
+        }
+        item("cabinet-body") {
+            Text(stringResource(R.string.cabinet_body), Modifier.padding(horizontal = 20.dp),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (items.isEmpty()) item("cabinet-empty") {
-            GroupCard {
+            GroupCard(Modifier.padding(horizontal = LocalForest.current.gutter)) {
                 EmptyState(stringResource(R.string.cabinet_empty), stringResource(R.string.cabinet_empty_body),
                     stringResource(R.string.cabinet_add), onAdd)
             }
@@ -95,11 +77,12 @@ private fun CabinetCard(item: CabinetItem, today: LocalDate, onOpen: () -> Unit)
         onClick = onOpen,
         color = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.large,
-        modifier = Modifier.fillMaxWidth(),
+        border = LocalForest.current.border,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = LocalForest.current.gutter),
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FormIcon(item.form, item.color, 36)
+                if (!largeText()) FormIcon(item.form, item.color, 56, 16.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(item.name, style = MaterialTheme.typography.titleMedium)
                     if (item.dosage.isNotBlank()) {
@@ -108,7 +91,7 @@ private fun CabinetCard(item: CabinetItem, today: LocalDate, onOpen: () -> Unit)
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text(
-                        if (item.quantity > 0) stockAmount(item.form, item.quantity)
+                        if (item.quantity > 0) displayAmount(item.form, item.quantity)
                         else stringResource(R.string.cabinet_quantity_unknown),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

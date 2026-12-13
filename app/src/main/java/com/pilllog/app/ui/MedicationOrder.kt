@@ -75,6 +75,8 @@ fun MedicationOrderScreen(meds: List<Medication>, ui: UiActions, close: () -> Un
         }
     }
 
+    val motion = animationsEnabled()
+    val shape = MaterialTheme.shapes.large
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(R.string.medication_order_help), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -86,11 +88,11 @@ fun MedicationOrderScreen(meds: List<Medication>, ui: UiActions, close: () -> Un
                     val after = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }?.offset?.toFloat() ?: startingOffset
                     translationY = startingOffset + distance - after
                     shadowElevation = 3.dp.toPx()
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
-                } else Modifier.animateItem()
+                    this.shape = shape
+                } else if (motion) Modifier.animateItem() else Modifier
                 GroupCard(modifier) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(48.dp).pointerInput(id, saving) {
+                        Box(Modifier.size(LocalForest.current.target).pointerInput(id, saving) {
                             if (!saving) detectVerticalDragGestures(
                                 onDragStart = {
                                     startingOffset = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }?.offset?.toFloat() ?: 0f

@@ -1,8 +1,31 @@
 <resources>
+    <string name="snow_hint">Shake your phone to stir the snow.</string>
+    <string name="display_bold">Bold text</string>
+    <string name="display_borders">Clear borders</string>
+    <string name="display_motion">Motion</string>
+    <string name="display_forest">Quiet Forest</string>
+    <string name="motion_hint">Motion is available in Standard mode without bold text or clear borders.</string>
+    <plurals name="catalog_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <plurals name="tablet_amount">
+        <item quantity="one">%1$s tablet</item>
+        <item quantity="other">%1$s tablets</item>
+    </plurals>
+    <plurals name="capsule_amount">
+        <item quantity="one">%1$s capsule</item>
+        <item quantity="other">%1$s capsules</item>
+    </plurals>
     <string name="readability">Readability</string>
     <string name="readability_normal">Standard</string>
     <string name="readability_high">Higher contrast</string>
     <string name="readability_soft">Soft</string>
+    <string name="seasonal_snow">Seasonal snow</string>
+    <string name="snow_on">On</string>
+    <string name="snow_off">Off</string>
+    <string name="week_empty">No events this week</string>
+    <string name="history_week_summary">Taken this week</string>
     <string name="today_taken">Taken</string>
     <string name="today_progress">%1$d of %2$d taken</string>
     <string name="today_waiting">Upcoming</string>

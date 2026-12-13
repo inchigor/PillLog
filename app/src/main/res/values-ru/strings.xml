@@ -1,8 +1,37 @@
 <resources>
+    <string name="snow_hint">Встряхните телефон, чтобы поднять снег.</string>
+    <string name="display_bold">Жирный текст</string>
+    <string name="display_borders">Чёткие границы</string>
+    <string name="display_motion">Движение</string>
+    <string name="display_forest">Тихий лес</string>
+    <string name="motion_hint">Анимация доступна в обычном режиме без жирного текста и чётких границ.</string>
+    <plurals name="catalog_count">
+        <item quantity="one">%1$d наименование</item>
+        <item quantity="few">%1$d наименования</item>
+        <item quantity="many">%1$d наименований</item>
+        <item quantity="other">%1$d наименования</item>
+    </plurals>
+    <plurals name="tablet_amount">
+        <item quantity="one">%1$s таблетка</item>
+        <item quantity="few">%1$s таблетки</item>
+        <item quantity="many">%1$s таблеток</item>
+        <item quantity="other">%1$s таблетки</item>
+    </plurals>
+    <plurals name="capsule_amount">
+        <item quantity="one">%1$s капсула</item>
+        <item quantity="few">%1$s капсулы</item>
+        <item quantity="many">%1$s капсул</item>
+        <item quantity="other">%1$s капсулы</item>
+    </plurals>
     <string name="readability">Читаемость</string>
     <string name="readability_normal">Обычный</string>
     <string name="readability_high">Выше контраст</string>
     <string name="readability_soft">Мягкий</string>
+    <string name="seasonal_snow">Сезонный снег</string>
+    <string name="snow_on">Включён</string>
+    <string name="snow_off">Выключен</string>
+    <string name="week_empty">На этой неделе нет приёмов</string>
+    <string name="history_week_summary">Принято за неделю</string>
     <string name="today_taken">Принято</string>
     <string name="today_progress">%1$d из %2$d принято</string>
     <string name="today_waiting">Ожидается</string>

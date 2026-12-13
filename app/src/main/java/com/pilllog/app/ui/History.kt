@@ -1,12 +1,20 @@
 package com.pilllog.app.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -16,17 +24,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.pilllog.app.R
 import com.pilllog.app.data.*
+import kotlin.math.roundToInt
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
 
 @Composable
 fun HistoryScreen(
@@ -34,7 +50,7 @@ fun HistoryScreen(
     schedules: Map<String, Schedule>, prefs: HistoryPreferences?, filter: String?,
     journal: Boolean, onJournal: (Boolean) -> Unit,
     onFilter: (String?) -> Unit, onDay: (LocalDate) -> Unit, onSettings: () -> Unit,
-    onOpen: (Medication, LocalDate) -> Unit,
+    onOpen: (Medication, LocalDate) -> Unit, header: ForestActions, onToday: (() -> Unit)?,
 ) {
     val first = today.minusDays(6)
     val days = if (!journal) calendarRows(ui, first, today) else emptyMap()
@@ -43,26 +59,51 @@ fun HistoryScreen(
     val cards = prefs?.ordered(
         medications.filter { prefs.shows(it, schedules[it.id], today.toEpochDay()) }, activity, locale(),
     ).orEmpty()
-    Column(Modifier.fillMaxSize()) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) {
-            listOf(R.string.history_cards, R.string.journal).forEachIndexed { index, title ->
-                SegmentedButton(selected = journal == (index == 1), onClick = { onJournal(index == 1) },
-                    shape = SegmentedButtonDefaults.itemShape(index, 2), label = { Text(stringResource(title)) })
+    val heading: @Composable () -> Unit = {
+        Box(Modifier.fillMaxWidth()) {
+            if (!largeText()) ForestBackdrop(Modifier.matchParentSize(), tall = false)
+            Column {
+                ForestTitle(stringResource(R.string.history), header, onToday = onToday)
+                Spacer(Modifier.height(if (largeText()) 12.dp else 82.dp))
+                GroupCard(Modifier.padding(horizontal = 15.dp).padding(bottom = 14.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(5.dp).selectableGroup(),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        listOf(R.string.history_cards, R.string.journal).forEachIndexed { index, title ->
+                            val active = journal == (index == 1)
+                            Box(Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                                .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                .selectable(active, role = Role.Tab) { onJournal(index == 1) }
+                                .heightIn(min = LocalForest.current.target).padding(5.dp),
+                                contentAlignment = Alignment.Center) {
+                                Text(stringResource(title), style = MaterialTheme.typography.titleSmall,
+                                    textAlign = TextAlign.Center,
+                                    color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                }
             }
         }
-        if (journal) HistoryJournal(ui, day, clock, medications, filter, onFilter, onDay)
-        else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (days.isEmpty() || prefs == null) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            else if (cards.isEmpty()) item("empty") { GroupCard { EmptyState(stringResource(R.string.history_no_cards)) } }
-            else items(cards, key = { it.id }) { med ->
-                MedicationWeek(med, schedules[med.id], prefs, first, today, clock, byMedication[med.id].orEmpty(),
-                    onOpen = { onOpen(med, today) }, onDay = { onOpen(med, it) })
+    }
+    if (journal) HistoryJournal(ui, day, clock, medications, filter, onFilter, onDay, heading)
+    else ForestList {
+        item("header") { heading() }
+        if (days.isEmpty() || prefs == null) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        else {
+            item("week-summary") { WeekSummaryCard(days.values.flatten()) }
+            if (cards.isEmpty()) item("empty") {
+                GroupCard(Modifier.padding(horizontal = 15.dp)) { EmptyState(stringResource(R.string.history_no_cards)) }
             }
-            item("settings") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onSettings, enabled = prefs != null) { Text(stringResource(R.string.history_configure)) }
+            items(cards, key = { it.id }) { med ->
+                Box(Modifier.padding(horizontal = 15.dp)) {
+                    MedicationWeek(med, schedules[med.id], prefs, first, today, clock, byMedication[med.id].orEmpty(),
+                        onOpen = { onOpen(med, today) }, onDay = { onOpen(med, it) })
                 }
+            }
+        }
+        item("settings") {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp), horizontalArrangement = Arrangement.End) {
+                TextButton(onSettings, enabled = prefs != null) { Text(stringResource(R.string.history_configure)) }
             }
         }
     }
@@ -113,7 +154,7 @@ fun MedicationHistoryScreen(
 @Composable
 private fun HistoryJournal(
     ui: UiActions, day: LocalDate, clock: Long, meds: List<Medication>,
-    filter: String?, onFilter: (String?) -> Unit, onDay: (LocalDate) -> Unit,
+    filter: String?, onFilter: (String?) -> Unit, onDay: (LocalDate) -> Unit, heading: @Composable () -> Unit,
 ) {
     var status by rememberSaveable { mutableStateOf<EventStatus?>(null) }
     var choosing by remember { mutableStateOf(false) }
@@ -126,10 +167,10 @@ private fun HistoryJournal(
             (status?.let { selected -> it.status(clock) == selected } ?: (it.status(clock) != EventStatus.SCHEDULED))
     } }
     val title = monthLabel(day)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    ForestList {
+        item("header") { heading() }
         item("filters") {
-            GroupCard {
+            GroupCard(Modifier.padding(horizontal = 15.dp)) {
                 SettingRow(meds.firstOrNull { it.id == filter }?.name ?: stringResource(R.string.all_medications),
                     enabled = meds.isNotEmpty()) { choosing = true }
                 RowDivider()
@@ -139,9 +180,9 @@ private fun HistoryJournal(
             }
         }
         item("period") {
-            GroupCard { HistoryPeriod(title, day.minusMonths(1), day.plusMonths(1), onDay) }
+            GroupCard(Modifier.padding(horizontal = 15.dp)) { HistoryPeriod(title, day.minusMonths(1), day.plusMonths(1), onDay) }
         }
-        journalItems(filtered, rows.isNotEmpty(), clock) { details = it }
+        journalItems(filtered, rows.isNotEmpty(), clock, Modifier.padding(horizontal = 15.dp)) { details = it }
     }
     if (choosing) ChoiceDialog(stringResource(R.string.medications), listOf<String?>(null) + meds.map { it.id }, filter,
         { id -> meds.firstOrNull { it.id == id }?.name ?: stringResource(R.string.all_medications) },
@@ -153,14 +194,14 @@ private fun HistoryJournal(
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.journalItems(
-    rows: Map<Long, List<DayEntry>>, loaded: Boolean, clock: Long, open: (String) -> Unit,
+    rows: Map<Long, List<DayEntry>>, loaded: Boolean, clock: Long, modifier: Modifier = Modifier, open: (String) -> Unit,
 ) {
     val days = rows.entries.filter { it.value.isNotEmpty() }.sortedByDescending { it.key }
     if (!loaded) item("journal-loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-    else if (days.isEmpty()) item("journal-empty") { GroupCard { EmptyState(stringResource(R.string.journal_period_empty)) } }
+    else if (days.isEmpty()) item("journal-empty") { GroupCard(modifier) { EmptyState(stringResource(R.string.journal_period_empty)) } }
     days.forEach { (date, events) ->
-        item("date/$date") { HistoryDateHeader(localDate(LocalDate.ofEpochDay(date))) }
-        item("events/$date") { HistoryDayCard(events.asReversed(), clock, open) }
+        item("date/$date") { Box(modifier) { HistoryDateHeader(localDate(LocalDate.ofEpochDay(date))) } }
+        item("events/$date") { Box(modifier) { HistoryDayCard(events.asReversed(), clock, open) } }
     }
 }
 
@@ -190,6 +231,63 @@ private fun HistoryDateHeader(title: String) {
 }
 
 @Composable
+private fun WeekRing(level: Float, modifier: Modifier = Modifier) {
+    val motion = animationsEnabled()
+    val animated by animateFloatAsState(level.coerceIn(0f, 1f),
+        if (motion) spring(.8f, 380f) else snap(), label = "week ring")
+    val accent = MaterialTheme.colorScheme.primary
+    val warm = if (LocalForest.current.high) accent else LocalForest.current.trackEnd
+    val track = MaterialTheme.colorScheme.surfaceContainerHigh
+    Canvas(modifier) {
+        val stroke = 13.dp.toPx()
+        val inset = stroke / 2
+        val arcSize = Size(size.width - stroke, size.height - stroke)
+        drawArc(color = track, startAngle = 0f, sweepAngle = 360f,
+            useCenter = false, topLeft = Offset(inset, inset), size = arcSize, style = Stroke(stroke))
+        if (animated > 0f) {
+            drawArc(brush = Brush.linearGradient(listOf(accent, warm)), startAngle = -90f,
+                sweepAngle = 360f * animated, useCenter = false,
+                topLeft = Offset(inset, inset), size = arcSize,
+                style = Stroke(stroke, cap = StrokeCap.Round))
+        }
+    }
+}
+
+@Composable
+private fun WeekSummaryCard(entries: List<DayEntry>) {
+    val taken = entries.count { it.mark?.kind == MarkKind.TAKEN }
+    val total = entries.size
+    val level = if (total == 0) 0f else taken.toFloat() / total
+    val percent = (level * 100).roundToInt()
+    val forest = LocalForest.current
+    GroupCard(Modifier.padding(horizontal = forest.gutter), shadowElevation = forest.elevation) {
+        val ring: @Composable () -> Unit = {
+            Box(Modifier.size(if (largeText()) 146.dp else 112.dp), contentAlignment = Alignment.Center) {
+                WeekRing(level, Modifier.fillMaxSize())
+                Text(if (total == 0) "—" else "$percent%", style = MaterialTheme.typography.titleLarge,
+                    color = forest.colors.primary)
+            }
+        }
+        val summary: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(stringResource(R.string.history_week_summary), style = MaterialTheme.typography.titleMedium)
+                Text(if (total == 0) stringResource(R.string.week_empty) else stringResource(R.string.today_progress, taken, total),
+                    style = MaterialTheme.typography.bodyMedium, color = forest.colors.onSurfaceVariant)
+            }
+        }
+        if (largeText()) Column(Modifier.fillMaxWidth().padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ring()
+            summary()
+        } else Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            ring()
+            summary()
+        }
+    }
+}
+
+@Composable
 private fun MedicationWeek(
     med: Medication, schedule: Schedule?, prefs: HistoryPreferences, start: LocalDate, today: LocalDate,
     clock: Long, entries: List<DayEntry>, selected: LocalDate? = null, onOpen: (() -> Unit)? = null,
@@ -198,9 +296,9 @@ private fun MedicationWeek(
     val byDay = entries.groupBy { it.event.day }
     GroupCard {
         Row(Modifier.fillMaxWidth().then(if (onOpen == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onOpen))
-            .padding(horizontal = 13.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FormIcon(med.form, med.color, 36, iconShape = med.iconShape)
+            .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!largeText()) FormIcon(med.form, med.color, 44, iconShape = med.iconShape)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(med.name, style = MaterialTheme.typography.titleMedium)
                 if (prefs.dose && schedule != null) Text(scheduleDose(schedule),
@@ -212,28 +310,43 @@ private fun MedicationWeek(
             if (onOpen != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 5.dp)) {
-            repeat(7) { offset ->
-                val date = start.plusDays(offset.toLong())
-                val statuses = byDay[date.toEpochDay()].orEmpty().map { it.status(clock) }
-                val counts = statuses.groupingBy { it }.eachCount()
-                val label = stringResource(R.string.matrix_cell, "${med.name} · ${localDate(date).trimEnd('.')}",
-                    counts[EventStatus.TAKEN] ?: 0, counts[EventStatus.SKIPPED] ?: 0,
-                    counts[EventStatus.UNCONFIRMED] ?: 0, counts[EventStatus.SCHEDULED] ?: 0)
-                val shape = RoundedCornerShape(10.dp)
-                Column(Modifier.weight(1f).heightIn(min = 66.dp).clip(shape)
-                    .clickable(enabled = date.year in 1900..9999, role = Role.Button) { onDay(date) }
-                    .semantics { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
-                    Text(date.dayOfWeek.getDisplayName(TextStyle.SHORT_STANDALONE, locale()).trimEnd('.'),
-                        style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                    Text(date.dayOfMonth.toString(),
-                        modifier = Modifier.then(if (date == selected || date == today) {
-                            Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
-                        } else Modifier).padding(horizontal = 5.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (date == selected || date == today) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
-                    HistoryIndicator(statuses, Modifier.size(32.dp), weekly = true)
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 8.dp)) {
+            val scroll = rememberScrollState()
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val cellWidth = maxOf(LocalForest.current.target, with(density) { 27.sp.toDp() })
+            LaunchedEffect(maxWidth, cellWidth, selected) {
+                val index = ((selected ?: today).toEpochDay() - start.toEpochDay()).toInt()
+                val offset = cellWidth * (index + .5f) - maxWidth / 2
+                scroll.scrollTo(with(density) { offset.roundToPx() }.coerceAtLeast(0))
+            }
+            Row(Modifier.horizontalScroll(scroll).width(maxOf(maxWidth, cellWidth * 7))) {
+                repeat(7) { offset ->
+                    val date = start.plusDays(offset.toLong())
+                    val statuses = byDay[date.toEpochDay()].orEmpty().map { it.status(clock) }
+                    val counts = statuses.groupingBy { it }.eachCount()
+                    val label = stringResource(R.string.matrix_cell, "${med.name} · ${localDate(date).trimEnd('.')}",
+                        counts[EventStatus.TAKEN] ?: 0, counts[EventStatus.SKIPPED] ?: 0,
+                        counts[EventStatus.UNCONFIRMED] ?: 0, counts[EventStatus.SCHEDULED] ?: 0)
+                    val shape = RoundedCornerShape(10.dp)
+                    Column(Modifier.weight(1f).heightIn(min = 66.dp).clip(shape)
+                        .selectable(date == selected, enabled = date.year in 1900..9999, role = Role.Button) { onDay(date) }
+                        .semantics { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+                        Text(weekdayLabel(date.dayOfWeek),
+                            style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        Text(date.dayOfMonth.toString(),
+                            modifier = Modifier.then(if (date == selected || date == today) {
+                                Modifier.background(if (date == selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                            } else Modifier).padding(horizontal = 5.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = when (date) {
+                                selected -> MaterialTheme.colorScheme.onPrimary
+                                today -> MaterialTheme.colorScheme.onPrimaryContainer
+                                else -> MaterialTheme.colorScheme.onSurface
+                            })
+                        HistoryIndicator(statuses, Modifier.size(32.dp), weekly = true)
+                    }
                 }
             }
         }
@@ -256,13 +369,13 @@ private fun HistoryEventRow(row: DayEntry, clock: Long, open: () -> Unit) {
     val status = row.status(clock)
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).padding(11.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FormIcon(event.form, event.color, 34, iconShape = event.iconShape)
+            if (!largeText()) FormIcon(event.form, event.color, 44, iconShape = event.iconShape)
             HistoryIndicator(listOf(status), Modifier.size(13.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(event.name, style = MaterialTheme.typography.titleSmall)
+                Text(event.name, style = MaterialTheme.typography.titleMedium)
                 if (event.isAdHoc) Text(stringResource(R.string.adhoc_badge),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                Text("${stockAmount(event.form, event.quantity)} · ${stringResource(status.label)}",
+                Text("${displayAmount(event.form, event.quantity)} · ${stringResource(status.label)}",
                     style = MaterialTheme.typography.bodySmall, color = statusColor(status))
                 val planned = row.mark?.plannedAt?.let(::localDateTime) ?: event.dateTime
                 val actual = row.mark?.actualAt?.let(::localDateTime)

@@ -92,7 +92,8 @@ fun MedicationAppearanceSheet(
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             SectionLabel(stringResource(R.string.icon_shape))
-            selectableShapes.chunked(4).forEach { shapes ->
+            val shapeColumns = if (largeText()) 2 else 4
+            selectableShapes.chunked(shapeColumns).forEach { shapes ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     shapes.forEach { item ->
                         val selected = item == selectedShape
@@ -104,7 +105,7 @@ fun MedicationAppearanceSheet(
                             IconShape.OTHER -> R.string.picker_other
                             else -> iconLabel(item)
                         }
-                        Column(Modifier.weight(1f).height(tileHeight).clip(tile)
+                        Column(Modifier.weight(1f).heightIn(min = tileHeight).clip(tile)
                             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)
                             .then(if (selected) Modifier.border(1.dp, MaterialTheme.colorScheme.primary, tile) else Modifier)
                             .selectable(selected, role = Role.RadioButton) { selectedShape = item }
@@ -113,15 +114,15 @@ fun MedicationAppearanceSheet(
                             verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
                             FormIcon(Form.OTHER, selectedColor, size = 26, cornerRadius = 8.dp, iconShape = item)
                             Text(stringResource(label), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
-                                softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                softWrap = true)
                         }
                     }
-                    repeat(4 - shapes.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(shapeColumns - shapes.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
             SectionLabel(stringResource(R.string.color))
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val columns = if (maxWidth >= 384.dp) 8 else 4
+                val columns = if (maxWidth >= LocalForest.current.target * 8) 8 else 4
                 Column {
                     medicationColorGroups.forEach { (group, colors) ->
                         Text(stringResource(group), style = MaterialTheme.typography.labelMedium,
@@ -132,7 +133,7 @@ fun MedicationAppearanceSheet(
                                     val selected = selectedColor == index
                                     val description = stringResource(medicationColorLabel(index))
                                     val swatch = medicationColor(index)
-                                    Box(Modifier.weight(1f).height(48.dp).clip(CircleShape)
+                                    Box(Modifier.weight(1f).height(LocalForest.current.target).clip(CircleShape)
                                         .selectable(selected, role = Role.RadioButton) { selectedColor = index }
                                         .semantics { contentDescription = description },
                                         contentAlignment = Alignment.Center) {
@@ -163,7 +164,7 @@ fun WeekdaySelector(weekdays: Int, onChange: (Int) -> Unit) {
     val locale = locale()
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = if (fontScale <= 1.15f && maxWidth >= 300.dp) 7 else if (maxWidth >= 230.dp) 4 else 3
+        val columns = if (fontScale <= 1.15f && maxWidth >= LocalForest.current.target * 7 + 24.dp) 7 else if (maxWidth >= 230.dp) 4 else 3
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             DayOfWeek.entries.chunked(columns).forEach { weekRow ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -172,7 +173,7 @@ fun WeekdaySelector(weekdays: Int, onChange: (Int) -> Unit) {
                         val selected = weekdays and mask != 0
                         val shape = RoundedCornerShape(11.dp)
                         val fullName = day.getDisplayName(TextStyle.FULL_STANDALONE, locale)
-                        Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(shape)
+                        Box(Modifier.weight(1f).heightIn(min = LocalForest.current.target).clip(shape)
                             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
                             .selectable(selected, role = Role.Checkbox) { onChange(weekdays xor mask) }
                             .semantics { contentDescription = fullName }.padding(vertical = 5.dp),

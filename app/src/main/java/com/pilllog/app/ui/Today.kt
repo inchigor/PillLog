@@ -1,60 +1,71 @@
 package com.pilllog.app.ui
 
-import androidx.compose.animation.animateColorAsState
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.VibrationEffect
+import android.os.Vibrator
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pilllog.app.R
 import com.pilllog.app.TodayRequest
 import com.pilllog.app.data.*
 import com.pilllog.app.reminder.ReminderGroupRequest
+import java.time.LocalDate
+import java.time.LocalTime
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.LocalTime
 
 // Stable sort preserves the user's medication order within the same minute.
 internal fun todayGroups(rows: List<DayEntry>) =
@@ -67,7 +78,7 @@ fun TodayScreen(
     todayRequest: TodayRequest? = null,
     onTodayRequestHandled: (TodayRequest) -> Unit = {},
     onReminderRequestHandled: (ReminderGroupRequest) -> Unit = {},
-    onSettings: () -> Unit = {},
+    header: ForestActions,
 ) {
     var periodStart by rememberSaveable { mutableLongStateOf(centeredWeekStart(day).toEpochDay()) }
     val previousFirst = LocalDate.ofEpochDay(periodStart)
@@ -83,6 +94,60 @@ fun TodayScreen(
     } else emptyMap()
     val rows = days[day.toEpochDay()].orEmpty()
     val haptic = LocalHapticFeedback.current
+    val snowEnabled by ui.app.seasonalSnow.enabled.collectAsStateWithLifecycle(false)
+    val appContext = LocalContext.current
+    var snowSinceMs by remember { mutableStateOf(0L) }
+    var resumed by remember { mutableStateOf(true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumed = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { resumed = false }
+    DisposableEffect(snowEnabled, resumed) {
+        if (!snowEnabled || !resumed) {
+            onDispose { }
+        } else {
+            val manager = appContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+            val sensor = manager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            val vibrator = appContext.getSystemService(Vibrator::class.java)
+            var lastShake = 0L
+            var gravityX = 0f
+            var gravityY = 0f
+            var gravityZ = 9.8f
+            var primed = false
+            val listener = object : SensorEventListener {
+                override fun onSensorChanged(event: SensorEvent) {
+                    val now = System.currentTimeMillis()
+                    val x = event.values[0]
+                    val y = event.values[1]
+                    val z = event.values[2]
+                    if (!primed) {
+                        gravityX = x
+                        gravityY = y
+                        gravityZ = z
+                        primed = true
+                        return
+                    }
+                    // Low-pass gravity, then the linear part left over by a shake.
+                    gravityX = gravityX * .8f + x * .2f
+                    gravityY = gravityY * .8f + y * .2f
+                    gravityZ = gravityZ * .8f + z * .2f
+                    val lx = x - gravityX
+                    val ly = y - gravityY
+                    val lz = z - gravityZ
+                    val linear = kotlin.math.sqrt((lx * lx + ly * ly + lz * lz).toDouble()).toFloat()
+                    if (linear > 7f && now - lastShake > 900) {
+                        lastShake = now
+                        snowSinceMs = now
+                        vibrator?.vibrate(VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE))
+                    }
+                }
+
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+            }
+            if (manager != null && sensor != null) {
+                manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+            }
+            onDispose { manager?.unregisterListener(listener) }
+        }
+    }
     var working by remember(day) { mutableStateOf(emptySet<String>()) }
     var detail by remember(day) { mutableStateOf<String?>(null) }
     var adHoc by remember(day) { mutableStateOf(false) }
@@ -126,14 +191,16 @@ fun TodayScreen(
             highlighted = null
         }
     }
-    LaunchedEffect(reminderRequest, day, loaded, showAdHoc) {
+    val statusInset = WindowInsets.statusBars.getTop(LocalDensity.current)
+    LaunchedEffect(reminderRequest, day, loaded) {
         val request = reminderRequest ?: return@LaunchedEffect
         if (!loaded || request.group.day != day.toEpochDay()) return@LaunchedEffect
         val minute = request.group.minute
         if (minute in groups) {
-            val index = (if (showAdHoc) 2 else 1) + groups.filterKeys { it < minute }.values.sumOf { 1 + it.size }
+            // Calendar and schedule are the only items before the individual event rows.
+            val index = 2 + groups.filterKeys { it < minute }.values.sumOf { it.size }
             snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > index }
-            listState.scrollToItem(index)
+            listState.scrollToItem(index, -statusInset)
             highlighted = request
         }
         onReminderRequestHandled(request)
@@ -147,93 +214,68 @@ fun TodayScreen(
         available.size > 1 && group.first().event.canConfirmAt(clock, allowEarlyToday = true)
     }?.value?.filter { it.mark == null && it.event.id !in working }?.map { it.event }.orEmpty()
 
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        state = listState,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 12.dp),
-    ) {
+    val forest = LocalForest.current
+    ForestList(state = listState, spacing = 0.dp,
+        snowBurstMs = if (snowEnabled && animationsEnabled()) snowSinceMs else -1L) {
         item("calendar") {
-            val showLandscape = !monthExpanded && LocalDensity.current.fontScale <= 1.6f
+            val landscape = !monthExpanded && !largeText()
             Box(Modifier.fillMaxWidth()) {
-                if (showLandscape) {
-                    ForestLandscape(
-                        Modifier.fillMaxWidth().height(304.dp).align(Alignment.TopCenter)
-                            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)),
-                        level = dayLevel,
-                        animate = animationsEnabled() && !LocalForest.current.high,
-                    )
-                }
-                Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 6.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(start = 19.dp, end = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.today),
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onBackground)
-                            Text(compactDateLabel(day, today), style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if (day != today) IconButton(onClick = { onDay(today) }) {
-                            Icon(Icons.Default.DateRange, stringResource(R.string.return_to_today),
-                                tint = MaterialTheme.colorScheme.onBackground)
-                        }
-                        IconButton(onClick = onSettings) {
-                            Icon(Icons.Default.Settings, stringResource(R.string.settings),
-                                tint = MaterialTheme.colorScheme.onBackground)
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
+                if (landscape) ForestBackdrop(Modifier.matchParentSize(), tall = true, level = dayLevel)
+                Column {
+                    ForestTitle(if (day == today) stringResource(R.string.today) else compactDateLabel(day, today), header,
+                        if (day == today) fullDateLabel(day) else null,
+                        onToday = if (day == today) null else { { onDay(today) } })
+                    Spacer(Modifier.height(16.dp))
                     CalendarCard(day, today, monthExpanded, clock, days + monthDays, onDay, first,
-                        onExpand = { monthExpanded = it }, landscape = showLandscape)
-                    if (showLandscape && rows.isNotEmpty()) ForestDayProgress(takenCount, rows.size, dayLevel)
-                }
-            }
-        }
-        if (showAdHoc) {
-            item("adhoc") {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-                    FilledTonalButton(onClick = { adHoc = true }) {
-                        Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(stringResource(R.string.adhoc_title))
+                        onExpand = { monthExpanded = it }, landscape = landscape)
+                    if (!landscape) CalendarHandle(monthExpanded) { monthExpanded = it }
+                    Box {
+                        if (rows.isNotEmpty()) ForestDayProgress(takenCount, rows.size, dayLevel, landscape)
+                        else if (landscape) Spacer(Modifier.fillMaxWidth().height(148.dp))
+                        if (landscape) CalendarHandle(false) { monthExpanded = it }
                     }
                 }
             }
         }
-        if (day.toEpochDay() !in days) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (day.toEpochDay() !in days) item("loading") {
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+        }
         if (day.toEpochDay() in days && rows.isEmpty()) {
             item("empty") {
-                GroupCard(Modifier.padding(top = 8.dp)) {
+                GroupCard(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
                     EmptyState(stringResource(R.string.day_empty), stringResource(R.string.day_empty_body),
-                        if (meds.none { !it.archived }) stringResource(R.string.add_first) else null, onAdd)
+                        when {
+                            showAdHoc -> stringResource(R.string.adhoc_title)
+                            meds.none { !it.archived } -> stringResource(R.string.add_first)
+                            else -> null
+                        }, if (showAdHoc) { { adHoc = true } } else onAdd)
                 }
             }
         }
         if (rows.isNotEmpty()) item("schedule") {
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.schedule), Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Column(Modifier.padding(horizontal = 21.dp, vertical = 5.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.schedule), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    if (showAdHoc) IconButton(onClick = { adHoc = true }) {
+                        Icon(Icons.Default.Add, stringResource(R.string.adhoc_title), tint = forest.colors.primary)
+                    }
+                    Text(rows.size.toString(), Modifier.background(forest.colors.primary.copy(.10f), CircleShape)
+                        .padding(horizontal = 11.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium, color = forest.colors.primary)
+                }
                 if (confirmAllEvents.size > 1) {
-                    TextButton(onClick = { confirm(confirmAllEvents) }) {
+                    FilledTonalButton(onClick = { confirm(confirmAllEvents) }, modifier = Modifier.align(Alignment.End)) {
                         Text(stringResource(R.string.confirm_all))
                     }
-                }
-                Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
-                    Text(rows.size.toString(), Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
         groups.forEach { (minute, group) ->
-            group.forEachIndexed { index, row ->
+            group.forEach { row ->
                 item(key = row.event.id) {
                     val id = row.event.id
-                    TodayEventRow(row, clock, first = index == 0, last = index == group.lastIndex,
-                        next = minute == nextMinute,
+                    TodayEventRow(row, clock,
+                        next = minute == nextMinute && row.mark == null,
                         highlight = highlighted?.group?.minute == minute,
                         enabled = id !in working, onClick = { detail = id },
                         onConfirm = { confirm(listOf(row.event)) },
@@ -246,7 +288,7 @@ fun TodayScreen(
             }
         }
         if (allTaken) item("all-taken") {
-            Text(stringResource(R.string.all_taken_today), Modifier.padding(12.dp),
+            Text(stringResource(R.string.all_taken_today), Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 style = MaterialTheme.typography.titleSmall, color = successInk())
         }
     }
@@ -262,32 +304,31 @@ private fun kotlinx.coroutines.CoroutineScope.launchSafely(job: kotlinx.coroutin
     launch { job.join(); after() }
 
 @Composable
-private fun ForestDayProgress(taken: Int, total: Int, level: Float) {
+private fun ForestDayProgress(taken: Int, total: Int, level: Float, landscape: Boolean) {
     val forest = LocalForest.current
-    val motion = animationsEnabled()
-    val animatedLevel by animateFloatAsState(level,
-        if (motion) spring(.8f, 380f) else snap(), label = "day progress")
-    val shadow = forest.tint(Color(if (forest.dark) 0xFF0A2B29 else 0xFF0D372E))
-    val track = forest.tint(Color(0xFFAAE8BF))
-    val trackEnd = forest.tint(Color(0xFFFFE09E))
+    val progress by animateFloatAsState(level,
+        if (animationsEnabled()) spring(.83f, 115f) else snap(), label = "day progress")
+    val shadow = forest.shadow
     Column(
-        Modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, shadow.copy(.96f))))
-            .padding(start = 23.dp, end = 23.dp, top = 24.dp, bottom = 16.dp),
+        Modifier.fillMaxWidth().heightIn(min = if (landscape) 152.dp else 96.dp)
+            .background(Brush.verticalGradient(0f to (if (landscape) Color.Transparent else shadow),
+                .5f to shadow.copy(.95f), 1f to shadow))
+            .padding(start = 23.dp, end = 23.dp, top = if (landscape) 74.dp else 14.dp, bottom = 22.dp),
+        verticalArrangement = Arrangement.Bottom,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.today_progress, taken, total),
-                Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-                color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-            Text("${(animatedLevel * 100).toInt()}%", style = MaterialTheme.typography.titleSmall,
-                color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text(stringResource(R.string.today_progress, taken, total), Modifier.weight(1f),
+                style = MaterialTheme.typography.titleLarge, color = Color.White)
+            if (!largeText()) Text("${(level * 100).roundToInt()}%",
+                style = MaterialTheme.typography.labelLarge, color = Color.White)
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(13.dp))
+        val segments = total.coerceIn(1, 20)
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            repeat(5) { i ->
+            repeat(segments) { i ->
                 Box(Modifier.weight(1f).height(7.dp).clip(CircleShape).background(Color.White.copy(.27f))) {
-                    Box(Modifier.fillMaxWidth((animatedLevel * 5 - i).coerceIn(0f, 1f)).height(7.dp)
-                        .background(Brush.horizontalGradient(listOf(track, trackEnd))))
+                    Box(Modifier.fillMaxWidth((progress * segments - i).coerceIn(0f, 1f)).height(7.dp)
+                        .background(Brush.horizontalGradient(listOf(forest.trackStart, forest.trackEnd))))
                 }
             }
         }
@@ -296,7 +337,7 @@ private fun ForestDayProgress(taken: Int, total: Int, level: Float) {
 
 @Composable
 private fun TodayEventRow(
-    row: DayEntry, clock: Long, first: Boolean, last: Boolean, enabled: Boolean,
+    row: DayEntry, clock: Long, enabled: Boolean,
     highlight: Boolean, onClick: () -> Unit, onConfirm: () -> Unit, onUndo: () -> Unit,
     next: Boolean = false,
 ) {
@@ -310,57 +351,68 @@ private fun TodayEventRow(
     })
     val forest = LocalForest.current
     val tint = statusColor(status)
-    val color = when {
-        highlight -> MaterialTheme.colorScheme.primaryContainer
-        status == EventStatus.TAKEN -> successWash()
-        else -> MaterialTheme.colorScheme.surface
+    val colors = forest.colors
+    val focus = status == EventStatus.UNCONFIRMED || highlight
+    val start = when {
+        highlight -> colors.primaryContainer
+        focus -> lerp(colors.surface, colors.primary, .095f)
+        else -> colors.surface
     }
-    Surface(onClick = onClick, enabled = enabled, color = color, border = forest.border,
-        shape = RoundedCornerShape(22.dp), shadowElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (LocalDensity.current.fontScale <= 1.3f) {
-                    FormIcon(event.form, event.color, size = 44, cornerRadius = 13.dp, iconShape = event.iconShape)
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(event.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                    if (event.isAdHoc) Text(stringResource(R.string.adhoc_badge),
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    Text(stockAmount(event.form, event.quantity), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        val icon = Modifier.size(17.dp)
-                        when (status) {
-                            EventStatus.TAKEN -> Icon(Icons.Default.Check, null, icon, tint)
-                            EventStatus.SKIPPED -> Icon(Icons.Default.Close, null, icon, tint)
-                            EventStatus.UNCONFIRMED -> Icon(Icons.Default.Warning, null, icon, tint)
-                            EventStatus.SCHEDULED -> Canvas(icon) {
-                                val stroke = 1.7.dp.toPx()
-                                drawCircle(tint, center.x - stroke, style = Stroke(stroke))
-                                drawLine(tint, center, center - Offset(0f, center.y * .55f), stroke)
-                                drawLine(tint, center, center + Offset(center.x * .4f, center.y * .2f), stroke)
-                            }
-                        }
-                        Text(statusLabel, style = MaterialTheme.typography.labelLarge, color = tint)
-                    }
-                    if (next) Surface(shape = RoundedCornerShape(7.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
-                        Text(stringResource(R.string.next_group), Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                            style = MaterialTheme.typography.labelMedium)
-                    }
-                    row.medication?.takeIf { it.stockEnabled }?.let { StockBadge(it) }
-                }
-                if (LocalDensity.current.fontScale <= 1.3f) {
-                    Text(localTime(LocalTime.ofSecondOfDay(event.minute * 60L)),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+    val border = if (focus && !forest.clearBorders) BorderStroke(forest.stroke, colors.primary.copy(.42f)) else forest.border
+    val time = localTime(LocalTime.ofSecondOfDay(event.minute * 60L))
+    Surface(onClick = onClick, enabled = enabled, color = colors.surface, border = border,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = forest.gutter).padding(bottom = 10.dp)
+            .then(if (focus) Modifier.shadow(forest.elevation, MaterialTheme.shapes.large,
+                spotColor = colors.primary.copy(.28f)) else Modifier)) {
+        BoxWithConstraints(Modifier.background(Brush.horizontalGradient(listOf(start, colors.surface)))
+            .padding(horizontal = 13.dp)) {
+            val big = largeText() || maxWidth < 320.dp || LocalDensity.current.fontScale > 1.1f && maxWidth < 365.dp
+            val below = big && maxWidth < 340.dp
+            val action: @Composable () -> Unit = {
                 if (status != EventStatus.SKIPPED) IntakeAction(event, status,
                     enabled && (status == EventStatus.TAKEN || event.canConfirmAt(clock, allowEarlyToday = true)),
                     if (status == EventStatus.TAKEN) onUndo else onConfirm)
             }
+            Column(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).padding(vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!big) FormIcon(event.form, event.color, 44, iconShape = event.iconShape)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        if (big) Text(time, style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                        Text(event.name, style = MaterialTheme.typography.titleMedium)
+                        if (event.isAdHoc) Text(stringResource(R.string.adhoc_badge),
+                            style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                        Text(displayAmount(event.form, event.quantity), style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            val icon = Modifier.size(15.dp)
+                            when (status) {
+                                EventStatus.TAKEN -> Icon(Icons.Default.Check, null, icon, tint)
+                                EventStatus.SKIPPED -> Icon(Icons.Default.Close, null, icon, tint)
+                                EventStatus.UNCONFIRMED -> Icon(Icons.Default.Warning, null, icon, tint)
+                                EventStatus.SCHEDULED -> Canvas(icon) {
+                                    val stroke = 1.6.dp.toPx()
+                                    drawCircle(tint, center.x - stroke, style = Stroke(stroke))
+                                    drawLine(tint, center, center - Offset(0f, center.y * .55f), stroke)
+                                    drawLine(tint, center, center + Offset(center.x * .4f, center.y * .2f), stroke)
+                                }
+                            }
+                            Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = tint)
+                        }
+                        if (next) Text(stringResource(R.string.next_group),
+                            Modifier.background(colors.primaryContainer, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 7.dp, vertical = 3.dp),
+                            style = MaterialTheme.typography.labelMedium, color = colors.onPrimaryContainer)
+                        row.medication?.takeIf { it.stockEnabled }?.let { StockBadge(it) }
+                    }
+                    if (!big) Text(time, style = MaterialTheme.typography.labelLarge,
+                        color = if (focus) colors.primary else colors.onSurfaceVariant)
+                    if (!below) Box(Modifier.width(if (big) 142.dp else 88.dp)) { action() }
+                }
+                if (below && status != EventStatus.SKIPPED) Box(Modifier.padding(bottom = 8.dp)) { action() }
+            }
+        }
     }
 }
 
@@ -374,14 +426,13 @@ private fun IntakeAction(event: Event, status: EventStatus, enabled: Boolean, ac
     val scale by animateFloatAsState(if (pressed && motion) .88f else 1f,
         if (motion) spring(.72f, 500f) else snap(), label = "intake press")
     val tint = if (status == EventStatus.UNCONFIRMED) warningInk() else MaterialTheme.colorScheme.primary
-    val width = 86.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.75f)
-    Column(Modifier.width(width).heightIn(min = LocalForest.current.target)
+    Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp))
         .semantics { contentDescription = description }
         .clickable(source, null, enabled = enabled, role = Role.Button, onClick = action)
         .graphicsLayer { scaleX = scale; scaleY = scale },
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        if (!undo) Box(Modifier.size(24.dp).border(2.dp, if (enabled) tint else MaterialTheme.colorScheme.outline, CircleShape))
-        if (undo) Canvas(Modifier.size(24.dp)) {
+        if (!undo) Box(Modifier.size(26.dp).border(if (LocalForest.current.clearBorders) 3.dp else 2.dp, if (enabled) tint else MaterialTheme.colorScheme.outline, CircleShape))
+        if (undo) Canvas(Modifier.size(26.dp)) {
             val u = size.width / 22f
             val arrow = Path().apply {
                 moveTo(3 * u, 8 * u)
@@ -394,9 +445,9 @@ private fun IntakeAction(event: Event, status: EventStatus, enabled: Boolean, ac
             }
             drawPath(arrow, tint, style = Stroke(2 * u, cap = StrokeCap.Round))
         }
-        if (status != EventStatus.SCHEDULED) {
+        if (status != EventStatus.SCHEDULED || largeText() && enabled) {
             Text(stringResource(if (undo) R.string.undo else R.string.today_take),
-                style = MaterialTheme.typography.labelLarge, color = tint)
+                style = MaterialTheme.typography.labelMedium, color = tint, textAlign = TextAlign.Center)
         }
     }
 }
@@ -428,14 +479,26 @@ fun EventDialog(
     val planned = mark?.plannedAt?.let(::localDateTime) ?: event.dateTime
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(event.name) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.large,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!largeText()) FormIcon(event.form, event.color, 48, iconShape = event.iconShape)
+                Text(event.name, style = MaterialTheme.typography.titleLarge)
+            }
+        },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text(stockAmount(event.form, event.quantity))
+                Text(displayAmount(event.form, event.quantity), style = MaterialTheme.typography.titleSmall)
                 if (event.dosage.isNotBlank()) Text(event.dosage)
                 if (event.isAdHoc) Text(stringResource(R.string.adhoc_badge),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                Text(stringResource(row.status(clock).label), color = statusColor(row.status(clock)))
+                val status = row.status(clock)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    HistoryIndicator(listOf(status), Modifier.size(18.dp))
+                    Text(stringResource(status.label), color = statusColor(status), style = MaterialTheme.typography.labelLarge)
+                }
+                RowDivider()
                 if (!event.isAdHoc) {
                     SectionLabel(stringResource(R.string.planned_time))
                     Text("${localDate(planned.toLocalDate())} · ${localTime(planned.toLocalTime())}")
@@ -467,7 +530,7 @@ fun EventDialog(
             }
         },
         confirmButton = {
-            if (mark == null && event.canConfirmAt(clock, allowEarlyToday = onConfirm != null)) TextButton(onClick = {
+            if (mark == null && event.canConfirmAt(clock, allowEarlyToday = onConfirm != null)) Button(onClick = {
                 if (onConfirm != null) onConfirm()
                 else ui.requestIntake(listOf(event)) { approved, _ ->
                     ui.mark(approved, MarkKind.TAKEN) { haptic.performHapticFeedback(HapticFeedbackType.Confirm) }
