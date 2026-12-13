@@ -31,6 +31,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.withTransaction
 import com.pilllog.app.R
+import com.pilllog.app.Readability
 import com.pilllog.app.data.*
 import com.pilllog.app.reminder.ReminderAccess
 import com.pilllog.app.widget.MIN_OPACITY
@@ -45,6 +46,12 @@ import com.pilllog.app.widget.widgetSettings
 import java.time.LocalDate
 import java.util.UUID
 import kotlin.math.roundToInt
+
+private fun readabilityLabel(mode: Readability) = when (mode) {
+    Readability.NORMAL -> R.string.readability_normal
+    Readability.HIGH -> R.string.readability_high
+    Readability.SOFT -> R.string.readability_soft
+}
 
 private fun themeLabel(mode: ThemeMode) = when (mode) {
     ThemeMode.SYSTEM -> R.string.theme_system
@@ -61,6 +68,8 @@ fun SettingsScreen(
     val activity = LocalActivity.current as? FragmentActivity
     val lockEnabled by ui.app.appLock.enabled.collectAsStateWithLifecycle(null)
     var theme by remember { mutableStateOf(false) }
+    var readability by remember { mutableStateOf(false) }
+    val mode = LocalForest.current.mode
     var demo by remember { mutableStateOf(false) }
     var lockUnavailable by remember { mutableStateOf(false) }
     val lockTitle = stringResource(R.string.app_lock_auth_title)
@@ -70,6 +79,8 @@ fun SettingsScreen(
         SectionLabel(stringResource(R.string.appearance), Modifier.padding(start = 4.dp))
         GroupCard {
             SettingRow(stringResource(R.string.theme), stringResource(themeLabel(prefs.theme))) { theme = true }
+            RowDivider()
+            SettingRow(stringResource(R.string.readability), stringResource(readabilityLabel(mode))) { readability = true }
             RowDivider()
             if (Build.VERSION.SDK_INT >= 33) {
                 SettingRow(stringResource(R.string.app_language), language) {
@@ -123,6 +134,10 @@ fun SettingsScreen(
         title = { Text(stringResource(R.string.app_lock)) },
         text = { Text(stringResource(R.string.app_lock_unavailable)) },
         confirmButton = { TextButton(onClick = { lockUnavailable = false }) { Text(stringResource(R.string.close)) } },
+    )
+    if (readability) ChoiceDialog(
+        stringResource(R.string.readability), Readability.entries, mode, { stringResource(readabilityLabel(it)) },
+        onDismiss = { readability = false }, onSelect = { ui.update { ui.app.readability.save(it) } },
     )
     if (theme) ChoiceDialog(
         stringResource(R.string.theme), ThemeMode.entries, prefs.theme, { stringResource(themeLabel(it)) },

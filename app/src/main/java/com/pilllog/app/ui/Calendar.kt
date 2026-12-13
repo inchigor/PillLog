@@ -61,10 +61,10 @@ fun DayEntry.status(clock: Long) = when (mark?.kind) {
 
 @Composable
 fun statusColor(status: EventStatus): Color = when (status) {
-    EventStatus.SCHEDULED -> MaterialTheme.colorScheme.primary
+    EventStatus.SCHEDULED -> LocalForest.current.waiting
     EventStatus.TAKEN -> successInk()
-    EventStatus.SKIPPED -> MaterialTheme.colorScheme.error
-    EventStatus.UNCONFIRMED -> MaterialTheme.colorScheme.onSurfaceVariant
+    EventStatus.SKIPPED -> LocalForest.current.skipped
+    EventStatus.UNCONFIRMED -> LocalForest.current.overdue
 }
 
 fun centeredWeekStart(date: LocalDate): LocalDate =
@@ -131,6 +131,7 @@ fun CalendarCard(
     onDay: (LocalDate) -> Unit,
     compactFirst: LocalDate,
     onExpand: (Boolean) -> Unit,
+    landscape: Boolean = false,
 ) {
     val previous = if (monthly) day.minusMonths(1) else compactFirst.plusDays(3).minusWeeks(1)
     val following = if (monthly) day.plusMonths(1) else compactFirst.plusDays(3).plusWeeks(1)
@@ -143,7 +144,9 @@ fun CalendarCard(
     val monthHeader = day.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale))
     GroupCard(
         modifier = Modifier.animateContentSize().then(calendarGestures(previous, following, monthly, onDay, onExpand)),
-        cornerRadius = 14.dp,
+        cornerRadius = if (landscape) 24.dp else 14.dp,
+        color = if (landscape && !LocalForest.current.high) MaterialTheme.colorScheme.surface.copy(alpha = .92f) else null,
+        shadowElevation = if (landscape) 3.dp else 0.dp,
     ) {
         if (!compact) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { onDay(previous) }, enabled = previous.year >= 1900) {
@@ -189,11 +192,11 @@ fun CalendarCard(
                                 .clip(RoundedCornerShape(11.dp))
                                 .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                                 .then(if (cell == today) {
-                                    Modifier.border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(11.dp))
+                                    Modifier.border(LocalForest.current.stroke, MaterialTheme.colorScheme.primary, RoundedCornerShape(11.dp))
                                 } else Modifier)
                                 .selectable(active, role = Role.Button, enabled = cell.year in 1900..9999) { onDay(cell) }
                                 .semantics { contentDescription = description }
-                                .heightIn(min = 48.dp).padding(vertical = 2.dp),
+                                .heightIn(min = LocalForest.current.target).padding(vertical = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
@@ -217,9 +220,8 @@ fun CalendarCard(
         }
         val handleLabel = stringResource(if (monthly) R.string.calendar_collapse else R.string.calendar_expand)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            // Clickable extends the touch target to the platform minimum without reserving visible space.
             Box(
-                Modifier.size(width = 96.dp, height = 32.dp)
+                Modifier.size(width = 96.dp, height = LocalForest.current.target)
                     .clip(RoundedCornerShape(16.dp))
                     .clickable(role = Role.Button, onClickLabel = handleLabel) { onExpand(!monthly) }
                     .semantics { contentDescription = handleLabel },

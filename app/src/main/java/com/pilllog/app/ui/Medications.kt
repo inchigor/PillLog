@@ -60,7 +60,7 @@ fun MedicationsScreen(meds: List<Medication>, schedules: List<Schedule>, today: 
 
     LazyColumn(Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 5.dp, bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("list-header") {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -127,12 +127,13 @@ private fun MedicationCard(
     onOpen: () -> Unit,
 ) {
     Surface(onClick = onOpen, color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(16.dp), modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        shape = RoundedCornerShape(24.dp), shadowElevation = 2.dp, border = LocalForest.current.border,
+        modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.alpha(if (compact) .48f else 1f)) {
-                    FormIcon(med.form, med.color, if (compact) 32 else 36, iconShape = med.iconShape)
+                    FormIcon(med.form, med.color, if (compact) 40 else 44, iconShape = med.iconShape)
                 }
                 Text(med.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

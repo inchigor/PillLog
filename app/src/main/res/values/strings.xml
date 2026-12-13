@@ -1,4 +1,15 @@
 <resources>
+    <string name="readability">Readability</string>
+    <string name="readability_normal">Standard</string>
+    <string name="readability_high">Higher contrast</string>
+    <string name="readability_soft">Soft</string>
+    <string name="today_taken">Taken</string>
+    <string name="today_progress">%1$d of %2$d taken</string>
+    <string name="today_waiting">Upcoming</string>
+    <string name="today_overdue">Past due</string>
+    <string name="today_skipped">Skipped</string>
+    <string name="today_take">Take</string>
+    <string name="undo_named">Undo intake of %1$s</string>
     <string name="app_name">PillLog</string>
     <string name="today">Today</string>
     <string name="history">History</string>

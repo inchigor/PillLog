@@ -2,7 +2,8 @@ package com.pilllog.app
 
 import android.app.Application
 import android.content.Context
-import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -37,7 +38,19 @@ import kotlinx.serialization.SerializationException
 
 private val Context.deviceSettings by preferencesDataStore("interface")
 private val historyKey = stringPreferencesKey("history_cards")
-private val expandedKey = booleanPreferencesKey("completed_expanded")
+
+enum class Readability { NORMAL, HIGH, SOFT }
+
+internal class ReadabilitySettings(private val store: DataStore<Preferences>) {
+    private val key = stringPreferencesKey("readability")
+    val mode = store.data.map { prefs ->
+        Readability.entries.firstOrNull { it.name == prefs[key] } ?: Readability.NORMAL
+    }.catch { if (it is IOException) emit(Readability.NORMAL) else throw it }
+
+    suspend fun save(mode: Readability) {
+        store.edit { it[key] = mode.name }
+    }
+}
 
 class PillLogApplication : Application() {
     val repository by lazy {
@@ -61,11 +74,7 @@ class PillLogApplication : Application() {
 
     val localBackups by lazy { LocalBackups(this) }
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val completedExpanded by lazy {
-        deviceSettings.data.map { it[expandedKey] ?: true }.catch {
-            if (it is IOException) emit(true) else throw it
-        }
-    }
+    internal val readability by lazy { ReadabilitySettings(deviceSettings) }
 
     val historyPreferences by lazy {
         deviceSettings.data.map { settings ->
@@ -79,9 +88,5 @@ class PillLogApplication : Application() {
 
     suspend fun saveHistoryPreferences(value: HistoryPreferences) {
         deviceSettings.edit { it[historyKey] = Json.encodeToString(value) }
-    }
-
-    suspend fun setCompletedExpanded(value: Boolean) {
-        deviceSettings.edit { it[expandedKey] = value }
     }
 }

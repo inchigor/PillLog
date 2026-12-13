@@ -1,0 +1,66 @@
+package com.pilllog.app
+
+import android.content.Context
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.test.core.app.ApplicationProvider
+import com.pilllog.app.ui.ForestTokens
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ReadabilityTest {
+    @Test fun readabilitySurvivesClosingAndReopeningDataStore() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = File(context.cacheDir, "${UUID.randomUUID()}.preferences_pb")
+        suspend fun reopen(expected: Readability, next: Readability?) {
+            val job = SupervisorJob()
+            try {
+                val store = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) { file }
+                val settings = ReadabilitySettings(store)
+                assertEquals(expected, settings.mode.first())
+                if (next != null) settings.save(next)
+            } finally {
+                job.cancelAndJoin()
+            }
+        }
+        try {
+            reopen(Readability.NORMAL, Readability.HIGH)
+            reopen(Readability.HIGH, Readability.SOFT)
+            reopen(Readability.SOFT, Readability.NORMAL)
+            reopen(Readability.NORMAL, null)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun forestTextHasAccessibleContrastInBothThemes() {
+        for (mode in Readability.entries) for (dark in listOf(false, true)) {
+            val forest = ForestTokens(dark, mode)
+            val colors = forest.colors
+            fun check(fg: Color, bg: Color) {
+                val a = fg.luminance() + .05f
+                val b = bg.luminance() + .05f
+                val ratio = maxOf(a, b) / minOf(a, b)
+                assertTrue("$mode dark=$dark $fg on $bg: $ratio", ratio >= 4.5f)
+            }
+            for (surface in listOf(colors.background, colors.surface, colors.primaryContainer,
+                colors.surfaceContainerHigh, colors.surfaceContainerHighest, forest.successSurface)) {
+                for (text in listOf(colors.onSurface, colors.onSurfaceVariant, colors.primary,
+                    forest.taken, forest.waiting, forest.overdue, forest.skipped)) check(text, surface)
+            }
+            check(colors.onPrimary, colors.primary)
+            check(colors.inversePrimary, colors.inverseSurface)
+            check(colors.inverseOnSurface, colors.inverseSurface)
+        }
+    }
+}

@@ -1,4 +1,15 @@
 <resources>
+    <string name="readability">Читаемость</string>
+    <string name="readability_normal">Обычный</string>
+    <string name="readability_high">Выше контраст</string>
+    <string name="readability_soft">Мягкий</string>
+    <string name="today_taken">Принято</string>
+    <string name="today_progress">%1$d из %2$d принято</string>
+    <string name="today_waiting">Ожидается</string>
+    <string name="today_overdue">Время прошло</string>
+    <string name="today_skipped">Пропущено</string>
+    <string name="today_take">Принять</string>
+    <string name="undo_named">Отменить приём «%1$s»</string>
     <string name="app_name">PillLog</string>
     <string name="today">Сегодня</string>
     <string name="history">История</string>

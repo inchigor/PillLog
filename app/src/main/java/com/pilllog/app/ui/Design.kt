@@ -1,10 +1,19 @@
 package com.pilllog.app.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -20,12 +29,19 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pilllog.app.PillLogApplication
+import com.pilllog.app.Readability
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
@@ -49,39 +65,61 @@ import com.pilllog.app.data.Form
 import com.pilllog.app.data.IconShape
 import com.pilllog.app.data.defaultIcon
 import com.pilllog.app.data.quantityString
+import kotlin.random.Random
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val light = lightColorScheme(
-    primary = Color(0xFF42654F), onPrimary = Color.White,
-    surfaceTint = Color(0xFF42654F),
-    inverseSurface = Color(0xFF2E342C), inverseOnSurface = Color(0xFFF1F3EB), inversePrimary = Color(0xFFA9CDB1),
-    primaryContainer = Color(0xFFE2EEE3), onPrimaryContainer = Color(0xFF244732),
-    secondary = Color(0xFF53665A), secondaryContainer = Color(0xFFE7EDE5),
-    onSecondaryContainer = Color(0xFF364B3D),
-    background = Color(0xFFF6F3ED), onBackground = Color(0xFF252921),
-    surface = Color.White, onSurface = Color(0xFF252921),
-    surfaceVariant = Color(0xFFE7E9E0), onSurfaceVariant = Color(0xFF555E53),
-    surfaceContainerLow = Color(0xFFF4F2EC), surfaceContainer = Color(0xFFEFEEE7),
-    surfaceContainerHigh = Color(0xFFEBEAE2), surfaceContainerHighest = Color(0xFFE5E5DB),
-    outline = Color(0xFF737E72), outlineVariant = Color(0xFFE0E3D9),
-)
-private val dark = darkColorScheme(
-    primary = Color(0xFFA9CDB1), onPrimary = Color(0xFF173824),
-    surfaceTint = Color(0xFFA9CDB1),
-    inverseSurface = Color(0xFFE8ECE4), inverseOnSurface = Color(0xFF252921), inversePrimary = Color(0xFF42654F),
-    primaryContainer = Color(0xFF2B4735), onPrimaryContainer = Color(0xFFD0E8D3),
-    secondary = Color(0xFFB7C8BB), secondaryContainer = Color(0xFF323F35),
-    onSecondaryContainer = Color(0xFFDBE8DC),
-    background = Color(0xFF191C18), onBackground = Color(0xFFE8ECE4),
-    surface = Color(0xFF222720), onSurface = Color(0xFFE8ECE4),
-    surfaceVariant = Color(0xFF383F36), onSurfaceVariant = Color(0xFFBFC8BB),
-    surfaceContainerLow = Color(0xFF1D221C), surfaceContainer = Color(0xFF272D25),
-    surfaceContainerHigh = Color(0xFF2E342C), surfaceContainerHighest = Color(0xFF373E34),
-    outline = Color(0xFF8B998A), outlineVariant = Color(0xFF3E493D),
-)
+internal class ForestTokens(val dark: Boolean, val mode: Readability) {
+    val high = mode == Readability.HIGH
+    val target = if (high) 56.dp else 48.dp
+    val stroke = if (high) 2.dp else 1.dp
+
+    fun tint(color: Color): Color {
+        if (mode != Readability.SOFT) return color
+        val gray = .30f * color.red + .59f * color.green + .11f * color.blue
+        return lerp(color, Color(gray, gray, gray), .52f)
+    }
+
+    private fun tone(day: Long, night: Long) = tint(Color(if (dark) night else day))
+    private val accent = if (high) tone(0xFF003F30, 0xFFA2FFDC) else tone(0xFF12604E, 0xFF99E5C5)
+    private val background = if (high) tone(0xFFFFFFFF, 0xFF070908) else tone(0xFFF2F6F2, 0xFF101E1B)
+    private val surface = if (high) tone(0xFFFFFFFF, 0xFF121514) else tone(0xFFFFFFFF, 0xFF1B302B)
+    private val ink = if (high) tone(0xFF080F13, 0xFFFFFFFF) else tone(0xFF10382F, 0xFFF1FFF8)
+    private val secondary = if (high) ink else tone(0xFF405852, 0xFFC1D6D0)
+    private val onAccent = tone(0xFFFFFFFF, 0xFF092C22)
+    private val selected = tone(0xFFD9EEE4, 0xFF24483D)
+    private val outline = if (high) ink else tone(0xFF647B73, 0xFFA3B9B1)
+    private val boundary = if (high) ink else tone(0xFFCEDCD6, 0xFF446159)
+    val border = if (high) BorderStroke(stroke, boundary) else null
+    val taken = tone(0xFF155E45, 0xFFA3F1D0)
+    val waiting = secondary
+    val overdue = tone(0xFF783D06, 0xFFFFD193)
+    val skipped = tone(0xFF794033, 0xFFFFC1AA)
+    val successSurface = tone(0xFFE5F4EC, 0xFF193A32)
+    val colors = (if (dark) darkColorScheme() else lightColorScheme()).copy(
+        primary = accent, onPrimary = onAccent, surfaceTint = accent,
+        primaryContainer = selected, onPrimaryContainer = ink,
+        secondary = secondary, onSecondary = onAccent,
+        secondaryContainer = selected, onSecondaryContainer = ink,
+        tertiary = overdue, onTertiary = onAccent,
+        tertiaryContainer = tone(0xFFFFEACD, 0xFF483320), onTertiaryContainer = ink,
+        error = tone(0xFF942A25, 0xFFFFB5AD), onError = tone(0xFFFFFFFF, 0xFF450704),
+        errorContainer = tone(0xFFFFE4DF, 0xFF512522), onErrorContainer = ink,
+        background = background, onBackground = ink, surface = surface, onSurface = ink,
+        surfaceVariant = tone(0xFFE5EEE9, 0xFF30443E), onSurfaceVariant = secondary,
+        surfaceContainerLowest = tone(0xFFFFFFFF, 0xFF0B1714),
+        surfaceContainerLow = background, surfaceContainer = tone(0xFFEDF3EF, 0xFF203630),
+        surfaceContainerHigh = tone(0xFFE8F0EB, 0xFF263C36),
+        surfaceContainerHighest = tone(0xFFE0EBE5, 0xFF30453F),
+        surfaceBright = tone(0xFFFFFFFF, 0xFF354A44), surfaceDim = tone(0xFFDCE7E1, 0xFF101E1B),
+        inverseSurface = ink, inverseOnSurface = background, inversePrimary = tone(0xFF99E5C5, 0xFF12604E),
+        outline = outline, outlineVariant = boundary,
+    )
+}
+
+internal val LocalForest = staticCompositionLocalOf { ForestTokens(false, Readability.NORMAL) }
 private val type = Typography().let {
     it.copy(
         headlineSmall = it.headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
@@ -91,13 +129,43 @@ private val type = Typography().let {
     )
 }
 
-@Composable
-fun PillTheme(darkMode: Boolean, content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = if (darkMode) dark else light, typography = type, content = content)
+private val strongType = type.copy(
+    titleLarge = type.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+    titleMedium = type.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+    titleSmall = type.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+    bodyLarge = type.bodyLarge.copy(fontWeight = FontWeight.Bold),
+    bodyMedium = type.bodyMedium.copy(fontWeight = FontWeight.Bold),
+    bodySmall = type.bodySmall.copy(fontWeight = FontWeight.Bold),
+    labelLarge = type.labelLarge.copy(fontWeight = FontWeight.Bold),
+    labelMedium = type.labelMedium.copy(fontWeight = FontWeight.Bold),
+)
 
-@Composable fun successInk() = if (MaterialTheme.colorScheme.background == dark.background) Color(0xFFA2DFBD) else Color(0xFF276A49)
-@Composable fun successWash() = if (MaterialTheme.colorScheme.background == dark.background) Color(0xFF243A33) else Color(0xFFE7F4ED)
-@Composable fun warningInk() = if (MaterialTheme.colorScheme.background == dark.background) Color(0xFFFFC68C) else Color(0xFF894819)
+@Composable
+fun PillTheme(darkMode: Boolean, content: @Composable () -> Unit) {
+    val app = LocalContext.current.applicationContext as PillLogApplication
+    val mode = app.readability.mode.collectAsStateWithLifecycle(Readability.NORMAL).value
+    ForestTheme(darkMode, mode, content)
+}
+
+@Composable
+internal fun ForestTheme(darkMode: Boolean, mode: Readability, content: @Composable () -> Unit) {
+    val tokens = remember(darkMode, mode) { ForestTokens(darkMode, mode) }
+    CompositionLocalProvider(LocalForest provides tokens, LocalMinimumInteractiveComponentSize provides tokens.target) {
+        MaterialTheme(colorScheme = tokens.colors, typography = if (tokens.high) strongType else type, content = content)
+    }
+}
+
+@Composable
+internal fun animationsEnabled(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+    }
+}
+
+@Composable fun successInk() = LocalForest.current.taken
+@Composable fun successWash() = LocalForest.current.successSurface
+@Composable fun warningInk() = LocalForest.current.overdue
 
 // The first 16 entries are stored in existing medications, schedules and history.
 private val legacyMedicationColors = listOf(
@@ -194,21 +262,21 @@ private fun iconOutline(base: Color, background: Color, isDark: Boolean): Color 
 
 @Composable
 fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, iconShape: IconShape? = null) {
-    val isDark = MaterialTheme.colorScheme.background == dark.background
-    val base = medicationColor(index)
-    val legacy = index in legacyMedicationColors.indices
+    val isDark = LocalForest.current.dark
+    val base = LocalForest.current.tint(medicationColor(index))
     val tileTint = if (base == Color.White) Color(0xFF8A968E) else base
-    val tile = tileTint.copy(alpha = if (isDark) .22f else .14f)
-    val ink = if (legacy) {
-        if (isDark) lerp(base, Color.White, .38f) else base
-    } else iconOutline(base, tile.compositeOver(MaterialTheme.colorScheme.surface), isDark)
-    val shapeFill = if (legacy) Color.Transparent else base
+    val tile = tileTint.copy(alpha = if (isDark) .22f else .18f)
+    val fill = if (base == Color.White) Color(0xFFC9D4CE) else base
+    val ink = if (base == Color.White) Color(0xFF68716B)
+        else if (isDark) lerp(base, Color.White, .45f) else lerp(base, Color(0xFF182820), .42f)
+    val shapeFill = fill
     val detail = when {
-        legacy || base == Color.White -> ink
-        base.luminance() >= .23f -> lerp(base, Color(0xFF182820), .56f)
-        else -> lerp(base, Color.White, .63f)
+        base == Color.White -> Color(0xFF68716B)
+        base.luminance() >= .30f -> lerp(base, Color(0xFF182820), .62f)
+        else -> lerp(base, Color.White, .75f)
     }
-    val background = if (legacy) base.copy(alpha = if (isDark) .23f else .12f) else tile
+    val highlight = lerp(fill, Color.White, .55f)
+    val background = tile
     Canvas(Modifier.size(size.dp).background(background, RoundedCornerShape(cornerRadius))) {
         val unit = this.size.width / 40
         fun p(x: Float, y: Float) = Offset(x * unit, y * unit)
@@ -216,20 +284,22 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
         val line = 1.7f * unit
         when (iconShape ?: form.defaultIcon) {
             IconShape.CAPSULE -> rotate(-42f) {
-                val capsuleSize = s(24f, 12f)
-                val radius = CornerRadius(6 * unit)
-                drawRoundRect(shapeFill, p(8f, 14f), capsuleSize, radius)
-                if (!legacy) clipRect(left = 20 * unit) {
-                    drawRoundRect(lerp(base, Color.White, .46f), p(8f, 14f), capsuleSize, radius)
+                val capsuleSize = s(27f, 13.5f)
+                val radius = CornerRadius(6.75f * unit)
+                val origin = p(6.5f, 13.25f)
+                drawRoundRect(ink.copy(alpha = .22f), origin + Offset(0f, 1.8f * unit), capsuleSize, radius)
+                drawRoundRect(shapeFill, origin, capsuleSize, radius)
+                clipRect(left = 20 * unit) {
+                    drawRoundRect(highlight, origin, capsuleSize, radius)
                 }
-                drawRoundRect(ink, p(8f, 14f), capsuleSize, radius, style = Stroke(line))
-                if (legacy) drawRoundRect(ink.copy(alpha = .6f), p(9.5f, 15.5f), s(11f, 9f), CornerRadius(4.5f * unit))
-                drawLine(detail, p(20f, 14f), p(20f, 26f), line)
+                drawRoundRect(ink.copy(alpha = .5f), origin, capsuleSize, radius, style = Stroke(1.2f * unit))
+                drawLine(Color.White.copy(alpha = .65f), p(9.5f, 16.8f), p(16.5f, 16.8f), 1.6f * unit, StrokeCap.Round)
+                drawLine(detail, p(20f, 13.25f), p(20f, 26.75f), line)
             }
             IconShape.SCORED -> {
-                drawCircle(if (legacy) ink.copy(alpha = .16f) else shapeFill, 10f * unit, p(20f, 20f))
-                drawCircle(ink, 10f * unit, p(20f, 20f), style = Stroke(line))
-                drawLine(detail, p(14f, 26f), p(26f, 14f), line, StrokeCap.Round)
+                drawCircle(ink.copy(alpha = .22f), 12f * unit, p(20f, 21.6f))
+                drawCircle(Brush.radialGradient(listOf(highlight, fill), p(20f, 20f), 12f * unit), 12f * unit, p(20f, 20f))
+                drawLine(detail, p(13.5f, 26.5f), p(26.5f, 13.5f), line, StrokeCap.Round)
             }
             IconShape.DROPS -> {
                 val drop = Path().apply {
@@ -239,12 +309,15 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
                     cubicTo(29 * unit, 20 * unit, 23 * unit, 15 * unit, 20 * unit, 9 * unit)
                     close()
                 }
-                drawPath(drop, if (legacy) ink.copy(alpha = .16f) else shapeFill)
-                drawPath(drop, ink, style = Stroke(line))
+                drawPath(drop, Brush.verticalGradient(listOf(highlight, fill)))
+                drawPath(drop, ink.copy(alpha = .5f), style = Stroke(1.2f * unit))
+                drawCircle(Color.White.copy(alpha = .65f), 1.5f * unit, p(16.8f, 24.5f))
             }
             IconShape.SPRAY -> {
+                drawRoundRect(ink.copy(alpha = .22f), p(15f, 17.6f), s(13f, 15f), CornerRadius(3 * unit))
                 drawRoundRect(shapeFill, p(15f, 16f), s(13f, 15f), CornerRadius(3 * unit))
-                drawRoundRect(ink, p(15f, 16f), s(13f, 15f), CornerRadius(3 * unit), style = Stroke(line))
+                drawRoundRect(ink.copy(alpha = .5f), p(15f, 16f), s(13f, 15f), CornerRadius(3 * unit), style = Stroke(1.2f * unit))
+                drawLine(Color.White.copy(alpha = .5f), p(17.8f, 19f), p(17.8f, 28f), 1.8f * unit, StrokeCap.Round)
                 drawLine(ink, p(21f, 15f), p(21f, 10f), line, StrokeCap.Round)
                 drawLine(ink, p(13f, 10f), p(24f, 10f), line, StrokeCap.Round)
                 drawCircle(ink, unit, p(9f, 8f))
@@ -252,27 +325,31 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
             }
             IconShape.INJECTION -> rotate(42f) {
                 drawRoundRect(shapeFill, p(16f, 12f), s(8f, 13f), CornerRadius(unit))
-                drawRoundRect(ink, p(16f, 12f), s(8f, 13f), CornerRadius(unit), style = Stroke(line))
+                drawRoundRect(ink.copy(alpha = .5f), p(16f, 12f), s(8f, 13f), CornerRadius(unit), style = Stroke(1.2f * unit))
                 drawLine(ink, p(20f, 25f), p(20f, 32f), line, StrokeCap.Round)
                 drawLine(ink, p(20f, 8f), p(20f, 12f), line, StrokeCap.Round)
                 drawLine(ink, p(16f, 8f), p(24f, 8f), line, StrokeCap.Round)
                 drawLine(detail, p(17f, 19f), p(21f, 19f), line, StrokeCap.Round)
             }
             IconShape.ROUND -> {
-                drawCircle(if (legacy) ink.copy(alpha = .20f) else shapeFill, 10 * unit, p(20f, 20f))
-                drawCircle(ink, 10 * unit, p(20f, 20f), style = Stroke(line))
+                drawCircle(ink.copy(alpha = .22f), 11.5f * unit, p(20f, 21.6f))
+                drawCircle(Brush.radialGradient(listOf(highlight, fill), p(20f, 20f), 11.5f * unit), 11.5f * unit, p(20f, 20f))
             }
             IconShape.OVAL -> rotate(-32f) {
-                drawOval(if (legacy) ink.copy(alpha = .18f) else shapeFill, p(7f, 13f), s(26f, 14f))
-                drawOval(ink, p(7f, 13f), s(26f, 14f), style = Stroke(line))
+                drawOval(ink.copy(alpha = .22f), p(6f, 14.8f), s(28f, 15f))
+                drawOval(shapeFill, p(6f, 13f), s(28f, 15f))
+                drawOval(ink.copy(alpha = .5f), p(6f, 13f), s(28f, 15f), style = Stroke(1.2f * unit))
+                drawOval(Color.White.copy(alpha = .55f), p(10f, 15.5f), s(7f, 3.4f))
             }
             IconShape.OBLONG -> rotate(-32f) {
-                drawRoundRect(if (legacy) ink.copy(alpha = .18f) else shapeFill, p(6f, 14f), s(28f, 12f), CornerRadius(4 * unit))
-                drawRoundRect(ink, p(6f, 14f), s(28f, 12f), CornerRadius(4 * unit), style = Stroke(line))
+                drawRoundRect(ink.copy(alpha = .22f), p(5f, 15.8f), s(30f, 13f), CornerRadius(4.5f * unit))
+                drawRoundRect(shapeFill, p(5f, 14f), s(30f, 13f), CornerRadius(4.5f * unit))
+                drawRoundRect(ink.copy(alpha = .5f), p(5f, 14f), s(30f, 13f), CornerRadius(4.5f * unit), style = Stroke(1.2f * unit))
+                drawLine(Color.White.copy(alpha = .55f), p(9f, 17.5f), p(18f, 17.5f), 1.6f * unit, StrokeCap.Round)
             }
             IconShape.DRAGEE -> {
-                drawCircle(if (legacy) ink else shapeFill, 9 * unit, p(20f, 20f))
-                if (!legacy) drawCircle(ink, 9 * unit, p(20f, 20f), style = Stroke(line))
+                drawCircle(ink.copy(alpha = .22f), 10.5f * unit, p(20f, 21.6f))
+                drawCircle(Brush.radialGradient(listOf(highlight, fill), p(20f, 20f), 10.5f * unit), 10.5f * unit, p(20f, 20f))
                 drawOval(Color.White.copy(alpha = .68f), p(15f, 15f), s(5f, 3f))
             }
             IconShape.POWDER -> {
@@ -357,10 +434,104 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun GroupCard(
-    modifier: Modifier = Modifier, cornerRadius: Dp = 19.dp, content: @Composable ColumnScope.() -> Unit,
+    modifier: Modifier = Modifier, cornerRadius: Dp = 19.dp, color: Color? = null,
+    shadowElevation: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(cornerRadius), color = MaterialTheme.colorScheme.surface) {
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(cornerRadius),
+        color = color ?: MaterialTheme.colorScheme.surface, shadowElevation = shadowElevation,
+        border = LocalForest.current.border) {
         Column(content = content)
+    }
+}
+
+/** Static Quiet Forest backdrop: gradient sky, sun that tracks day progress, layered ridges. */
+@Composable
+internal fun ForestLandscape(modifier: Modifier = Modifier, level: Float = 0f, animate: Boolean = true) {
+    val transition = rememberInfiniteTransition(label = "forest sparkles")
+    val sparkleTime by transition.animateFloat(
+        0f, 1f, infiniteRepeatable(tween(3600, easing = LinearEasing), RepeatMode.Reverse), label = "sparkle time",
+    )
+    val forest = LocalForest.current
+    val dark = forest.dark
+    fun tone(day: Long, night: Long) = forest.tint(Color(if (dark) night else day))
+    val skyTop = tone(0xFFD5EBE4, 0xFF102A31)
+    val horizon = tone(0xFFFFE4BA, 0xFF48647A)
+    val skyBase = tone(0xFFF2BE8E, 0xFF765F72)
+    val sunlight = tone(0xFFFFF9DA, 0xFFFFEBCC)
+    val farRidge = tone(0xFFB9CBB7, 0xFF435568)
+    val nearRidge = tone(0xFF85ADA0, 0xFF2F4854)
+    val farTrees = tone(0xFF497F71, 0xFF1C3842)
+    val nearTrees = tone(0xFF174B40, 0xFF0E292B)
+    val shadow = tone(0xFF0D372E, 0xFF0A2B29)
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        drawRect(Brush.verticalGradient(listOf(skyTop, horizon, skyBase)))
+        val sun = Offset(w * (.58f + .15f * level.coerceIn(0f, 1f)), h * .24f)
+        drawCircle(Brush.radialGradient(listOf(sunlight.copy(.82f), Color.Transparent), sun, w * .33f), w * .33f, sun)
+        drawCircle(sunlight, w * .089f, sun)
+        for (i in 1..3) drawCircle(sunlight.copy(.38f), w * (.09f + i * .024f), sun, style = Stroke(.7.dp.toPx()))
+        val random = Random(81)
+        if (dark) repeat(48) {
+            drawCircle(sunlight.copy(random.nextFloat() * .65f), (.4f + random.nextFloat() * .7f).dp.toPx(),
+                Offset(w * random.nextFloat(), h * .5f * random.nextFloat()))
+        }
+        fun ridge(y: Float, depth: Float, phase: Double, color: Color, trees: Boolean) {
+            fun top(x: Float) = h * (y + depth * (kotlin.math.sin(x * 6.8 + phase) * .61 +
+                kotlin.math.cos(x * 13.0 + phase) * .29 + kotlin.math.sin(x * 31.0 + phase) * .1 +
+                kotlin.math.sin(x * 87.0) * .028)).toFloat()
+            val path = Path().apply {
+                moveTo(0f, h)
+                for (i in 0..200) lineTo(w * i / 200f, top(i / 200f))
+                lineTo(w, h)
+                close()
+            }
+            drawPath(path, color)
+            if (trees) repeat(165) {
+                val x = random.nextFloat()
+                val treeH = h * (.012f + random.nextFloat() * .075f) * (.45f + kotlin.math.abs(x - .5f) * 2)
+                val root = top(x) + treeH * .12f
+                val left = x * w
+                drawPath(Path().apply {
+                    repeat(4) { b ->
+                        val base = root - treeH * (3 - b) * .19f
+                        val r = treeH * (.067f + b * .03f)
+                        moveTo(left - r, base)
+                        lineTo(left, base - treeH * .44f)
+                        lineTo(left + r, base)
+                        close()
+                    }
+                }, color)
+            }
+        }
+        ridge(.59f, .11f, 1.0, farRidge, false)
+        ridge(.65f, .12f, 4.0, nearRidge, false)
+        ridge(.73f, .15f, 5.4, farTrees, true)
+        ridge(.81f, .13f, 3.4, nearTrees, true)
+        val sparkleRandom = Random(4242)
+        val t = if (animate) sparkleTime else .35f
+        repeat(27) { i ->
+            val x = sparkleRandom.nextFloat() * w
+            val y = h * (.30f + .55f * sparkleRandom.nextFloat())
+            val phase = kotlin.math.sin(t * 6.28318f + i * 1.7f)
+            val alpha = ((if (animate) .35f + .6f * kotlin.math.abs(phase) else .5f)).coerceIn(0f, .95f)
+            val color = if (y < h * .55f) sunlight else Color.White
+            if (i % 3 == 0) {
+                val r = (2.4f + sparkleRandom.nextFloat() * 3f).dp.toPx() * (0.75f + 0.3f * phase)
+                val star = Path().apply {
+                    moveTo(x, y - r)
+                    quadraticBezierTo(x, y, x + r, y)
+                    quadraticBezierTo(x, y, x, y + r)
+                    quadraticBezierTo(x, y, x - r, y)
+                    quadraticBezierTo(x, y, x, y - r)
+                    close()
+                }
+                drawPath(star, color.copy(alpha = alpha))
+            } else {
+                drawCircle(color.copy(alpha = alpha), (0.8f + sparkleRandom.nextFloat() * 1.4f).dp.toPx(), Offset(x, y))
+            }
+        }
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, shadow.copy(.87f)), h * .55f, h))
     }
 }
 
@@ -368,7 +539,7 @@ fun GroupCard(
 fun SettingRow(title: String, value: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .heightIn(min = 55.dp).padding(horizontal = 15.dp, vertical = 9.dp),
+            .heightIn(min = 56.dp).padding(horizontal = 15.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
@@ -384,7 +555,7 @@ fun SettingRow(title: String, value: String? = null, enabled: Boolean = true, on
 fun ToggleRow(title: String, checked: Boolean, subtitle: String? = null, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
-            .heightIn(min = 55.dp).padding(horizontal = 15.dp, vertical = 5.dp),
+            .heightIn(min = 56.dp).padding(horizontal = 15.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -399,7 +570,8 @@ fun ToggleRow(title: String, checked: Boolean, subtitle: String? = null, onChang
 }
 
 @Composable
-fun RowDivider() = HorizontalDivider(Modifier.padding(horizontal = 15.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))
+fun RowDivider() = HorizontalDivider(Modifier.padding(horizontal = 15.dp), thickness = LocalForest.current.stroke,
+    color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
 fun EmptyState(title: String, body: String? = null, action: String? = null, onClick: () -> Unit = {}) {
@@ -426,7 +598,7 @@ fun <T> ChoiceDialog(title: String, values: List<T>, current: T, label: @Composa
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(role = Role.RadioButton) {
                     onSelect(value)
                     onDismiss()
-                }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                }.heightIn(min = LocalForest.current.target), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = value == current, onClick = null, modifier = Modifier.padding(horizontal = 12.dp))
                     Text(label(value), Modifier.weight(1f).padding(end = 8.dp, top = 6.dp, bottom = 6.dp))
                 }
@@ -449,7 +621,7 @@ internal fun formattedQuantity(value: Long, locale: Locale) =
     if (locale.language == "ru") quantityString(value).replace('.', ',') else quantityString(value)
 
 @Composable
-fun pickerTheme(): Int = if (MaterialTheme.colorScheme.background == dark.background) R.style.PickerDark else R.style.PickerLight
+fun pickerTheme(): Int = if (LocalForest.current.dark) R.style.PickerDark else R.style.PickerLight
 
 fun datePicker(context: android.content.Context, theme: Int, date: LocalDate, onResult: (LocalDate) -> Unit) =
     DatePickerDialog(context, theme, { _, year, month, day -> onResult(LocalDate.of(year, month + 1, day)) },

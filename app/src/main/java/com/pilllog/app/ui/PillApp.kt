@@ -325,7 +325,9 @@ fun PillApp(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
             topBar = {
-                PillTopBar(stringResource(title), onBack = if (root) null else navigateBack,
+                // On the Today root the header is drawn inside the screen over the forest landscape.
+                if (section == "today") {
+                } else PillTopBar(stringResource(title), onBack = if (root) null else navigateBack,
                     onSettings = if (root) { { go("settings") } } else null,
                     subtitle = if (section == "today") compactDateLabel(selectedDay, today) else null,
                     onToday = when {
@@ -386,6 +388,7 @@ fun PillApp(
                                 todayRequest = todayRequest.takeIf { medications != null },
                                 onTodayRequestHandled = onTodayRequestHandled,
                                 onReminderRequestHandled = onReminderRequestHandled,
+                                onSettings = { go("settings") },
                             )
                             "history" -> HistoryScreen(
                                 ui, historyDay?.let(LocalDate::ofEpochDay) ?: today, today, clock, meds, schedulesById, historyPrefs, historyMed,

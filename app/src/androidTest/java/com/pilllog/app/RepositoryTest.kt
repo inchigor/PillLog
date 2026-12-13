@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pilllog.app.data.*
+import com.pilllog.app.ui.todayGroups
 import com.pilllog.app.widget.confirmWidgetIntake
 import com.pilllog.app.widget.WidgetTakenConfirmation
 import com.pilllog.app.widget.WidgetProgress
@@ -54,6 +55,30 @@ class RepositoryTest {
             125_000, day.toEpochDay(), null, 127, minutes, 0)
         repo.saveMedication(med, plan, 2_000_000)
         return med to requireNotNull(repo.dao.currentSchedule(med.id))
+    }
+
+    @Test fun todayKeepsTimeAndGroupPositionsAcrossMarksAndUndo() = runBlocking {
+        val date = day.toEpochDay()
+        create("Fictional A", listOf(510, 630, 750, 1260))
+        create("Fictional B", listOf(630))
+        now = day.atTime(18, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val initial = repo.dayEntries(date)
+        val expected = initial.map { it.event.id }
+        suspend fun verify() {
+            // Feed the groups in a different order, keeping ties in the user's chosen order.
+            val entries = repo.dayEntries(date).sortedByDescending { it.event.minute }
+            val groups = todayGroups(entries)
+            assertEquals(listOf(510, 630, 750, 1260), groups.keys.toList())
+            assertEquals(expected, groups.values.flatten().map { it.event.id })
+        }
+        verify()
+        val saved = repo.markEvents(listOf(initial[0].event, initial[2].event), MarkKind.TAKEN)
+        assertEquals(2, saved.size)
+        verify()
+        assertEquals(1, repo.markEvents(listOf(initial[1].event), MarkKind.SKIPPED).size)
+        verify()
+        repo.undo(saved)
+        verify()
     }
 
     @Test fun nextIntakeKeepsDueRevisionThenUsesFutureScheduleAndPauses() = runBlocking {
