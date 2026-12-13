@@ -536,12 +536,15 @@
     <string name="widget_auto">Auto</string>
     <string name="widget_opacity">Background opacity %1$d%%</string>
     <string name="widget_text_size">Text size</string>
+    <string name="widget_text_extra_small">Extra small</string>
     <string name="widget_text_small">Small</string>
     <string name="widget_text_normal">Normal</string>
     <string name="widget_text_large">Large</string>
     <string name="widget_title">Next intake</string>
     <string name="widget_compact_title">Next intake compact</string>
     <string name="widget_take">Taken</string>
+    <string name="widget_taken_done">✓ Taken</string>
+    <string name="widget_taken_confirmation">Taken: %1$s, %2$s</string>
     <string name="widget_open_short">Open</string>
     <string name="widget_next">Next: %1$s</string>
     <string name="widget_tomorrow">Tomorrow</string>
@@ -553,4 +556,9 @@
     <string name="widget_date_time">%1$s\n%2$s</string>
     <string name="widget_locked_description">Next intake, %1$s. Open Today in PillLog</string>
     <string name="widget_form_amount">%1$s · %2$s</string>
+    <string name="widget_progress">Taken today: %1$d of %2$d</string>
+    <string name="widget_skipped">Skipped: %1$d</string>
+    <string name="widget_preview">Preview with sample data</string>
+    <string name="widget_preview_first">Lunara</string>
+    <string name="widget_preview_next">Astra</string>
 </resources>

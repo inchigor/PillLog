@@ -546,12 +546,15 @@
     <string name="widget_auto">Авто</string>
     <string name="widget_opacity">Непрозрачность фона %1$d%%</string>
     <string name="widget_text_size">Размер текста</string>
+    <string name="widget_text_extra_small">Очень мелкий</string>
     <string name="widget_text_small">Мелкий</string>
     <string name="widget_text_normal">Обычный</string>
     <string name="widget_text_large">Крупный</string>
     <string name="widget_title">Ближайший приём</string>
     <string name="widget_compact_title">Ближайший приём компактный</string>
     <string name="widget_take">Принял</string>
+    <string name="widget_taken_done">✓ Принято</string>
+    <string name="widget_taken_confirmation">Принято: %1$s, %2$s</string>
     <string name="widget_open_short">Открыть</string>
     <string name="widget_next">Далее: %1$s</string>
     <string name="widget_tomorrow">Завтра</string>
@@ -563,4 +566,9 @@
     <string name="widget_date_time">%1$s\n%2$s</string>
     <string name="widget_locked_description">Ближайший приём, %1$s. Открыть «Сегодня» в PillLog</string>
     <string name="widget_form_amount">%1$s · %2$s</string>
+    <string name="widget_progress">Сегодня: %1$d из %2$d принято</string>
+    <string name="widget_skipped">Пропущено: %1$d</string>
+    <string name="widget_preview">Пример с вымышленными данными</string>
+    <string name="widget_preview_first">Лунара</string>
+    <string name="widget_preview_next">Астра</string>
 </resources>

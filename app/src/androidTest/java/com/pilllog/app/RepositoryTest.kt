@@ -6,6 +6,11 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pilllog.app.data.*
 import com.pilllog.app.widget.confirmWidgetIntake
+import com.pilllog.app.widget.WidgetTakenConfirmation
+import com.pilllog.app.widget.WidgetProgress
+import com.pilllog.app.widget.widgetProgress
+import com.pilllog.app.widget.undoToken
+import com.pilllog.app.widget.undoWidgetIntake
 import com.pilllog.app.widget.widgetToken
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -74,10 +79,10 @@ class RepositoryTest {
         now = today.last().timestamp() + 60_000
         assertEquals(today + tomorrow.first(), repo.upcomingIntakes(3))
         val token = today.last().widgetToken()
-        assertFalse(repo.confirmWidgetIntake(token) { true })
+        assertNull(repo.confirmWidgetIntake(token) { true })
         assertTrue(repo.dao.marks().isEmpty())
-        assertTrue(repo.confirmWidgetIntake(token) { false })
-        assertFalse(repo.confirmWidgetIntake(token) { false })
+        assertEquals(today.last(), repo.confirmWidgetIntake(token) { false }?.event)
+        assertNull(repo.confirmWidgetIntake(token) { false })
         assertEquals(today.last().id, repo.dao.marks().single().id)
         assertEquals(1_875_000L, repo.dao.medication(med.id)?.stock)
         assertEquals(listOf(today.first()) + tomorrow, repo.upcomingIntakes(3))
@@ -88,23 +93,58 @@ class RepositoryTest {
         val (other, _) = create("Fictional B")
         val (due, later) = plan.occurrences(day.toEpochDay())
         val token = due.widgetToken()
-        assertFalse(repo.confirmWidgetIntake(token) { true })
-        assertFalse(repo.confirmWidgetIntake(token) { null })
-        assertFalse(repo.confirmWidgetIntake(due.copy(quantity = 10).widgetToken()) { false })
+        assertNull(repo.confirmWidgetIntake(token) { true })
+        assertNull(repo.confirmWidgetIntake(token) { null })
+        assertNull(repo.confirmWidgetIntake(due.copy(quantity = 10).widgetToken()) { false })
         repo.saveOptions(med.id) { it.copy(paused = true) }
-        assertFalse(repo.confirmWidgetIntake(token) { false })
+        assertNull(repo.confirmWidgetIntake(token) { false })
         repo.saveOptions(med.id) { it.copy(paused = false) }
         assertTrue(repo.dao.marks().isEmpty())
-        assertTrue(repo.confirmWidgetIntake(token) { false })
+        assertEquals(due, repo.confirmWidgetIntake(token) { false }?.event)
         assertEquals(other.id, repo.nextIntake()?.medicationId)
-        assertFalse(repo.confirmWidgetIntake(token) { false })
+        assertNull(repo.confirmWidgetIntake(token) { false })
         assertEquals(1_875_000L, repo.dao.medication(med.id)?.stock)
         assertEquals(2_000_000L, repo.dao.medication(other.id)?.stock)
         assertEquals(due.id, repo.dao.marks().single().id)
         repo.setArchived(other.id, true)
         assertEquals(later, repo.nextIntake())
-        assertTrue(repo.confirmWidgetIntake(later.widgetToken()) { false })
+        assertEquals(later, repo.confirmWidgetIntake(later.widgetToken()) { false }?.event)
         assertEquals(1_750_000L, repo.dao.medication(med.id)?.stock)
+    }
+
+    @Test fun widgetUndoRestoresStockOnceAndRejectsExpiredLockedAndReplacedMarks() = runBlocking {
+        val (med, schedule) = create()
+        val due = schedule.occurrences(day.toEpochDay()).first()
+        val mark = requireNotNull(repo.confirmWidgetIntake(due.widgetToken()) { false })
+        val token = mark.undoToken()
+        val receipt = WidgetTakenConfirmation(due.name, "", mark.plannedAt, mark.recordedAt, mark.id, token)
+        assertFalse(repo.undoWidgetIntake(receipt, token, { now }) { true })
+        assertFalse(repo.undoWidgetIntake(receipt, token, { now + 5000 }) { false })
+        assertFalse(repo.undoWidgetIntake(receipt, "wrong", { now }) { false })
+        assertEquals(mark, repo.dao.mark(mark.id))
+        assertTrue(repo.undoWidgetIntake(receipt, token, { now }) { false })
+        assertFalse(repo.undoWidgetIntake(receipt, token, { now }) { false })
+        assertNull(repo.dao.mark(mark.id))
+        assertEquals(2_000_000L, repo.dao.medication(med.id)?.stock)
+        now += 100
+        val replacement = requireNotNull(repo.confirmWidgetIntake(due.widgetToken()) { false })
+        assertFalse(repo.undoWidgetIntake(receipt, token, { now }) { false })
+        assertEquals(replacement, repo.dao.mark(mark.id))
+        assertEquals(1_875_000L, repo.dao.medication(med.id)?.stock)
+    }
+
+    @Test fun widgetProgressDistinguishesUnmarkedSkippedAndTaken() = runBlocking {
+        suspend fun progress() = widgetProgress(repo.dayEntries(day.toEpochDay()))
+        assertEquals(WidgetProgress(0, 0, 0), progress())
+        val (_, schedule) = create(minutes = listOf(480, 540, 600))
+        val events = schedule.occurrences(day.toEpochDay()).toList()
+        assertEquals(WidgetProgress(0, 0, 3), progress())
+        now += 90 * 60_000
+        repo.markEvents(listOf(events.first()), MarkKind.TAKEN)
+        repo.markEvents(listOf(events[1]), MarkKind.SKIPPED)
+        assertEquals(WidgetProgress(1, 1, 3), progress())
+        repo.undo(listOf(events.first().id))
+        assertEquals(WidgetProgress(0, 1, 3), progress())
     }
 
     @Test fun concurrentConfirmDebitsOnceAndUndoPersistsAcrossReopen() = runBlocking {

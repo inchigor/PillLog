@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.app.Activity
+import android.widget.FrameLayout
+import android.view.View
 import android.media.RingtoneManager
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -19,6 +21,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +34,8 @@ import com.pilllog.app.R
 import com.pilllog.app.data.*
 import com.pilllog.app.reminder.ReminderAccess
 import com.pilllog.app.widget.MIN_OPACITY
+import com.pilllog.app.widget.IntakeWidget
+import com.pilllog.app.widget.WidgetSettings
 import com.pilllog.app.widget.WidgetStyle
 import com.pilllog.app.widget.WidgetTextSize
 import com.pilllog.app.widget.setWidgetOpacity
@@ -152,11 +158,13 @@ private fun WidgetSettingsSection(ui: UiActions) {
         WidgetStyle.DARK -> R.string.theme_dark
     }
     fun textSizeLabel(size: WidgetTextSize) = when (size) {
+        WidgetTextSize.EXTRA_SMALL -> R.string.widget_text_extra_small
         WidgetTextSize.SMALL -> R.string.widget_text_small
         WidgetTextSize.NORMAL -> R.string.widget_text_normal
         WidgetTextSize.LARGE -> R.string.widget_text_large
     }
     SectionLabel(stringResource(R.string.widget_settings), Modifier.padding(start = 4.dp))
+    WidgetPreview(current.copy(opacityPercent = opacity, lastTaken = null))
     GroupCard {
         SettingRow(stringResource(R.string.widget_theme), stringResource(styleLabel(current.style))) { showStyles = true }
         RowDivider()
@@ -184,6 +192,37 @@ private fun WidgetSettingsSection(ui: UiActions) {
         { stringResource(textSizeLabel(it)) },
         onDismiss = { showTextSizes = false }, onSelect = { size -> ui.update { ui.app.setWidgetTextSize(size) } },
     )
+}
+
+@Composable
+private fun WidgetPreview(settings: WidgetSettings) {
+    val configuration = LocalConfiguration.current
+    val description = stringResource(R.string.widget_preview)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        val width = maxWidth.value.roundToInt()
+        AndroidView(
+            modifier = Modifier.fillMaxWidth().height(157.dp).semantics { contentDescription = description },
+            factory = { context ->
+                FrameLayout(context).apply {
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                }
+            },
+            update = { host ->
+                val context = host.context.createConfigurationContext(configuration)
+                val day = LocalDate.now().toEpochDay()
+                val sample = Event("preview", context.getString(R.string.widget_preview_first),
+                    Form.TABLET, 0, "", 1_000_000, day, 14 * 60 + 30)
+                val next = sample.copy(name = context.getString(R.string.widget_preview_next), minute = 18 * 60 + 45)
+                val views = IntakeWidget.views(context, listOf(sample, next), false, System.currentTimeMillis(),
+                    settings, heightDp = 157, widthDp = width, preview = true)
+                val child = host.getChildAt(0)
+                if (child == null) host.addView(views.apply(context, host))
+                else views.reapply(context, child)
+                host.getChildAt(0).isClickable = false
+                host.findViewById<View>(R.id.widget_action).isClickable = false
+            },
+        )
+    }
 }
 
 @Composable
