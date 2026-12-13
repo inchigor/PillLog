@@ -20,6 +20,24 @@ class NextIntakeTest {
         assertEquals(plan.occurrences(day).first(), nextIntake(rows().reversed()))
     }
 
+    @Test fun upcomingIntakesKeepDueTodayFirstAndDeduplicateBeforeLimiting() {
+        val today = rows()
+        val tomorrow = rows(date = day + 1)
+        val candidates = tomorrow.reversed() + today.reversed() + today + tomorrow
+        val expected = plan.occurrences(day) + plan.occurrences(day + 1)
+        assertEquals(expected.take(3), upcomingIntakes(candidates, 3))
+        assertEquals(expected, upcomingIntakes(candidates, 10))
+        assertEquals(emptyList<Event>(), upcomingIntakes(candidates, 0))
+    }
+
+    @Test fun upcomingIntakesSkipMarksAndPauses() {
+        val first = plan.occurrences(day).first()
+        val mark = EventMark(first.id, med.id, day, first, 0, MarkKind.TAKEN, null, 0)
+        val candidates = rows(marks = listOf(mark)) + rows(med.copy(paused = true), day + 1) +
+            rows(med.copy(schedulePaused = true), day + 2) + rows(med.copy(pauseUntilDay = day + 3), day + 3)
+        assertEquals(plan.occurrences(day).drop(1), upcomingIntakes(candidates, 3))
+    }
+
     @Test fun pausedAndArchivedMedicationsAreExcluded() {
         assertNull(nextIntake(rows(med.copy(paused = true))))
         assertNull(nextIntake(rows(med.copy(schedulePaused = true))))
@@ -33,6 +51,7 @@ class NextIntakeTest {
         val plans = listOf(plan, plan.copy(id = "plan-b", medicationId = b.id, name = b.name))
         val rows = entries(day, plans, emptyList(), listOf(med, b).associateBy { it.id })
         assertEquals(b.id, nextIntake(rows.reversed())?.medicationId)
+        assertEquals(listOf(b.id, med.id, b.id), upcomingIntakes(rows.reversed(), 3).map { it.medicationId })
     }
 
     @Test fun emptyDayHasNoIntake() {

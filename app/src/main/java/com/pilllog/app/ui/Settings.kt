@@ -20,6 +20,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,8 +29,14 @@ import androidx.room.withTransaction
 import com.pilllog.app.R
 import com.pilllog.app.data.*
 import com.pilllog.app.reminder.ReminderAccess
+import com.pilllog.app.widget.MIN_OPACITY
+import com.pilllog.app.widget.WidgetStyle
+import com.pilllog.app.widget.setWidgetOpacity
+import com.pilllog.app.widget.setWidgetStyle
+import com.pilllog.app.widget.widgetSettings
 import java.time.LocalDate
 import java.util.UUID
+import kotlin.math.roundToInt
 
 private fun themeLabel(mode: ThemeMode) = when (mode) {
     ThemeMode.SYSTEM -> R.string.theme_system
@@ -77,6 +85,7 @@ fun SettingsScreen(
             SettingRow(stringResource(R.string.history_export), onClick = onExport)
         }
         if (empty) GroupCard { SettingRow(stringResource(R.string.demo)) { demo = true } }
+        WidgetSettingsSection(ui)
         SectionLabel(stringResource(R.string.privacy), Modifier.padding(start = 4.dp))
         GroupCard {
             SettingRow(stringResource(R.string.app_lock),
@@ -124,6 +133,41 @@ fun SettingsScreen(
             }) { Text(stringResource(R.string.demo)) }
         },
         dismissButton = { TextButton(onClick = { demo = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun WidgetSettingsSection(ui: UiActions) {
+    val settings by remember(ui.app) { ui.app.widgetSettings }.collectAsStateWithLifecycle(null)
+    val current = settings ?: return
+    var showStyles by remember { mutableStateOf(false) }
+    var opacity by remember(current.opacityPercent) { mutableIntStateOf(current.opacityPercent) }
+    val label = stringResource(R.string.widget_opacity, opacity)
+    fun styleLabel(style: WidgetStyle) = when (style) {
+        WidgetStyle.AUTO -> R.string.widget_auto
+        WidgetStyle.LIGHT -> R.string.theme_light
+        WidgetStyle.DARK -> R.string.theme_dark
+    }
+    SectionLabel(stringResource(R.string.widget_settings), Modifier.padding(start = 4.dp))
+    GroupCard {
+        SettingRow(stringResource(R.string.widget_theme), stringResource(styleLabel(current.style))) { showStyles = true }
+        RowDivider()
+        Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 9.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Slider(
+                value = opacity.toFloat(), onValueChange = { opacity = it.roundToInt() },
+                valueRange = MIN_OPACITY.toFloat()..100f,
+                onValueChangeFinished = {
+                    val percent = opacity
+                    ui.update { ui.app.setWidgetOpacity(percent) }
+                },
+                modifier = Modifier.semantics { contentDescription = label },
+            )
+        }
+    }
+    if (showStyles) ChoiceDialog(
+        stringResource(R.string.widget_theme), WidgetStyle.entries, current.style, { stringResource(styleLabel(it)) },
+        onDismiss = { showStyles = false }, onSelect = { style -> ui.update { ui.app.setWidgetStyle(style) } },
     )
 }
 

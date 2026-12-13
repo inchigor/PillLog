@@ -66,6 +66,23 @@ class RepositoryTest {
         assertEquals(1, repo.dao.marks().size)
     }
 
+    @Test fun widgetFillsThreeRowsFromOneScheduleAndCanConfirmTheSecondDueRow() = runBlocking {
+        val (med, plan) = create()
+        val today = plan.occurrences(day.toEpochDay())
+        val tomorrow = plan.occurrences(day.plusDays(1).toEpochDay())
+        assertEquals(today + tomorrow.first(), repo.upcomingIntakes(3))
+        now = today.last().timestamp() + 60_000
+        assertEquals(today + tomorrow.first(), repo.upcomingIntakes(3))
+        val token = today.last().widgetToken()
+        assertFalse(repo.confirmWidgetIntake(token) { true })
+        assertTrue(repo.dao.marks().isEmpty())
+        assertTrue(repo.confirmWidgetIntake(token) { false })
+        assertFalse(repo.confirmWidgetIntake(token) { false })
+        assertEquals(today.last().id, repo.dao.marks().single().id)
+        assertEquals(1_875_000L, repo.dao.medication(med.id)?.stock)
+        assertEquals(listOf(today.first()) + tomorrow, repo.upcomingIntakes(3))
+    }
+
     @Test fun widgetConfirmsOnlyTheDisplayedDueIntakeOnceWhenUnlocked() = runBlocking {
         val (med, plan) = create()
         val (other, _) = create("Fictional B")

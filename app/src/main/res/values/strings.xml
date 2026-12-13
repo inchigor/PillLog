@@ -531,7 +531,13 @@
     <string name="cabinet_expiry_setting">Cabinet expiry notice</string>
     <string name="cabinet_expiry_setting_help">A quiet notice at 09:00 when a cabinet item expires within 30 days.</string>
     <string name="adhoc_no_medications">No active medications for an unplanned intake.</string>
-    <string name="widget_title">Next intake</string>
+    <string name="widget_settings">Widget</string>
+    <string name="widget_theme">Background theme</string>
+    <string name="widget_auto">Auto</string>
+    <string name="widget_opacity">Background opacity %1$d%%</string>
+    <string name="widget_title">Upcoming intakes</string>
+    <string name="widget_compact_title">Next intake</string>
+    <string name="widget_tomorrow">Tomorrow</string>
     <string name="widget_empty">No upcoming intakes</string>
     <string name="widget_open">Open PillLog</string>
     <string name="widget_open_today">Open Today in PillLog</string>

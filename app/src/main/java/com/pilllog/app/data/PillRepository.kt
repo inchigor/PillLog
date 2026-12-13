@@ -341,33 +341,37 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
     internal suspend fun dayEntries(day: Long) =
         entries(day, dao.schedules(day, day), dao.marks(day, day), dao.medications().associateBy { it.id })
 
-    internal suspend fun nextIntake(): Event? = database.withTransaction {
+    internal suspend fun nextIntake(): Event? = upcomingIntakes(1).firstOrNull()
+
+    internal suspend fun upcomingIntakes(limit: Int): List<Event> = database.withTransaction {
+        if (limit <= 0) return@withTransaction emptyList()
         val at = now()
         // Today's unmarked entries include due events and earlier schedule revisions.
-        // nextEvents alone only returns future occurrences of open schedules.
-        nextIntake(dayEntries(localDateTime(at).toLocalDate().toEpochDay()))
-            ?: nextIntake(nextEvents(at, remindersOnly = true).map { it.entry })
+        val today = dayEntries(localDateTime(at).toLocalDate().toEpochDay())
+        val future = nextEvents(at, remindersOnly = true, perSchedule = limit)
+        upcomingIntakes(today + future.map { it.entry }, limit)
     }
 
-    suspend fun nextEvents(after: Long, remindersOnly: Boolean): List<NextReminder> = database.withTransaction {
+    suspend fun nextEvents(after: Long, remindersOnly: Boolean, perSchedule: Int = 1): List<NextReminder> = database.withTransaction {
         val zone = ZoneId.systemDefault()
         val date = localDateTime(after).toLocalDate().toEpochDay()
         val meds = dao.medications().associateBy { it.id }
         // Already marked events must not be scheduled again.
         val marked = dao.markIdsFrom(date).toHashSet()
-        dao.currentSchedules().mapNotNull { schedule ->
-            val med = meds[schedule.medicationId] ?: return@mapNotNull null
-            if (med.archived || med.schedulePaused || (remindersOnly && med.paused)) return@mapNotNull null
+        dao.currentSchedules().flatMap { schedule ->
+            val med = meds[schedule.medicationId] ?: return@flatMap emptyList()
+            if (med.archived || med.schedulePaused || (remindersOnly && med.paused)) return@flatMap emptyList()
             val pauseStart = if (remindersOnly) med.pauseUntilDay?.takeIf { it >= date }?.plus(1) else null
             val first = maxOf(maxOf(date, schedule.startDay), pauseStart ?: date,
                 Math.floorDiv(schedule.effectiveFrom, 1440L))
             val horizon = maxOf(7L, schedule.intervalDays.toLong() + 1)
-            val last = minOf(schedule.endDay ?: Long.MAX_VALUE, first + horizon * (marked.size + 1))
-            (first..last).asSequence().flatMap { schedule.occurrences(it).asSequence() }
-                .filter { it.id !in marked }
-                .map { NextReminder(DayEntry(it, null, med), it.timestamp(zone)) }
-                .filter { it.at > after }
-                .minByOrNull { it.at }
+            val last = minOf(schedule.endDay ?: Long.MAX_VALUE, first + horizon * (marked.size + perSchedule.toLong()))
+            (first..last).asSequence().flatMap { day ->
+                schedule.occurrences(day).asSequence().filter { it.id !in marked }
+                    .map { NextReminder(DayEntry(it, null, med), it.timestamp(zone)) }
+                    .filter { it.at > after }
+                    .sortedBy { it.at }
+            }.take(perSchedule).toList()
         }
     }
 

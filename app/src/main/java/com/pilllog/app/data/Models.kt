@@ -277,7 +277,11 @@ internal fun DayEntry.eligibleForReminder() = mark == null && medication?.archiv
     !medication.schedulePaused && !medication.notificationsPausedOn(event.day)
 
 internal fun nextIntake(rows: List<DayEntry>): Event? =
-    rows.asSequence().filter { it.eligibleForReminder() }.minWithOrNull(entryOrder)?.event
+    upcomingIntakes(rows, 1).firstOrNull()
+
+internal fun upcomingIntakes(rows: List<DayEntry>, limit: Int): List<Event> =
+    rows.asSequence().filter { it.eligibleForReminder() }.sortedWith(entryOrder)
+        .map { it.event }.distinctBy { it.id }.take(limit.coerceAtLeast(0)).toList()
 
 fun entries(day: Long, schedules: List<Schedule>, marks: List<EventMark>, meds: Map<String, Medication>): List<DayEntry> {
     val byId = marks.filter { it.day == day }.associateBy { it.id }

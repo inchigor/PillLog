@@ -1,0 +1,32 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView
+        android:id="@+id/widget_background"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:src="@drawable/widget_background" android:scaleType="fitXY"
+        android:importantForAccessibility="no"/>
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:paddingStart="10dp" android:paddingEnd="4dp">
+        <TextView
+            android:id="@+id/widget_time"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp" android:text="@string/app_name"
+            android:textSize="13sp" android:textStyle="bold" android:textColor="@color/widget_primary"
+            android:includeFontPadding="false" android:maxLines="2"/>
+        <TextView
+            android:id="@+id/widget_name"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginEnd="3dp" android:text="@string/widget_empty"
+            android:textSize="13sp" android:textStyle="bold" android:textColor="@color/widget_text"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"/>
+        <TextView
+            android:id="@+id/widget_amount"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.2"
+            android:textSize="12sp" android:textColor="@color/widget_text"
+            android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end"/>
+        <include layout="@layout/intake_widget_action"/>
+    </LinearLayout>
+</FrameLayout>
