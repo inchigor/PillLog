@@ -266,7 +266,9 @@ open class IntakeWidget : AppWidgetProvider() {
                 else context.getString(R.string.widget_description, whenText, name, amount))
 
             val confirm = !locked && !date.isAfter(today)
-            setInt(R.id.widget_action, "setBackgroundColor", palette.primary)
+            setInt(R.id.widget_action, "setBackgroundResource",
+                if (palette.primary == 0xFFA9CDB1.toInt()) R.drawable.widget_action_background_dark
+                else R.drawable.widget_action_background)
             setTextColor(R.id.widget_action, palette.onPrimary)
             if (confirm) {
                 setViewVisibility(R.id.widget_action, View.VISIBLE)
