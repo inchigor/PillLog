@@ -717,11 +717,13 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
             Text(stringResource(R.string.save))
         }
     }
-    if (appearance) MedicationAppearanceSheet(name, iconShape ?: form.defaultIcon, color, onDismiss = { appearance = false }) { pickedShape, pickedColor ->
-        iconShape = pickedShape.takeUnless { it == form.defaultIcon }
-        color = pickedColor
-        appearance = false
-    }
+    if (appearance) MedicationAppearanceSheet(name, iconShape ?: form.defaultIcon, color,
+        onDismiss = { appearance = false },
+        onApply = { pickedShape, pickedColor ->
+            iconShape = pickedShape.takeUnless { it == form.defaultIcon }
+            color = pickedColor
+            appearance = false
+        })
     if (chooseForm) ChoiceDialog(stringResource(R.string.accounting_form), Form.entries, form,
         { stringResource(formLabel(it)) }, onDismiss = { chooseForm = false }, onSelect = { selection ->
             val visibleIcon = iconShape ?: form.defaultIcon

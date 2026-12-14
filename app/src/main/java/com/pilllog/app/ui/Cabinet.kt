@@ -1,10 +1,12 @@
 package com.pilllog.app.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
@@ -24,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -37,6 +40,7 @@ import com.pilllog.app.R
 import com.pilllog.app.data.CabinetItem
 import com.pilllog.app.data.Form
 import com.pilllog.app.data.Medication
+import com.pilllog.app.data.defaultIcon
 import com.pilllog.app.data.parseQuantity
 import com.pilllog.app.data.quantityString
 import java.time.LocalDate
@@ -131,6 +135,8 @@ fun CabinetEditorScreen(
 ) {
     var name by rememberSaveable(item?.id) { mutableStateOf(item?.name.orEmpty()) }
     var form by rememberSaveable(item?.id) { mutableStateOf(item?.form ?: Form.TABLET) }
+    var color by rememberSaveable(item?.id) { mutableIntStateOf(item?.color ?: DEFAULT_MEDICATION_COLOR) }
+    var appearance by rememberSaveable { mutableStateOf(false) }
     var quantity by rememberSaveable(item?.id) {
         mutableStateOf(item?.quantity?.takeIf { it > 0 }?.let(::quantityString).orEmpty())
     }
@@ -147,12 +153,12 @@ fun CabinetEditorScreen(
         val amount = parsedQuantity ?: return
         val now = System.currentTimeMillis()
         val value = item?.copy(
-            name = name.trim(), form = form, quantity = amount, expiresOn = expiresOn,
+            name = name.trim(), form = form, color = color, quantity = amount, expiresOn = expiresOn,
             notes = notes.trim(), dosage = dosage.trim(),
             expiryNotifiedOn = if (expiresOn != item.expiresOn) null else item.expiryNotifiedOn,
         ) ?: CabinetItem(
             id = UUID.randomUUID().toString(), name = name.trim(), form = form,
-            color = DEFAULT_MEDICATION_COLOR, quantity = amount, expiresOn = expiresOn,
+            color = color, quantity = amount, expiresOn = expiresOn,
             notes = notes.trim(), dosage = dosage.trim(), createdAt = now,
         )
         ui.update(R.string.cabinet_saved) {
@@ -165,7 +171,7 @@ fun CabinetEditorScreen(
         val current = item ?: return
         val amount = parsedQuantity ?: return
         val medication = Medication(
-            id = UUID.randomUUID().toString(), name = name.trim(), form = form, color = current.color,
+            id = UUID.randomUUID().toString(), name = name.trim(), form = form, color = color,
             notes = listOf(dosage.trim(), notes.trim()).filter { it.isNotEmpty() }.joinToString("\\n"), stockEnabled = amount > 0, stock = 0,
         )
         ui.update(R.string.cabinet_promoted) {
@@ -195,6 +201,15 @@ fun CabinetEditorScreen(
                             label = { Text(stringResource(formLabel(candidate))) },
                         )
                     }
+                }
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { appearance = true },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FormIcon(form, color, 36, cornerRadius = 11.dp, iconShape = form.defaultIcon)
+                    Text(stringResource(R.string.med_appearance), Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(medicationColorLabel(color)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 MedicationField(
                     quantity,
@@ -256,6 +271,8 @@ fun CabinetEditorScreen(
             pickingDate = false
         }
     }
+    if (appearance) MedicationAppearanceSheet(name, form.defaultIcon, color, { appearance = false },
+        onApply = { _, picked -> color = picked; appearance = false }, showShapes = false)
     if (deleteDialog && item != null) {
         AlertDialog(
             onDismissRequest = { deleteDialog = false },
