@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.1 · 2026-12-14
+
+- Compact the intake cards and align the calendar and navigation type with the design.
+- Soften the shading of the medicine icons.
+- Choose a colour for a cabinet item in its editor; the colour is kept when the item becomes a medication.
+
+### Русский
+
+- Карточки приёма стали компактнее, типографика календаря и навигации приведена к дизайну.
+- Мягче объём и блики иконок лекарств.
+- В редакторе аптечки можно выбрать цвет записи, он сохраняется при переносе в лекарства.
+
 ## 1.3.0 · 2026-12-14
 
 - Redesign every screen and the home widget around the Quiet Forest design: full-bleed forest headers, segmented day progress, compact navigation, and consistent cards and typography.
