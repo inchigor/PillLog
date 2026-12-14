@@ -4,7 +4,6 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.LaunchedEffect
@@ -23,9 +22,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -51,6 +52,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 fun weekStart(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
@@ -130,6 +132,42 @@ private fun Modifier.calendarGestures(
         }
 }
 
+/** On small screens pan whole days, keeping the selected date in view and touch targets intact. */
+@Composable
+internal fun WeekColumns(
+    selectedIndex: Int, modifier: Modifier, content: @Composable (Modifier, ScrollState) -> Unit,
+) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val density = LocalDensity.current
+        val minimum = maxOf(48.dp, with(density) { 27.sp.toDp() })
+        // Use the side insets for dates before making a week scrollable.
+        val inset = if (maxWidth >= minimum * 7) ((maxWidth - minimum * 7) / 2).coerceAtMost(5.dp) else 12.dp
+        val available = (maxWidth - inset * 2).coerceAtLeast(0.dp)
+        val visible = (available / minimum).toInt().coerceIn(1, 7)
+        val cell = available / visible
+        val scroll = rememberScrollState()
+        LaunchedEffect(selectedIndex, visible, cell) {
+            val step = with(density) { cell.toPx() }
+            val first = (selectedIndex - visible / 2).coerceIn(0, 7 - visible)
+            scroll.scrollTo((first * step).roundToInt())
+            if (visible < 7 && step > 0) {
+                snapshotFlow { scroll.isScrollInProgress }.collect { moving ->
+                    if (!moving) {
+                        val nearest = (scroll.value / step).roundToInt()
+                        val target = (nearest * step).roundToInt().coerceAtMost(scroll.maxValue)
+                        if (target != scroll.value) scroll.scrollTo(target)
+                    }
+                }
+            }
+        }
+        content(Modifier.padding(horizontal = inset).horizontalScroll(scroll, enabled = visible < 7).width(cell * 7), scroll)
+        if (scroll.canScrollBackward) Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null,
+            Modifier.align(Alignment.CenterStart).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (scroll.canScrollForward) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+            Modifier.align(Alignment.CenterEnd).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 @Composable
 fun CalendarCard(
     day: LocalDate,
@@ -167,75 +205,62 @@ fun CalendarCard(
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.next))
             }
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-            val density = LocalDensity.current
-            val cellWidth = maxOf(forest.target, with(density) { 27.sp.toDp() })
-            val width = maxOf(maxWidth, cellWidth * 7 + 10.dp)
-            val scroll = rememberScrollState()
-            LaunchedEffect(day, width, maxWidth) {
-                val index = ((day.toEpochDay() - start.toEpochDay()) % 7).toInt()
-                scroll.scrollTo(with(density) { (cellWidth * (index + .5f) + 5.dp - maxWidth / 2).roundToPx() }.coerceAtLeast(0))
-            }
+        val index = ((day.toEpochDay() - start.toEpochDay()) % 7).toInt()
+        WeekColumns(index, Modifier.padding(vertical = 5.dp)) { weekLayout, scroll ->
             Column(
-                Modifier.horizontalScroll(scroll, enabled = width > maxWidth).width(width)
+                weekLayout
                     .calendarGestures(previous, following, monthly, onDay, onExpand, scroll)
             ) {
-                if (!compact) Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp)) {
+                if (!compact) Row(Modifier.fillMaxWidth()) {
                     DayOfWeek.entries.forEach {
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                             Text(weekdayLabel(it),
-                                style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                style = MaterialTheme.typography.labelSmall, fontSize = 12.sp, maxLines = 1,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
-                Column(Modifier.padding(horizontal = 5.dp)) {
-                    repeat(weeks) { week ->
-                        Row(Modifier.fillMaxWidth()) {
-                            repeat(7) { offset ->
-                                val cell = start.plusDays((week * 7 + offset).toLong())
-                                val active = cell == day
-                                val outside = monthly && YearMonth.from(cell) != currentMonth
-                                val counts = rows[cell.toEpochDay()].orEmpty().groupingBy { it.status(clock) }.eachCount()
-                                val statusDescription = stringResource(R.string.matrix_cell, localDate(cell).trimEnd('.'),
-                                    counts[EventStatus.TAKEN] ?: 0, counts[EventStatus.SKIPPED] ?: 0,
-                                    counts[EventStatus.UNCONFIRMED] ?: 0, counts[EventStatus.SCHEDULED] ?: 0)
-                                val description = if (cell == today) {
-                                    stringResource(R.string.calendar_today_description, statusDescription)
-                                } else statusDescription
-                                val foreground = when {
-                                    active -> MaterialTheme.colorScheme.onPrimary
-                                    cell == today -> MaterialTheme.colorScheme.primary
-                                    outside -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    else -> MaterialTheme.colorScheme.onSurface
+                repeat(weeks) { week ->
+                    Row(Modifier.fillMaxWidth()) {
+                        repeat(7) { offset ->
+                            val cell = start.plusDays((week * 7 + offset).toLong())
+                            val active = cell == day
+                            val outside = monthly && YearMonth.from(cell) != currentMonth
+                            val counts = rows[cell.toEpochDay()].orEmpty().groupingBy { it.status(clock) }.eachCount()
+                            val statusDescription = stringResource(R.string.matrix_cell, localDate(cell).trimEnd('.'),
+                                counts[EventStatus.TAKEN] ?: 0, counts[EventStatus.SKIPPED] ?: 0,
+                                counts[EventStatus.UNCONFIRMED] ?: 0, counts[EventStatus.SCHEDULED] ?: 0)
+                            val description = if (cell == today) {
+                                stringResource(R.string.calendar_today_description, statusDescription)
+                            } else statusDescription
+                            val foreground = when {
+                                active -> MaterialTheme.colorScheme.onPrimary
+                                cell == today -> MaterialTheme.colorScheme.primary
+                                outside -> MaterialTheme.colorScheme.onSurfaceVariant
+                                else -> MaterialTheme.colorScheme.onSurface
+                            }
+                            Column(
+                                Modifier.weight(1f)
+                                    .clip(RoundedCornerShape(17.dp))
+                                    .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                    .then(if (cell == today) {
+                                        Modifier.border(LocalForest.current.stroke, MaterialTheme.colorScheme.primary, RoundedCornerShape(17.dp))
+                                    } else Modifier)
+                                    .selectable(active, role = Role.Button, enabled = cell.year in 1900..9999) { onDay(cell) }
+                                    .semantics { contentDescription = description }
+                                    .heightIn(min = LocalForest.current.target).padding(vertical = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                if (compact) {
+                                    Text(weekdayLabel(cell.dayOfWeek),
+                                        style = MaterialTheme.typography.labelSmall, fontSize = 12.sp, maxLines = 1, color = foreground)
                                 }
-                                Column(
-                                    Modifier.weight(1f)
-                                        .clip(RoundedCornerShape(17.dp))
-                                        .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
-                                        .then(if (cell == today) {
-                                            Modifier.border(LocalForest.current.stroke, MaterialTheme.colorScheme.primary, RoundedCornerShape(17.dp))
-                                        } else Modifier)
-                                        .selectable(active, role = Role.Button, enabled = cell.year in 1900..9999) { onDay(cell) }
-                                        .semantics { contentDescription = description }
-                                        .heightIn(min = LocalForest.current.target).padding(vertical = 2.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    if (compact) {
-                                        Text(weekdayLabel(cell.dayOfWeek),
-                                            style = MaterialTheme.typography.labelSmall, maxLines = 1, color = foreground)
-                                    }
-                                    Text(cell.dayOfMonth.toString(), color = foreground,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = if (active || cell == today) FontWeight.Bold else FontWeight.Medium)
-                                    Row(Modifier.height(7.dp), horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        EventStatus.entries.filter { it in counts }.forEach {
-                                            Box(Modifier.size(4.dp).background(if (active) foreground else statusColor(it), CircleShape))
-                                        }
-                                    }
-                                }
+                                Text(cell.dayOfMonth.toString(), color = foreground,
+                                    modifier = Modifier.padding(vertical = 2.dp),
+                                    style = MaterialTheme.typography.titleSmall, fontSize = 17.sp,
+                                    fontWeight = if (active || cell == today) FontWeight.Bold else FontWeight.Medium)
+                                StatusDots(counts.keys, active)
                             }
                         }
                     }
@@ -245,28 +270,37 @@ fun CalendarCard(
     }
 }
 
+// The selection reverses the background brightness. Keep the status hues and shapes.
+internal fun ForestTokens.selectedDot(status: EventStatus): Color = when (status) {
+    EventStatus.SCHEDULED -> colors.onPrimary
+    EventStatus.TAKEN -> tone(0xFFA3F1D0, 0xFF155E45)
+    EventStatus.SKIPPED -> tone(0xFFFFC1AA, 0xFF794033)
+    EventStatus.UNCONFIRMED -> tone(0xFFFFD193, 0xFF783D06)
+}
+
+@Composable
+private fun StatusDots(statuses: Set<EventStatus>, active: Boolean) {
+    Row(Modifier.height(11.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        for (status in EventStatus.entries) {
+            if (status !in statuses) continue
+            val color = if (active) LocalForest.current.selectedDot(status) else statusColor(status)
+            val dot = Modifier.size(6.dp)
+            Box(when (status) {
+                EventStatus.SCHEDULED -> dot.border(1.dp, color, CircleShape)
+                EventStatus.TAKEN -> dot.background(color, CircleShape)
+                EventStatus.SKIPPED -> dot.background(color)
+                EventStatus.UNCONFIRMED -> dot.rotate(45f).background(color)
+            })
+        }
+    }
+}
+
 @Composable
 internal fun weekdayLabel(day: DayOfWeek): String {
     val locale = locale()
     return day.getDisplayName(TextStyle.SHORT_STANDALONE, locale).trimEnd('.').take(2)
         .replaceFirstChar { it.titlecase(locale) }
-}
-
-@Composable
-internal fun CalendarHandle(monthly: Boolean, onExpand: (Boolean) -> Unit) {
-    val handleLabel = stringResource(if (monthly) R.string.calendar_collapse else R.string.calendar_expand)
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.size(width = 96.dp, height = LocalForest.current.target)
-                .clip(RoundedCornerShape(16.dp))
-                .clickable(role = Role.Button, onClickLabel = handleLabel) { onExpand(!monthly) }
-                .semantics { contentDescription = handleLabel },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(Modifier.size(width = 32.dp, height = 4.dp)
-                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .45f), CircleShape))
-        }
-    }
 }
 
 @Composable

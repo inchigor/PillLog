@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pilllog.app.R
 import com.pilllog.app.data.CabinetItem
@@ -87,8 +86,7 @@ private fun CabinetCard(item: CabinetItem, today: LocalDate, onOpen: () -> Unit)
                     Text(item.name, style = MaterialTheme.typography.titleMedium)
                     if (item.dosage.isNotBlank()) {
                         Text(item.dosage, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(
                         if (item.quantity > 0) displayAmount(item.form, item.quantity)
@@ -104,7 +102,7 @@ private fun CabinetCard(item: CabinetItem, today: LocalDate, onOpen: () -> Unit)
             Text(label, style = MaterialTheme.typography.labelMedium, color = color)
             if (item.notes.isNotBlank()) {
                 Text(item.notes, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

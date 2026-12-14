@@ -7,7 +7,10 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -18,11 +21,14 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.Toast
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withClip
 import androidx.core.net.toUri
 import androidx.room.withTransaction
 import com.pilllog.app.MainActivity
 import com.pilllog.app.PillLogApplication
 import com.pilllog.app.R
+import com.pilllog.app.Readability
 import com.pilllog.app.TodayRequest
 import com.pilllog.app.data.Event
 import com.pilllog.app.data.EventMark
@@ -33,6 +39,7 @@ import com.pilllog.app.data.PillRepository
 import com.pilllog.app.data.localDateTime
 import com.pilllog.app.ui.formLabel
 import com.pilllog.app.ui.localTime
+import com.pilllog.app.ui.progressSegments
 import com.pilllog.app.ui.stockAmount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +82,31 @@ internal fun widgetProgress(rows: List<DayEntry>) = WidgetProgress(
     rows.count { it.mark?.kind == MarkKind.SKIPPED },
     rows.size,
 )
+
+// A small, density-independent strip keeps even responsive RemoteViews well below host limits.
+private fun WidgetProgress.strip(widthDp: Int, color: Int): Bitmap {
+    val count = progressSegments(total)
+    val progress = taken.toFloat() / total * count
+    val strip = createBitmap((widthDp.coerceIn(130, 660) - 32) * 2, 12)
+    val canvas = Canvas(strip)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+    val gap = minOf(8f, strip.width / (count * 3f))
+    val step = (strip.width + gap) / count
+    repeat(count) { i ->
+        val left = i * step
+        val right = left + step - gap
+        val fraction = (progress - i).coerceIn(0f, 1f)
+        paint.alpha = if (fraction == 1f) 255 else 46
+        canvas.drawRoundRect(left, 0f, right, 12f, 6f, 6f, paint)
+        if (fraction > 0f && fraction < 1f) {
+            canvas.withClip(left, 0f, left + fraction * (right - left), 12f) {
+                paint.alpha = 255
+                drawRoundRect(left, 0f, right, 12f, 6f, 6f, paint)
+            }
+        }
+    }
+    return strip
+}
 
 internal suspend fun PillRepository.confirmWidgetIntake(token: String, lockEnabled: () -> Boolean?): EventMark? =
     database.withTransaction {
@@ -274,7 +306,7 @@ open class IntakeWidget : AppWidgetProvider() {
             width: Int, height: Int, exact: Boolean = false, render: (Int, Int) -> RemoteViews,
         ): RemoteViews {
             if (Build.VERSION.SDK_INT < 31 || exact) return render(width, height)
-            val widths = listOf(180, 215, 270, 315, 360)
+            val widths = if (height == 56) listOf(180, 215, 270, 315, 360) else listOf(130, 180, 240, 300, 360)
             val heights = if (height == 56) listOf(56) else listOf(110, 150, LARGE_HEIGHT)
             val layouts = mutableMapOf<SizeF, RemoteViews>()
             for (w in widths) for (h in heights) {
@@ -317,17 +349,14 @@ open class IntakeWidget : AppWidgetProvider() {
                 setViewVisibility(R.id.widget_progress_group, if (summary == null) View.GONE else View.VISIBLE)
                 setTextViewText(R.id.widget_progress_label, progressLabel)
                 setTextColor(R.id.widget_progress_label, palette.secondaryText)
-                setInt(R.id.widget_progress_track, "setColorFilter", palette.primary)
-                setInt(R.id.widget_progress_bar, "setColorFilter", palette.primary)
-                setInt(R.id.widget_progress_bar, "setImageLevel", summary?.let { 10000 * it.taken / it.total } ?: 0)
+                if (summary == null) setImageViewResource(R.id.widget_progress_bar, 0)
+                else setImageViewBitmap(R.id.widget_progress_bar, summary.strip(widthDp, palette.primary))
                 setTextViewText(R.id.widget_next, nextText.orEmpty())
                 setTextColor(R.id.widget_next, palette.secondaryText)
                 setInt(R.id.widget_forest, "setColorFilter", palette.primary)
                 setInt(R.id.widget_forest, "setImageAlpha", Color.alpha(palette.background))
                 setInt(R.id.widget_rule, "setBackgroundColor", (palette.primary and 0x00FFFFFF) or 0x38000000)
                 setViewVisibility(R.id.widget_rule, if (next == null) View.GONE else View.VISIBLE)
-                setInt(R.id.widget_amount, "setBackgroundResource",
-                    if (palette.dark) R.drawable.widget_amount_background_dark else R.drawable.widget_amount_background)
                 setViewVisibility(R.id.widget_next, if (next == null) View.GONE else View.VISIBLE)
                 setViewVisibility(R.id.widget_header, if (event == null && taken == null) View.GONE else View.VISIBLE)
                 setViewVisibility(R.id.widget_details, if (locked && event != null) View.GONE else View.VISIBLE)
@@ -432,7 +461,7 @@ open class IntakeWidget : AppWidgetProvider() {
             val metrics = resources.displayMetrics
             // Some hosts report the landscape maximum even on a portrait home screen.
             val screen = resources.configuration.screenWidthDp
-            val width = (if (widthDp > screen) screen * 9 / 10 else widthDp).coerceAtLeast(180)
+            val width = (if (widthDp > screen) screen * 9 / 10 else widthDp).coerceAtLeast(130)
             val scale = widgetSizeScale(heightDp, width) * settings.textSize.scale
             fun requested(sp: Float) =
                 TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp * scale, metrics) / metrics.density
@@ -457,17 +486,31 @@ open class IntakeWidget : AppWidgetProvider() {
             size(R.id.widget_name, if (empty) minOf(name, content / 10, 26f) else name)
             size(R.id.widget_amount, minOf(name * 0.62f, (content * 0.6f - 14) / units(labels.amount)))
 
-            val clockWidth = (content - 4) * if (labels.action.isEmpty()) 0.61f else 0.65f
-            val time = minOf(name * 0.76f, (header - 10) / line,
+            // The header reserves 49dp for the button and 57dp for the clock at 130dp.
+            val extra = content - 110f
+            val buttonWidth = 49f + extra * if (labels.action.isEmpty()) 40f / 105f else .35f
+            val clockWidth = content - 4f - buttonWidth
+            val stacked = width < 180
+            setViewVisibility(R.id.widget_day, if (stacked) View.GONE else View.VISIBLE)
+            setInt(R.id.widget_time, "setMaxLines", if (stacked) 2 else 1)
+            if (stacked && !empty) {
+                setTextViewText(R.id.widget_time, context.getString(R.string.widget_date_time, labels.day, labels.time))
+            }
+            val padding = ((if (stacked) 2 else 8) * metrics.density + .5f).toInt()
+            val vertical = (4 * metrics.density + .5f).toInt()
+            setViewPadding(R.id.widget_time, padding, vertical, padding, vertical)
+            val time = if (stacked) minOf(name * .9f, (header - 10) / (2 * line),
+                (clockWidth - 14) / maxOf(units(labels.day), units(labels.time)))
+            else minOf(name * 0.76f, (header - 10) / line,
                 (clockWidth - 26) / (units(labels.time) + 0.82f * units(labels.day)))
             size(R.id.widget_time, time)
             size(R.id.widget_day, time * 0.82f)
-            size(R.id.widget_undo, minOf(name * 0.58f, (content * 0.38f - 7) / units(context.getString(R.string.undo))))
+            size(R.id.widget_undo, minOf(name * 0.7f, (buttonWidth - 5) / units(context.getString(R.string.undo))))
             val actionLabel = if (width >= 260 && labels.action == context.getString(R.string.widget_take))
                 "✓ ${labels.action}" else labels.action
             setTextViewText(R.id.widget_action, actionLabel)
             val action = minOf(name * 0.58f, (header - 26) / line,
-                ((content - 4) * 0.35f - 8) / units(actionLabel))
+                (buttonWidth - 8) / units(actionLabel))
 
             paint.typeface = Typeface.DEFAULT
             // Reserve room for the localized date/time and the start of the following name.
@@ -483,11 +526,26 @@ open class IntakeWidget : AppWidgetProvider() {
 
         private fun RemoteViews.configureRoot(open: PendingIntent?, palette: WidgetPalette) {
             setOnClickPendingIntent(R.id.widget_root, open)
-            // Keep the gradient on its own layer so opacity never affects text or controls.
-            setImageViewResource(R.id.widget_background,
-                if (palette.dark) R.drawable.widget_background_dark else R.drawable.widget_background)
-            setInt(R.id.widget_time, "setBackgroundResource",
-                if (palette.dark) R.drawable.widget_time_dark else R.drawable.widget_time)
+            // Tint only the image layer so the opacity slider never fades controls.
+            setInt(R.id.widget_background, "setColorFilter", palette.background or Color.BLACK)
+            fun tint(id: Int, shape: Int, color: Int) {
+                if (Build.VERSION.SDK_INT >= 31) {
+                    setInt(id, "setBackgroundResource", shape)
+                    setColorStateList(id, "setBackgroundTintList", ColorStateList.valueOf(color))
+                } else if (palette.mode == Readability.NORMAL) {
+                    setInt(id, "setBackgroundResource", shape)
+                } else {
+                    // Older RemoteViews cannot tint a background drawable.
+                    setInt(id, "setBackgroundColor", color)
+                }
+            }
+            tint(R.id.widget_time, if (palette.dark) R.drawable.widget_time_dark else R.drawable.widget_time,
+                palette.timeBackground)
+            tint(R.id.widget_amount,
+                if (palette.dark) R.drawable.widget_amount_background_dark else R.drawable.widget_amount_background,
+                palette.amountBackground)
+            tint(R.id.widget_action, palette.accentDrawable, palette.primary)
+            tint(R.id.widget_undo, palette.accentDrawable, palette.primary)
             setViewVisibility(R.id.widget_undo, View.GONE)
             setOnClickPendingIntent(R.id.widget_undo, null)
             setContentDescription(R.id.widget_action, "")
@@ -551,7 +609,6 @@ open class IntakeWidget : AppWidgetProvider() {
             setViewVisibility(R.id.widget_action, View.GONE)
             setOnClickPendingIntent(R.id.widget_action, null)
             if (taken.undoToken.isNotEmpty()) {
-                setInt(R.id.widget_undo, "setBackgroundResource", palette.accentDrawable)
                 setTextColor(R.id.widget_undo, palette.onPrimary)
                 setViewVisibility(R.id.widget_undo, View.VISIBLE)
                 setOnClickPendingIntent(R.id.widget_undo, PendingIntent.getBroadcast(context, 0,
@@ -590,7 +647,6 @@ open class IntakeWidget : AppWidgetProvider() {
                 else context.getString(R.string.widget_description, whenText, name, amount))
 
             val confirm = !locked && date == today
-            setInt(R.id.widget_action, "setBackgroundResource", palette.accentDrawable)
             setTextColor(R.id.widget_action, palette.onPrimary)
             if (confirm) {
                 setViewVisibility(R.id.widget_action, View.VISIBLE)

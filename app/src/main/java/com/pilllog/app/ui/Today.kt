@@ -1,12 +1,5 @@
 package com.pilllog.app.ui
 
-import android.content.Context
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
-import android.os.VibrationEffect
-import android.os.Vibrator
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -53,9 +46,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pilllog.app.R
 import com.pilllog.app.TodayRequest
 import com.pilllog.app.data.*
@@ -72,13 +62,13 @@ internal fun todayGroups(rows: List<DayEntry>) =
     rows.groupBy { it.event.minute }.toSortedMap()
 
 @Composable
-fun TodayScreen(
+internal fun TodayScreen(
     ui: UiActions, day: LocalDate, today: LocalDate, clock: Long, meds: List<Medication>,
     onDay: (LocalDate) -> Unit, onAdd: () -> Unit, reminderRequest: ReminderGroupRequest? = null,
     todayRequest: TodayRequest? = null,
     onTodayRequestHandled: (TodayRequest) -> Unit = {},
     onReminderRequestHandled: (ReminderGroupRequest) -> Unit = {},
-    header: ForestActions,
+    header: ForestActions, snow: Snowfall?,
 ) {
     var periodStart by rememberSaveable { mutableLongStateOf(centeredWeekStart(day).toEpochDay()) }
     val previousFirst = LocalDate.ofEpochDay(periodStart)
@@ -94,60 +84,6 @@ fun TodayScreen(
     } else emptyMap()
     val rows = days[day.toEpochDay()].orEmpty()
     val haptic = LocalHapticFeedback.current
-    val snowEnabled by ui.app.seasonalSnow.enabled.collectAsStateWithLifecycle(false)
-    val appContext = LocalContext.current
-    var snowSinceMs by remember { mutableStateOf(0L) }
-    var resumed by remember { mutableStateOf(true) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumed = true }
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { resumed = false }
-    DisposableEffect(snowEnabled, resumed) {
-        if (!snowEnabled || !resumed) {
-            onDispose { }
-        } else {
-            val manager = appContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-            val sensor = manager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-            val vibrator = appContext.getSystemService(Vibrator::class.java)
-            var lastShake = 0L
-            var gravityX = 0f
-            var gravityY = 0f
-            var gravityZ = 9.8f
-            var primed = false
-            val listener = object : SensorEventListener {
-                override fun onSensorChanged(event: SensorEvent) {
-                    val now = System.currentTimeMillis()
-                    val x = event.values[0]
-                    val y = event.values[1]
-                    val z = event.values[2]
-                    if (!primed) {
-                        gravityX = x
-                        gravityY = y
-                        gravityZ = z
-                        primed = true
-                        return
-                    }
-                    // Low-pass gravity, then the linear part left over by a shake.
-                    gravityX = gravityX * .8f + x * .2f
-                    gravityY = gravityY * .8f + y * .2f
-                    gravityZ = gravityZ * .8f + z * .2f
-                    val lx = x - gravityX
-                    val ly = y - gravityY
-                    val lz = z - gravityZ
-                    val linear = kotlin.math.sqrt((lx * lx + ly * ly + lz * lz).toDouble()).toFloat()
-                    if (linear > 7f && now - lastShake > 900) {
-                        lastShake = now
-                        snowSinceMs = now
-                        vibrator?.vibrate(VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE))
-                    }
-                }
-
-                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
-            }
-            if (manager != null && sensor != null) {
-                manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
-            }
-            onDispose { manager?.unregisterListener(listener) }
-        }
-    }
     var working by remember(day) { mutableStateOf(emptySet<String>()) }
     var detail by remember(day) { mutableStateOf<String?>(null) }
     var adHoc by remember(day) { mutableStateOf(false) }
@@ -215,24 +151,23 @@ fun TodayScreen(
     }?.value?.filter { it.mark == null && it.event.id !in working }?.map { it.event }.orEmpty()
 
     val forest = LocalForest.current
-    ForestList(state = listState, spacing = 0.dp,
-        snowBurstMs = if (snowEnabled && animationsEnabled()) snowSinceMs else -1L) {
+    ForestList(state = listState, spacing = 0.dp) {
         item("calendar") {
             val landscape = !monthExpanded && !largeText()
             Box(Modifier.fillMaxWidth()) {
                 if (landscape) ForestBackdrop(Modifier.matchParentSize(), tall = true, level = dayLevel)
-                Column {
+                Column(Modifier.snowfall(if (landscape) snow else null)) {
                     ForestTitle(if (day == today) stringResource(R.string.today) else compactDateLabel(day, today), header,
                         if (day == today) fullDateLabel(day) else null,
-                        onToday = if (day == today) null else { { onDay(today) } })
+                        onToday = if (day == today) null else { { onDay(today) } },
+                        monthExpanded = monthExpanded, onToggleMonth = { monthExpanded = !monthExpanded })
                     Spacer(Modifier.height(16.dp))
                     CalendarCard(day, today, monthExpanded, clock, days + monthDays, onDay, first,
                         onExpand = { monthExpanded = it }, landscape = landscape)
-                    if (!landscape) CalendarHandle(monthExpanded) { monthExpanded = it }
-                    Box {
+                    if (!landscape) Spacer(Modifier.height(12.dp))
+                    Box(Modifier.snowfall(if (landscape) snow else null, landscape = true)) {
                         if (rows.isNotEmpty()) ForestDayProgress(takenCount, rows.size, dayLevel, landscape)
                         else if (landscape) Spacer(Modifier.fillMaxWidth().height(148.dp))
-                        if (landscape) CalendarHandle(false) { monthExpanded = it }
                     }
                 }
             }
@@ -243,30 +178,46 @@ fun TodayScreen(
         if (day.toEpochDay() in days && rows.isEmpty()) {
             item("empty") {
                 GroupCard(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
-                    EmptyState(stringResource(R.string.day_empty), stringResource(R.string.day_empty_body),
-                        when {
-                            showAdHoc -> stringResource(R.string.adhoc_title)
-                            meds.none { !it.archived } -> stringResource(R.string.add_first)
-                            else -> null
-                        }, if (showAdHoc) { { adHoc = true } } else onAdd)
+                    Box(Modifier.snowfall(snow)) {
+                        EmptyState(stringResource(R.string.day_empty), stringResource(R.string.day_empty_body),
+                            when {
+                                showAdHoc -> stringResource(R.string.adhoc_title)
+                                meds.none { !it.archived } -> stringResource(R.string.add_first)
+                                else -> null
+                            }, if (showAdHoc) { { adHoc = true } } else onAdd)
+                    }
                 }
             }
         }
         if (rows.isNotEmpty()) item("schedule") {
-            Column(Modifier.padding(horizontal = 21.dp, vertical = 5.dp)) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.schedule), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            val title = stringResource(R.string.schedule)
+            val count = rows.size.toString()
+            val markAll = stringResource(R.string.confirm_all)
+            val type = MaterialTheme.typography
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp)) {
+                val hasGroup = confirmAllEvents.size > 1
+                val addWidth = if (showAdHoc) forest.target else 0.dp
+                val split = hasGroup && textWidth(title, type.titleLarge) + textWidth(count, type.labelMedium) +
+                    textWidth(markAll, type.labelLarge) + addWidth + 64.dp > maxWidth
+                val actions: @Composable RowScope.() -> Unit = {
+                    if (hasGroup) FilledTonalButton(
+                        onClick = { confirm(confirmAllEvents) },
+                        modifier = if (split) Modifier.weight(1f) else Modifier,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) { Text(markAll, textAlign = TextAlign.Center) }
                     if (showAdHoc) IconButton(onClick = { adHoc = true }) {
                         Icon(Icons.Default.Add, stringResource(R.string.adhoc_title), tint = forest.colors.primary)
                     }
-                    Text(rows.size.toString(), Modifier.background(forest.colors.primary.copy(.10f), CircleShape)
-                        .padding(horizontal = 11.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelMedium, color = forest.colors.primary)
                 }
-                if (confirmAllEvents.size > 1) {
-                    FilledTonalButton(onClick = { confirm(confirmAllEvents) }, modifier = Modifier.align(Alignment.End)) {
-                        Text(stringResource(R.string.confirm_all))
+                Column {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, Modifier.weight(1f), style = type.titleLarge)
+                        if (!split) actions()
+                        Text(count, Modifier.background(forest.colors.primary.copy(.10f), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = type.labelMedium, color = forest.colors.primary)
                     }
+                    if (split) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, content = actions)
                 }
             }
         }
@@ -274,8 +225,8 @@ fun TodayScreen(
             group.forEach { row ->
                 item(key = row.event.id) {
                     val id = row.event.id
-                    TodayEventRow(row, clock,
-                        next = minute == nextMinute && row.mark == null,
+                    TodayEventRow(row, clock, snow,
+                        next = minute == nextMinute && row.mark == null && row == group.firstOrNull { it.mark == null },
                         highlight = highlighted?.group?.minute == minute,
                         enabled = id !in working, onClick = { detail = id },
                         onConfirm = { confirm(listOf(row.event)) },
@@ -303,6 +254,8 @@ fun TodayScreen(
 private fun kotlinx.coroutines.CoroutineScope.launchSafely(job: kotlinx.coroutines.Job, after: () -> Unit) =
     launch { job.join(); after() }
 
+internal fun progressSegments(total: Int) = total.coerceIn(1, 20)
+
 @Composable
 private fun ForestDayProgress(taken: Int, total: Int, level: Float, landscape: Boolean) {
     val forest = LocalForest.current
@@ -323,7 +276,7 @@ private fun ForestDayProgress(taken: Int, total: Int, level: Float, landscape: B
                 style = MaterialTheme.typography.labelLarge, color = Color.White)
         }
         Spacer(Modifier.height(13.dp))
-        val segments = total.coerceIn(1, 20)
+        val segments = progressSegments(total)
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             repeat(segments) { i ->
                 Box(Modifier.weight(1f).height(7.dp).clip(CircleShape).background(Color.White.copy(.27f))) {
@@ -337,7 +290,7 @@ private fun ForestDayProgress(taken: Int, total: Int, level: Float, landscape: B
 
 @Composable
 private fun TodayEventRow(
-    row: DayEntry, clock: Long, enabled: Boolean,
+    row: DayEntry, clock: Long, snow: Snowfall?, enabled: Boolean,
     highlight: Boolean, onClick: () -> Unit, onConfirm: () -> Unit, onUndo: () -> Unit,
     next: Boolean = false,
 ) {
@@ -366,73 +319,109 @@ private fun TodayEventRow(
             .then(if (focus) Modifier.shadow(forest.elevation, MaterialTheme.shapes.large,
                 spotColor = colors.primary.copy(.28f)) else Modifier)) {
         BoxWithConstraints(Modifier.background(Brush.horizontalGradient(listOf(start, colors.surface)))
-            .padding(horizontal = 13.dp)) {
-            val big = largeText() || maxWidth < 320.dp || LocalDensity.current.fontScale > 1.1f && maxWidth < 365.dp
-            val below = big && maxWidth < 340.dp
+            .snowfall(snow).padding(horizontal = 13.dp)) {
+            val type = MaterialTheme.typography
+            val stacked = largeText() || maxWidth < 300.dp
+            val actionLabel = stringResource(if (row.mark != null) R.string.undo else R.string.today_take)
+            val compactAction = stacked && textWidth(statusLabel, type.labelMedium) +
+                textWidth(actionLabel, type.labelMedium) + 72.dp > maxWidth
             val action: @Composable () -> Unit = {
-                if (status != EventStatus.SKIPPED) IntakeAction(event, status,
-                    enabled && (status == EventStatus.TAKEN || event.canConfirmAt(clock, allowEarlyToday = true)),
-                    if (status == EventStatus.TAKEN) onUndo else onConfirm)
+                val marked = row.mark != null
+                IntakeAction(event, status, enabled && (marked || event.canConfirmAt(clock, allowEarlyToday = true)),
+                    label = actionLabel, inline = stacked, compact = compactAction,
+                    action = if (marked) onUndo else onConfirm)
             }
-            Column(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).padding(vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!big) FormIcon(event.form, event.color, 44, iconShape = event.iconShape)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        if (big) Text(time, style = MaterialTheme.typography.labelLarge, color = colors.primary)
-                        Text(event.name, style = MaterialTheme.typography.titleMedium)
-                        if (event.isAdHoc) Text(stringResource(R.string.adhoc_badge),
-                            style = MaterialTheme.typography.labelSmall, color = colors.primary)
-                        Text(displayAmount(event.form, event.quantity), style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            val icon = Modifier.size(15.dp)
-                            when (status) {
-                                EventStatus.TAKEN -> Icon(Icons.Default.Check, null, icon, tint)
-                                EventStatus.SKIPPED -> Icon(Icons.Default.Close, null, icon, tint)
-                                EventStatus.UNCONFIRMED -> Icon(Icons.Default.Warning, null, icon, tint)
-                                EventStatus.SCHEDULED -> Canvas(icon) {
-                                    val stroke = 1.6.dp.toPx()
-                                    drawCircle(tint, center.x - stroke, style = Stroke(stroke))
-                                    drawLine(tint, center, center - Offset(0f, center.y * .55f), stroke)
-                                    drawLine(tint, center, center + Offset(center.x * .4f, center.y * .2f), stroke)
-                                }
-                            }
-                            Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = tint)
+            val amount: @Composable () -> Unit = {
+                Text(displayAmount(event.form, event.quantity), style = type.bodySmall, color = colors.onSurfaceVariant)
+            }
+            val state: @Composable () -> Unit = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    val icon = Modifier.size(15.dp)
+                    when (status) {
+                        EventStatus.TAKEN -> Icon(Icons.Default.Check, null, icon, tint)
+                        EventStatus.SKIPPED -> Icon(Icons.Default.Close, null, icon, tint)
+                        EventStatus.UNCONFIRMED -> Icon(Icons.Default.Warning, null, icon, tint)
+                        EventStatus.SCHEDULED -> Canvas(icon) {
+                            val stroke = 1.6.dp.toPx()
+                            drawCircle(tint, center.x - stroke, style = Stroke(stroke))
+                            drawLine(tint, center, center - Offset(0f, center.y * .55f), stroke)
+                            drawLine(tint, center, center + Offset(center.x * .4f, center.y * .2f), stroke)
                         }
-                        if (next) Text(stringResource(R.string.next_group),
-                            Modifier.background(colors.primaryContainer, RoundedCornerShape(10.dp))
-                                .padding(horizontal = 7.dp, vertical = 3.dp),
-                            style = MaterialTheme.typography.labelMedium, color = colors.onPrimaryContainer)
-                        row.medication?.takeIf { it.stockEnabled }?.let { StockBadge(it) }
                     }
-                    if (!big) Text(time, style = MaterialTheme.typography.labelLarge,
-                        color = if (focus) colors.primary else colors.onSurfaceVariant)
-                    if (!below) Box(Modifier.width(if (big) 142.dp else 88.dp)) { action() }
+                    Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = tint)
                 }
-                if (below && status != EventStatus.SKIPPED) Box(Modifier.padding(bottom = 8.dp)) { action() }
+            }
+            val badges: @Composable () -> Unit = {
+                if (event.isAdHoc) Text(stringResource(R.string.adhoc_badge),
+                    style = type.labelSmall, color = colors.primary)
+                if (next) Text(stringResource(R.string.next_group),
+                    Modifier.background(colors.primaryContainer, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                    style = type.labelMedium, color = colors.onPrimaryContainer)
+                row.medication?.takeIf { it.stockEnabled }?.let { StockBadge(it) }
+            }
+            if (stacked) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FormIcon(event.form, event.color, 36, iconShape = event.iconShape)
+                        Text(event.name, style = type.titleMedium)
+                    }
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        itemVerticalAlignment = Alignment.CenterVertically) {
+                        amount()
+                        Text(time, Modifier.padding(start = 8.dp), style = type.labelLarge, color = colors.primary)
+                    }
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        itemVerticalAlignment = Alignment.CenterVertically) {
+                        state()
+                        action()
+                    }
+                    badges()
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().heightIn(min = 88.dp).padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FormIcon(event.form, event.color, 44, iconShape = event.iconShape)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(event.name, style = type.titleMedium)
+                        amount()
+                        state()
+                        badges()
+                    }
+                    Text(time, style = type.labelLarge, color = if (focus) colors.primary else colors.onSurfaceVariant)
+                    Box(Modifier.width(88.dp)) { action() }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun IntakeAction(event: Event, status: EventStatus, enabled: Boolean, action: () -> Unit) {
-    val undo = status == EventStatus.TAKEN
-    val description = stringResource(if (undo) R.string.undo_named else R.string.confirm_named, event.name)
+private fun IntakeAction(
+    event: Event, status: EventStatus, enabled: Boolean, label: String,
+    inline: Boolean, compact: Boolean, action: () -> Unit,
+) {
+    val undo = status == EventStatus.TAKEN || status == EventStatus.SKIPPED
+    val description = stringResource(when (status) {
+        EventStatus.TAKEN -> R.string.undo_named
+        EventStatus.SKIPPED -> R.string.undo_skip_named
+        else -> R.string.confirm_named
+    }, event.name)
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val motion = animationsEnabled()
     val scale by animateFloatAsState(if (pressed && motion) .88f else 1f,
         if (motion) spring(.72f, 500f) else snap(), label = "intake press")
     val tint = if (status == EventStatus.UNCONFIRMED) warningInk() else MaterialTheme.colorScheme.primary
-    Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp))
+    val modifier = Modifier.sizeIn(minWidth = LocalForest.current.target, minHeight = LocalForest.current.target)
+        .clip(RoundedCornerShape(12.dp))
         .semantics { contentDescription = description }
         .clickable(source, null, enabled = enabled, role = Role.Button, onClick = action)
-        .graphicsLayer { scaleX = scale; scaleY = scale },
-        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        if (!undo) Box(Modifier.size(26.dp).border(if (LocalForest.current.clearBorders) 3.dp else 2.dp, if (enabled) tint else MaterialTheme.colorScheme.outline, CircleShape))
-        if (undo) Canvas(Modifier.size(26.dp)) {
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+    val content: @Composable () -> Unit = {
+        if (!compact && !undo) Box(Modifier.size(26.dp).border(if (LocalForest.current.clearBorders) 3.dp else 2.dp,
+            if (enabled) tint else MaterialTheme.colorScheme.outline, CircleShape))
+        if (!compact && undo) Canvas(Modifier.size(26.dp)) {
             val u = size.width / 22f
             val arrow = Path().apply {
                 moveTo(3 * u, 8 * u)
@@ -445,23 +434,17 @@ private fun IntakeAction(event: Event, status: EventStatus, enabled: Boolean, ac
             }
             drawPath(arrow, tint, style = Stroke(2 * u, cap = StrokeCap.Round))
         }
-        if (status != EventStatus.SCHEDULED || largeText() && enabled) {
-            Text(stringResource(if (undo) R.string.undo else R.string.today_take),
-                style = MaterialTheme.typography.labelMedium, color = tint, textAlign = TextAlign.Center)
-        }
+        Text(label, style = MaterialTheme.typography.labelMedium,
+            color = if (enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center)
     }
-}
-
-@Composable
-fun StockLabel(med: Medication?) {
-    if (med == null) return
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
-    if (!med.stockEnabled) {
-        Text(stringResource(R.string.stock_off), style = MaterialTheme.typography.bodySmall, color = color)
+    if (inline) {
+        Row(modifier.background(if (compact) tint.copy(alpha = .08f) else Color.Transparent)
+            .padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) { content() }
     } else {
-        val low = med.threshold?.let { med.stock <= it } == true
-        Text(stringResource(if (low) R.string.stock_low else R.string.stock_value, formattedQuantity(med.stock)),
-            style = MaterialTheme.typography.bodySmall, color = if (low) warningInk() else color)
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally) { content() }
     }
 }
 

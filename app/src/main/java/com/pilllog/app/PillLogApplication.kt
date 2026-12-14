@@ -57,12 +57,16 @@ internal class ReadabilitySettings(private val store: DataStore<Preferences>) {
         DisplayOptions(it[bold] ?: false, it[borders] ?: false, it[motion] ?: true)
     }.catch { if (it is IOException) emit(DisplayOptions()) else throw it }
 
-    suspend fun save(options: DisplayOptions) {
-        store.edit {
-            it[bold] = options.bold
-            it[borders] = options.borders
-            it[motion] = options.motion
-        }
+    suspend fun setBold(value: Boolean) {
+        store.edit { it[bold] = value }
+    }
+
+    suspend fun setBorders(value: Boolean) {
+        store.edit { it[borders] = value }
+    }
+
+    suspend fun setMotion(value: Boolean) {
+        store.edit { it[motion] = value }
     }
 
     val mode = store.data.map { prefs ->

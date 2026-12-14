@@ -1,20 +1,27 @@
 package com.pilllog.app.ui
 
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.SystemClock
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import android.os.VibrationEffect
+import android.os.Vibrator
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlin.math.*
 import kotlin.random.Random
 import kotlinx.coroutines.delay
@@ -22,7 +29,7 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun ForestBackdrop(modifier: Modifier, tall: Boolean, level: Float = .4f) {
     val winter = LocalForest.current.winter
-    ForestLandscape(modifier.clipToBounds(), level, tall, winter)
+    ForestLandscape(modifier.graphicsLayer { clip = true }, level, tall, winter)
     if (winter) WinterSky(modifier.clipToBounds(), animationsEnabled())
 }
 
@@ -94,8 +101,6 @@ private fun ForestLandscape(
     }
 }
 
-private data class Flake(val x: Float, val y: Float, val speed: Float, val radius: Float)
-
 @Composable
 private fun WinterSky(modifier: Modifier, enabled: Boolean) {
     val forest = LocalForest.current
@@ -109,7 +114,7 @@ private fun WinterSky(modifier: Modifier, enabled: Boolean) {
         }
     }
     Canvas(modifier) {
-        val t = if (enabled) (clock.longValue % 120_000L) / 1000f else 0f
+        val t = if (enabled) clock.longValue / 1000.0 else 0.0
         val w = size.width
         val h = size.height
         val p = sin(t * PI / 8).toFloat()
@@ -119,66 +124,133 @@ private fun WinterSky(modifier: Modifier, enabled: Boolean) {
     }
 }
 
-/** Full-screen falling snow. A shake burst lifts every flake across the whole area. */
 @Composable
-internal fun Modifier.snowfall(burstMs: Long = -1L): Modifier {
-    val transition = rememberInfiniteTransition(label = "snowfall")
-    val snowfall by transition.animateFloat(
-        0f, 120f, infiniteRepeatable(tween(120_000, easing = LinearEasing)), label = "snow time",
-    )
-    val flakes = remember {
-        val seed = Random(72)
-        List(88) {
-            Flake(seed.nextFloat(), seed.nextFloat(), .035f + seed.nextFloat() * .058f, .65f + seed.nextFloat() * 1.5f)
+internal fun rememberSnowfall(): Snowfall? {
+    val window = LocalWindowInfo.current
+    if (!LocalForest.current.winter || !animationsEnabled() || !window.isWindowFocused) return null
+    val bounds = window.containerSize
+    if (bounds.width < 4 || bounds.height < 4) return null
+
+    val context = LocalContext.current
+    val snow = remember { Snowfall() }
+    var resumed by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(context, window, snow) {
+        resumed = true
+        val manager = context.getSystemService(SensorManager::class.java)
+        val sensor = manager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val vibrator = context.getSystemService(Vibrator::class.java)
+        var gravityX = 0f
+        var gravityY = 0f
+        var gravityZ = 9.8f
+        var primed = false
+        // One jolt is a phone put down or a bump; three in under a second is a deliberate shake.
+        val peaks = ArrayDeque<Long>()
+        var lastPeak = -1000L
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                if (!resumed || !window.isWindowFocused) return
+                val now = SystemClock.elapsedRealtime()
+                val x = event.values[0]
+                val y = event.values[1]
+                val z = event.values[2]
+                if (!primed) {
+                    gravityX = x
+                    gravityY = y
+                    gravityZ = z
+                    primed = true
+                    return
+                }
+                // Low-pass gravity, then the linear part left over by a shake.
+                gravityX = gravityX * .8f + x * .2f
+                gravityY = gravityY * .8f + y * .2f
+                gravityZ = gravityZ * .8f + z * .2f
+                val lx = x - gravityX
+                val ly = y - gravityY
+                val lz = z - gravityZ
+                val linearSquared = lx * lx + ly * ly + lz * lz
+                val linear = sqrt(linearSquared)
+                if (linear > 7f && now - lastPeak >= 70L) {
+                    lastPeak = now
+                    while (peaks.isNotEmpty() && now - peaks.first() > 900L) peaks.removeFirst()
+                    peaks.addLast(now)
+                    if (peaks.size >= 3 && now - snow.burstMs > 900L) {
+                        peaks.clear()
+                        snow.burstMs = now
+                        snow.stir(lx, ly, (linear / 7f).coerceIn(1f, 3f))
+                        vibrator?.vibrate(VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE))
+                    }
+                }
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+        if (manager != null && sensor != null) {
+            manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+        }
+        onPauseOrDispose {
+            resumed = false
+            manager?.unregisterListener(listener)
         }
     }
-    return drawWithContent {
-        drawContent()
-        val seconds = snowfall % 120f
-        // The infinite transition redraws every frame, so the wall clock is exact here.
-        // burstMs comes from the sensor thread and uses the same clock.
-        val age = if (burstMs > 0L) (System.currentTimeMillis() - burstMs).coerceAtLeast(0L) / 1000f else 99f
-        // Quick whirl, then a long settle so the snow drifts down instead of snapping back.
-        val lift = when {
-            age !in 0f..7f -> 0f
-            age < .6f -> sin(PI / 2 * age / .6f).toFloat()
-            else -> cos(PI / 2 * (age - .6f) / 6.4f).toFloat()
-        }
-        val w = size.width
-        val h = size.height
-        val swirl = lift * 1.2f
-        val cosSwirl = cos(swirl)
-        val sinSwirl = sin(swirl)
-        flakes.forEach { f ->
-            val fall = (f.y + seconds * f.speed) % 1f
-            val drift = w * f.x + sin(seconds * .9f + f.y * 40) * w * .017f
-            val normalY = h * (.02f + .98f * fall)
-            var x = drift
-            var y = normalY
-            if (lift > 0f) {
-                // Blizzard: whirl the field around the centre, press it into the walls of the
-                // "jar", then let it settle back slowly.
-                val cx = w * .5f
-                val cy = h * .45f
-                val dx = (drift - cx) * (1f + lift * .22f)
-                val dy = (normalY - cy) * (1f + lift * .22f)
-                val whirlX = cx + dx * cosSwirl - dy * sinSwirl
-                val whirlY = cy + dx * sinSwirl + dy * cosSwirl
-                val k = lift.coerceIn(0f, 1f)
-                val pinnedX = whirlX.coerceIn(2f, w - 2f)
-                val pinnedY = whirlY.coerceIn(2f, h - 2f)
-                x = drift + (pinnedX - drift) * k
-                y = normalY + (pinnedY - normalY) * k
+    if (!resumed) return null
+    LaunchedEffect(snow, bounds) {
+        while (true) withFrameNanos { snow.advance(SystemClock.elapsedRealtime(), bounds) }
+    }
+    return snow
+}
+
+/** Compute one field in window coordinates, shared by the landscape and opaque surfaces. */
+internal class Snowfall {
+    private val globe = SnowGlobe()
+    private var lastNow = 0L
+    private var frame by mutableIntStateOf(0)
+    var burstMs = -10_000L
+
+    fun stir(x: Float, y: Float, strength: Float) = globe.stir(x, y, strength)
+
+    fun advance(now: Long, bounds: IntSize) {
+        globe.fit(bounds.width.toFloat(), bounds.height.toFloat())
+        val dt = if (lastNow == 0L) 0f else (now - lastNow) / 1000f
+        lastNow = now
+        globe.step(dt)
+        frame++
+    }
+
+    fun draw(scope: DrawScope, origin: Offset, landscape: Boolean, dark: Boolean) = with(scope) {
+        // Reading the counter subscribes the draw phase to it, so every step repaints.
+        frame
+        val subtle = if (dark) Color.White.copy(.07f) else Color(0xFF75A9C6).copy(.12f)
+        val margin = 6.dp.toPx()
+        val handleRadius = 48.dp.toPx() + margin
+        globe.forEachVisible { f ->
+            globe.draw(f) { x, y, radius, alpha ->
+                val pos = Offset(x, y) - origin
+                if (pos.x >= -margin && pos.x <= size.width + margin &&
+                    pos.y >= -margin && pos.y <= size.height + margin
+                ) {
+                    val bright = landscape && (pos.y > handleRadius || abs(pos.x - center.x) > handleRadius)
+                    val r = radius * if (bright) 1f else .6f
+                    drawCircle(if (bright) Color.White.copy(alpha.coerceAtMost(.86f)) else subtle, r, pos)
+                    if (bright && radius > 3.4f) {
+                        val dx = Offset(r * 2.6f, 0f)
+                        val dy = Offset(0f, r * 2.6f)
+                        val line = alpha.coerceAtMost(.7f)
+                        drawLine(Color.White.copy(line), pos - dx, pos + dx, .7.dp.toPx())
+                        drawLine(Color.White.copy(line), pos - dy, pos + dy, .7.dp.toPx())
+                    }
+                }
             }
-            val pos = Offset(x, y)
-            val r = f.radius.dp.toPx()
-            drawCircle(Color.White.copy(.86f), r, pos)
-            if (f.radius > 1.93f) {
-                val dx = Offset(r * 2.6f, 0f)
-                val dy = Offset(0f, r * 2.6f)
-                drawLine(Color.White.copy(.7f), pos - dx, pos + dx, .7.dp.toPx())
-                drawLine(Color.White.copy(.7f), pos - dy, pos + dy, .7.dp.toPx())
-            }
         }
+    }
+}
+
+/** Always draw underneath labels, icons and buttons, even during a burst. */
+@Composable
+internal fun Modifier.snowfall(snow: Snowfall?, landscape: Boolean = false): Modifier {
+    if (snow == null) return this
+    val dark = LocalForest.current.dark
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    return onGloballyPositioned { origin = it.positionInWindow() }.drawBehind {
+        clipRect { snow.draw(this, origin, landscape, dark) }
     }
 }

@@ -91,14 +91,14 @@ fun SettingsScreen(
             SettingRow(stringResource(R.string.readability), stringResource(readabilityLabel(mode))) { readability = true }
             RowDivider()
             ToggleRow(stringResource(R.string.display_bold), options.bold) {
-                ui.update { ui.app.readability.save(options.copy(bold = it)) }
+                ui.update { ui.app.readability.setBold(it) }
             }
             ToggleRow(stringResource(R.string.display_borders), options.borders) {
-                ui.update { ui.app.readability.save(options.copy(borders = it)) }
+                ui.update { ui.app.readability.setBorders(it) }
             }
             ToggleRow(stringResource(R.string.display_motion), options.motion,
                 if (mode != Readability.NORMAL || options.bold || options.borders) stringResource(R.string.motion_hint) else null) {
-                ui.update { ui.app.readability.save(options.copy(motion = it)) }
+                ui.update { ui.app.readability.setMotion(it) }
             }
             ToggleRow(stringResource(R.string.seasonal_snow), snowEnabled,
                 if (snowEnabled && animationsEnabled()) stringResource(R.string.snow_hint)

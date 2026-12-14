@@ -2,12 +2,16 @@ package com.pilllog.app
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -124,7 +128,7 @@ class IntakeWidgetTest {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val root = IntakeWidget.views(context, events, false, now).apply(context, FrameLayout(context))
             fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
-            val sizes = listOf(Triple(180, 110, 180), Triple(367, 157, 367), Triple(367, 240, 367),
+            val sizes = listOf(Triple(130, 110, 130), Triple(180, 110, 180), Triple(367, 157, 367), Triple(367, 240, 367),
                 Triple(385, 295, 749))
             for ((width, height, reported) in sizes) {
                 for (language in listOf("ru", "en")) for (font in listOf(1f, 2f)) {
@@ -149,7 +153,7 @@ class IntakeWidgetTest {
                         val label = "$language $width x $height, $font, $size"
                         val time = root.findViewById<TextView>(R.id.widget_time)
                         val button = root.findViewById<Button>(R.id.widget_action)
-                        assertTrue(label, time.textSize <= name.textSize * 0.8f)
+                        assertTrue(label, time.textSize <= name.textSize * (if (width < 180) 0.9f else 0.8f))
                         if (width > 180) assertTrue(label, time.textSize >= name.textSize * 0.7f)
                         assertTrue(label, amount.textSize / name.textSize in 0.55f..0.65f)
                         assertTrue(label, button.textSize <= next.textSize && next.textSize < name.textSize)
@@ -178,12 +182,17 @@ class IntakeWidgetTest {
                             R.id.widget_name, R.id.widget_amount, R.id.widget_next)) {
                             val field = root.findViewById<TextView>(id)
                             val message = "$label ${context.resources.getResourceEntryName(id)}"
+                            if (width < 180 && id == R.id.widget_day) {
+                                assertEquals(message, View.GONE, field.visibility)
+                                assertTrue(message, time.text.startsWith(config.getString(R.string.today)))
+                                continue
+                            }
                             assertEquals(message, View.VISIBLE, field.visibility)
-                            assertEquals(message, 1, field.lineCount)
+                            assertEquals(message, if (width < 180 && field == time) 2 else 1, field.lineCount)
                             assertTrue(message, field.layout.height + field.paddingTop + field.paddingBottom <= field.height)
                             if (field != name && field != next) {
-                                assertEquals(message, 0, field.layout.getEllipsisCount(0))
-                                assertEquals(message, field.text.length, field.layout.getLineEnd(0))
+                                repeat(field.lineCount) { assertEquals(message, 0, field.layout.getEllipsisCount(it)) }
+                                assertEquals(message, field.text.length, field.layout.getLineEnd(field.lineCount - 1))
                             }
                         }
                         assertTrue(label, name.textSize > previous)
@@ -273,12 +282,12 @@ class IntakeWidgetTest {
                 R.id.widget_next, R.id.widget_following).map { root.findViewById<TextView>(it) }
             assertTrue(fields.all { it.text.isNotEmpty() })
             assertEquals(View.VISIBLE, undo.visibility)
-            assertEquals(2500, root.findViewById<ImageView>(R.id.widget_progress_bar).drawable.level)
+            assertSegments(root, 4, 1)
             views(true).reapply(context, root)
             assertEquals(View.GONE, undo.visibility)
             assertTrue(fields.all { it.text.isEmpty() })
             assertEquals(View.GONE, root.findViewById<View>(R.id.widget_progress_group).visibility)
-            assertEquals(0, root.findViewById<ImageView>(R.id.widget_progress_bar).drawable.level)
+            assertNull(root.findViewById<ImageView>(R.id.widget_progress_bar).drawable)
             assertTrue(events.none { root.contentDescription.contains(it.name) })
             assertEquals(context.getString(R.string.widget_open_short), root.actionText)
         }
@@ -321,6 +330,87 @@ class IntakeWidgetTest {
                 compact.findViewById<TextView>(R.id.widget_time).text)
             assertEquals(due.name, compact.name)
             assertEquals(View.GONE, compact.action.visibility)
+        }
+    }
+
+    private fun assertSegments(root: View, total: Int, filled: Int) {
+        val bitmap = (root.findViewById<ImageView>(R.id.widget_progress_bar).drawable as BitmapDrawable).bitmap
+        val segments = mutableListOf<Int>()
+        var gap = true
+        for (x in 0 until bitmap.width) {
+            val alpha = Color.alpha(bitmap.getPixel(x, bitmap.height / 2))
+            if (alpha > 0) {
+                if (gap) segments.add(alpha)
+                else segments[segments.lastIndex] = maxOf(segments.last(), alpha)
+            }
+            gap = alpha == 0
+        }
+        assertEquals(total, segments.size)
+        assertEquals(filled, segments.count { it == 255 })
+    }
+
+    @Test fun progressSegmentsFollowIntakesUpToTwenty() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val root = IntakeWidget.views(context, events, false, now).apply(context, FrameLayout(context))
+            for (total in listOf(1, 2, 3, 5, 20, 40)) {
+                IntakeWidget.views(context, events, false, now, heightDp = 240, widthDp = 130,
+                    progress = WidgetProgress(total / 2, 0, total)).reapply(context, root)
+                assertSegments(root, minOf(total, 20), minOf(total, 20) / 2)
+            }
+        }
+    }
+
+    @Test fun narrowUndoKeepsItsTouchTargetAndTime() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val receipt = WidgetTakenConfirmation(due.name, "1", now, now, due.id, "sample")
+            for (language in listOf("ru", "en")) {
+                val config = context.createConfigurationContext(Configuration().apply {
+                    fontScale = 2f
+                    setLocale(java.util.Locale.forLanguageTag(language))
+                })
+                val root = IntakeWidget.views(config, events, false, now, widthDp = 130, confirmation = receipt)
+                    .apply(config, FrameLayout(config))
+                fun dp(value: Int) = (value * config.resources.displayMetrics.density).roundToInt()
+                root.measure(View.MeasureSpec.makeMeasureSpec(dp(130), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(dp(110), View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, dp(130), dp(110))
+                val undo = root.findViewById<Button>(R.id.widget_undo)
+                assertTrue(undo.width >= dp(48) && undo.height >= dp(48))
+                assertEquals(0, undo.layout.getEllipsisCount(0))
+                val time = root.findViewById<TextView>(R.id.widget_time)
+                assertEquals(2, time.lineCount)
+                repeat(2) { assertEquals(0, time.layout.getEllipsisCount(it)) }
+            }
+        }
+    }
+
+    @Test fun appliedBackgroundsFollowReadabilityForBothWidgets() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            fun center(drawable: Drawable): Int {
+                val bitmap = createBitmap(160, 100)
+                drawable.setBounds(0, 0, bitmap.width, bitmap.height)
+                drawable.draw(Canvas(bitmap))
+                return bitmap.getPixel(80, 50)
+            }
+            val receipt = WidgetTakenConfirmation(due.name, "1", now, now, due.id, "sample")
+            for (compact in listOf(false, true)) {
+                fun views(settings: WidgetSettings, taken: WidgetTakenConfirmation? = null) =
+                    if (compact) IntakeWidget.compactViews(context, due, false, now, settings, taken)
+                    else IntakeWidget.views(context, events, false, now, settings, confirmation = taken)
+                val root = views(WidgetSettings()).apply(context, FrameLayout(context))
+                for (style in listOf(WidgetStyle.LIGHT, WidgetStyle.DARK)) for (mode in Readability.entries) {
+                    val settings = WidgetSettings(style, readability = mode)
+                    val palette = widgetPalette(style, false, 100, mode)
+                    views(settings).reapply(context, root)
+                    val label = "$compact $style $mode"
+                    assertEquals(label, palette.background, center(root.findViewById<ImageView>(R.id.widget_background).drawable))
+                    assertEquals(label, palette.timeBackground, center(root.findViewById<View>(R.id.widget_time).background))
+                    assertEquals(label, palette.amountBackground, center(root.findViewById<View>(R.id.widget_amount).background))
+                    assertEquals(label, palette.primary, center(root.action.background))
+                    views(settings, receipt).reapply(context, root)
+                    assertEquals(label, palette.primary, center(root.findViewById<View>(R.id.widget_undo).background))
+                }
+            }
         }
     }
 

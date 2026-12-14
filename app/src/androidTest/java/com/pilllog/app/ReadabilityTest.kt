@@ -9,14 +9,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
+import com.pilllog.app.ui.EventStatus
 import com.pilllog.app.ui.ForestTokens
+import com.pilllog.app.ui.selectedDot
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,7 +40,13 @@ class ReadabilityTest {
                 assertEquals(if (expected == Readability.NORMAL) DisplayOptions() else custom, settings.options.first())
                 if (next != null) {
                     settings.save(next)
-                    settings.save(if (next == Readability.NORMAL) DisplayOptions() else custom)
+                    val target = if (next == Readability.NORMAL) DisplayOptions() else custom
+                    coroutineScope {
+                        launch { settings.setBold(target.bold) }
+                        launch { settings.setBorders(target.borders) }
+                        launch { settings.setMotion(target.motion) }
+                    }
+                    assertEquals(target, settings.options.first())
                 }
             } finally {
                 job.cancelAndJoin()
@@ -87,6 +97,18 @@ class ReadabilityTest {
         assertEquals("0,125 таблетки", label("ru", Form.TABLET, 125_000))
         assertEquals("1 capsule", label("en", Form.CAPSULE, 1_000_000))
         assertEquals("1.125 tablets", label("en", Form.TABLET, 1_125_000))
+    }
+
+    @Test fun selectedCalendarDotsContrastWithTheSelection() {
+        for (mode in Readability.entries) for (dark in listOf(false, true)) {
+            val forest = ForestTokens(dark, mode)
+            val background = forest.colors.primary.luminance() + .05f
+            for (status in EventStatus.entries) {
+                val dot = forest.selectedDot(status).luminance() + .05f
+                val ratio = maxOf(dot, background) / minOf(dot, background)
+                assertTrue("$mode dark=$dark $status: $ratio", ratio >= 3f)
+            }
+        }
     }
 
     @Test fun forestTextHasAccessibleContrastInBothThemes() {

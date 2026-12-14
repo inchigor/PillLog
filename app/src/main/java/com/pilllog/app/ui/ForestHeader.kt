@@ -2,6 +2,7 @@ package com.pilllog.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -29,6 +30,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -40,17 +43,22 @@ class ForestActions(val settings: () -> Unit, val toggleTheme: () -> Unit)
 @Composable
 internal fun largeText() = LocalDensity.current.fontScale > 1.25f
 
+@Composable
+internal fun textWidth(text: String, style: TextStyle): Dp {
+    val width = rememberTextMeasurer().measure(text, style, softWrap = false).size.width
+    return with(LocalDensity.current) { width.toDp() }
+}
+
 /** The first item draws behind the system bar. Protect its icons as the landscape scrolls away. */
 @Composable
 internal fun ForestList(
-    state: LazyListState = rememberLazyListState(), spacing: Dp = 12.dp, snowBurstMs: Long = -1L,
+    state: LazyListState = rememberLazyListState(), spacing: Dp = 12.dp,
     content: LazyListScope.() -> Unit,
 ) {
     val inset = WindowInsets.statusBars.getTop(LocalDensity.current).toFloat()
     val background = MaterialTheme.colorScheme.background
-    val snow = if (snowBurstMs >= 0L) Modifier.snowfall(snowBurstMs) else Modifier
     LazyColumn(
-        modifier = Modifier.fillMaxSize().then(snow).drawWithContent {
+        modifier = Modifier.fillMaxSize().drawWithContent {
             drawContent()
             if (inset > 0f) {
                 val opacity = if (state.firstVisibleItemIndex > 0) 1f
@@ -66,18 +74,25 @@ internal fun ForestList(
 @Composable
 internal fun ForestTitle(
     title: String, actions: ForestActions, subtitle: String? = null, onToday: (() -> Unit)? = null,
+    monthExpanded: Boolean = false, onToggleMonth: (() -> Unit)? = null,
 ) {
     val forest = LocalForest.current
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 22.dp, end = 12.dp, top = 12.dp)) {
         val tight = largeText() || maxWidth < 345.dp || onToday != null && maxWidth < 380.dp
-        val separate = maxWidth < 300.dp || largeText() && (onToday != null || subtitle == null)
+        val style = if (tight) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge
+        val buttons = forest.target * (if (onToday == null) 2 else 3)
+        val arrow = if (onToggleMonth == null) 0.dp else 28.dp
+        val separate = textWidth(title, style) + arrow + buttons > maxWidth
+        val toggleLabel = stringResource(if (monthExpanded) R.string.calendar_collapse else R.string.calendar_expand)
         val heading: @Composable (Modifier) -> Unit = { modifier ->
-            Column(modifier) {
-                Text(title, Modifier.semantics { heading() }, color = colors.onBackground,
-                    style = if (tight) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)
-                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onBackground, fontWeight = if (forest.bold) FontWeight.Bold else FontWeight.Medium)
+            Row(modifier.then(if (onToggleMonth == null) Modifier else Modifier
+                .clickable(role = Role.Button, onClickLabel = toggleLabel, onClick = onToggleMonth)
+                .heightIn(min = forest.target)), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f, fill = false).semantics { heading() }, color = colors.onBackground, style = style)
+                if (onToggleMonth != null) Icon(
+                    if (monthExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    null, Modifier.size(28.dp), tint = colors.onBackground)
             }
         }
         Column {
@@ -94,6 +109,8 @@ internal fun ForestTitle(
                 }
             }
             if (separate) heading(Modifier.fillMaxWidth())
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium,
+                color = colors.onBackground, fontWeight = if (forest.bold) FontWeight.Bold else FontWeight.Medium)
         }
     }
 }
@@ -109,8 +126,10 @@ internal fun CatalogHeader(title: String, count: Int, actions: ForestActions, on
                 .padding(horizontal = 20.dp, vertical = 16.dp), contentAlignment = Alignment.BottomStart) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1f)) {
-                        Text(pluralStringResource(R.plurals.catalog_count, count, count),
+                    BoxWithConstraints(Modifier.weight(1f)) {
+                        val label = pluralStringResource(R.plurals.catalog_count, count, count)
+                        val fits = textWidth(label, MaterialTheme.typography.titleSmall) + 30.dp <= maxWidth
+                        Text(if (fits) label else stringResource(R.string.catalog_total, count),
                             Modifier.background(forest.shadow.copy(.94f), RoundedCornerShape(22.dp))
                                 .padding(horizontal = 15.dp, vertical = 8.dp),
                             color = Color.White, style = MaterialTheme.typography.titleSmall)
@@ -128,19 +147,20 @@ internal fun CatalogHeader(title: String, count: Int, actions: ForestActions, on
 }
 
 @Composable
-internal fun ForestNavigation(section: String, select: (String) -> Unit) {
+internal fun ForestNavigation(section: String, snow: Snowfall?, select: (String) -> Unit) {
     val tabs = listOf(
         "today" to R.string.today, "history" to R.string.history,
         "medications" to R.string.medications, "cabinet" to R.string.cabinet,
     )
     val colors = MaterialTheme.colorScheme
     val forest = LocalForest.current
-    BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().background(colors.surface)) {
-        val stacked = (largeText() || maxWidth < 370.dp) && maxHeight > 420.dp
-        val iconsOnly = !stacked && (largeText() || maxHeight <= 360.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().background(colors.surface).snowfall(snow)) {
+        val labelStyle = MaterialTheme.typography.labelSmall
+        val longest = tabs.map { textWidth(stringResource(it.second), labelStyle.copy(fontWeight = FontWeight.Bold)) }.max()
+        val stacked = (longest + 4.dp) * tabs.size > maxWidth - 8.dp
         Column(Modifier.selectableGroup()) {
             HorizontalDivider(thickness = forest.stroke, color = colors.outlineVariant)
-            Column(Modifier.padding(horizontal = 4.dp, vertical = if (stacked || iconsOnly) 4.dp else 7.dp)) {
+            Column(Modifier.padding(4.dp)) {
                 tabs.chunked(if (stacked) 2 else 4).forEach { group ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         group.forEach { (target, resource) ->
@@ -150,20 +170,19 @@ internal fun ForestNavigation(section: String, select: (String) -> Unit) {
                             Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp))
                                 .background(if (stacked && active) colors.primary else Color.Transparent)
                                 .selectable(active, role = Role.Tab) { select(target) }
-                                .heightIn(min = if (iconsOnly) forest.target else 56.dp).padding(vertical = 4.dp),
+                                .heightIn(min = forest.target).padding(vertical = 2.dp),
                                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                                 if (!stacked) Box(Modifier.size(50.dp, 27.dp)
                                     .background(if (active) colors.primary.copy(.14f) else Color.Transparent, CircleShape),
                                     contentAlignment = Alignment.Center) {
-                                    val label = text.takeIf { iconsOnly }
                                     when (target) {
-                                        "today" -> Icon(Icons.Default.Home, label, Modifier.size(22.dp), color)
-                                        "history" -> Icon(Icons.Default.DateRange, label, Modifier.size(22.dp), color)
+                                        "today" -> Icon(Icons.Default.Home, null, Modifier.size(22.dp), color)
+                                        "history" -> Icon(Icons.Default.DateRange, null, Modifier.size(22.dp), color)
                                         else -> Icon(painterResource(if (target == "cabinet") R.drawable.ic_cabinet else R.drawable.ic_capsule),
-                                            label, Modifier.size(22.dp), color)
+                                            null, Modifier.size(22.dp), color)
                                     }
                                 }
-                                if (!iconsOnly) Text(text, style = MaterialTheme.typography.labelSmall,
+                                Text(text, style = labelStyle,
                                     fontWeight = if (active || forest.bold) FontWeight.Bold else FontWeight.Medium,
                                     textAlign = TextAlign.Center, color = if (stacked && active) colors.onPrimary else color)
                             }

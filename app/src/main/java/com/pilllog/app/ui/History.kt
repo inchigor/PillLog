@@ -6,11 +6,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -36,7 +34,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.pilllog.app.R
 import com.pilllog.app.data.*
 import kotlin.math.roundToInt
@@ -54,7 +51,8 @@ fun HistoryScreen(
 ) {
     val first = today.minusDays(6)
     val days = if (!journal) calendarRows(ui, first, today) else emptyMap()
-    val byMedication = remember(days) { days.values.flatten().groupBy { it.event.medicationId } }
+    val entries = remember(days) { days.values.flatten() }
+    val byMedication = remember(entries) { entries.groupBy { it.event.medicationId } }
     val activity = remember(byMedication) { byMedication.mapValues { (_, entries) -> entries.count { it.mark != null } } }
     val cards = prefs?.ordered(
         medications.filter { prefs.shows(it, schedules[it.id], today.toEpochDay()) }, activity, locale(),
@@ -90,7 +88,7 @@ fun HistoryScreen(
         item("header") { heading() }
         if (days.isEmpty() || prefs == null) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         else {
-            item("week-summary") { WeekSummaryCard(days.values.flatten()) }
+            item("week-summary") { WeekSummaryCard(entries) }
             if (cards.isEmpty()) item("empty") {
                 GroupCard(Modifier.padding(horizontal = 15.dp)) { EmptyState(stringResource(R.string.history_no_cards)) }
             }
@@ -304,22 +302,14 @@ private fun MedicationWeek(
                 if (prefs.dose && schedule != null) Text(scheduleDose(schedule),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (prefs.notes && schedule != null && schedule.dosage.isNotBlank()) Text(schedule.dosage,
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (onOpen != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 8.dp)) {
-            val scroll = rememberScrollState()
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val cellWidth = maxOf(LocalForest.current.target, with(density) { 27.sp.toDp() })
-            LaunchedEffect(maxWidth, cellWidth, selected) {
-                val index = ((selected ?: today).toEpochDay() - start.toEpochDay()).toInt()
-                val offset = cellWidth * (index + .5f) - maxWidth / 2
-                scroll.scrollTo(with(density) { offset.roundToPx() }.coerceAtLeast(0))
-            }
-            Row(Modifier.horizontalScroll(scroll).width(maxOf(maxWidth, cellWidth * 7))) {
+        val index = ((selected ?: today).toEpochDay() - start.toEpochDay()).toInt()
+        WeekColumns(index, Modifier.padding(bottom = 8.dp)) { weekLayout, _ ->
+            Row(weekLayout) {
                 repeat(7) { offset ->
                     val date = start.plusDays(offset.toLong())
                     val statuses = byDay[date.toEpochDay()].orEmpty().map { it.status(clock) }

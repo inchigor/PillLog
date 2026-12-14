@@ -297,26 +297,6 @@ fun PillApp(
                     Text(stringResource(R.string.continue_editing))
                 } })
         }
-        val title = when (section) {
-            "today" -> R.string.today
-            "history", "historyMed" -> R.string.history
-            "historySettings" -> R.string.history_configure
-            "medications" -> R.string.medications
-            "cabinet" -> R.string.cabinet
-            "cabinetEdit" -> if (id.isEmpty()) R.string.cabinet_add else R.string.cabinet_edit
-            "med" -> R.string.medication_info
-            "edit" -> if (id.isEmpty()) R.string.new_medication else R.string.edit_medication
-            "stock" -> R.string.stock
-            "order" -> R.string.medication_order
-            "medAlerts", "alerts" -> R.string.reminders
-            "settings" -> R.string.settings
-            "about" -> R.string.about_app
-            "backup" -> R.string.backup
-            "autoBackup" -> R.string.backup_automatic
-            "historyExport" -> R.string.history_export
-            "reminderDiagnostics" -> R.string.reminder_diagnostics
-            else -> R.string.app_name
-        }
         val header = ForestActions(
             settings = { go("settings") },
             toggleTheme = {
@@ -324,16 +304,36 @@ fun PillApp(
                 ui.update { ui.repo.updatePreferences { it.copy(theme = next) } }
             },
         )
+        val snow = if (section == "today") rememberSnowfall() else null
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
             topBar = {
-                if (!root) PillTopBar(stringResource(title), onBack = navigateBack)
+                if (!root) {
+                    val title = when (section) {
+                        "historyMed" -> R.string.history
+                        "historySettings" -> R.string.history_configure
+                        "cabinetEdit" -> if (id.isEmpty()) R.string.cabinet_add else R.string.cabinet_edit
+                        "med" -> R.string.medication_info
+                        "edit" -> if (id.isEmpty()) R.string.new_medication else R.string.edit_medication
+                        "stock" -> R.string.stock
+                        "order" -> R.string.medication_order
+                        "medAlerts", "alerts" -> R.string.reminders
+                        "settings" -> R.string.settings
+                        "about" -> R.string.about_app
+                        "backup" -> R.string.backup
+                        "autoBackup" -> R.string.backup_automatic
+                        "historyExport" -> R.string.history_export
+                        "reminderDiagnostics" -> R.string.reminder_diagnostics
+                        else -> R.string.app_name
+                    }
+                    PillTopBar(stringResource(title), onBack = navigateBack)
+                }
             },
             bottomBar = {
                 Column {
                     SnackbarHost(snackbar)
-                    if (root) ForestNavigation(section) { target ->
+                    if (root) ForestNavigation(section, snow) { target ->
                         if (target == "history" && section != target) {
                             historyMed = null
                             historyDay = null
@@ -345,7 +345,7 @@ fun PillApp(
                 }
             },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            Box(Modifier.fillMaxSize().snowfall(snow).padding(padding).consumeWindowInsets(padding)) {
                 Box(Modifier.widthIn(max = 660.dp).fillMaxSize().align(androidx.compose.ui.Alignment.TopCenter)) {
                     key(route) {
                         when (section) {
@@ -356,7 +356,7 @@ fun PillApp(
                                 todayRequest = todayRequest.takeIf { medications != null },
                                 onTodayRequestHandled = onTodayRequestHandled,
                                 onReminderRequestHandled = onReminderRequestHandled,
-                                header = header,
+                                header = header, snow = snow,
                             )
                             "history" -> HistoryScreen(
                                 ui, historyDay?.let(LocalDate::ofEpochDay) ?: today, today, clock, meds, schedulesById, historyPrefs, historyMed,

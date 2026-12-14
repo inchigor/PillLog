@@ -183,7 +183,6 @@ private fun systemMotion(): Boolean {
 }
 
 @Composable fun successInk() = LocalForest.current.taken
-@Composable fun successWash() = LocalForest.current.successSurface
 @Composable fun warningInk() = LocalForest.current.overdue
 
 // The first 16 entries are stored in existing medications, schedules and history.
@@ -261,22 +260,6 @@ internal fun medicationColorInk(color: Color): Color = if (color.luminance() > .
     IconShape.SOLUTION -> R.string.icon_solution
     IconShape.BOTTLE -> R.string.icon_bottle
     IconShape.OTHER -> R.string.form_other
-}
-
-private fun iconOutline(base: Color, background: Color, isDark: Boolean): Color {
-    if (base == Color.White) return if (isDark) Color(0xFF9CA39E) else Color(0xFF68716B)
-    val shade = Color(0xFF182820)
-    var edge = lerp(base, shade, .28f)
-    val backgroundLightness = background.luminance()
-    val target = if (isDark) Color.White else shade
-    repeat(8) {
-        val lightness = edge.luminance()
-        val contrast = (maxOf(lightness, backgroundLightness) + .05f) /
-            (minOf(lightness, backgroundLightness) + .05f)
-        if (contrast >= 3f) return edge
-        edge = lerp(edge, target, .22f)
-    }
-    return edge
 }
 
 @Composable

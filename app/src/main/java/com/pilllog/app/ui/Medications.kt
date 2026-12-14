@@ -126,7 +126,7 @@ private fun MedicationCard(
                     Text(med.name, style = MaterialTheme.typography.titleMedium)
                     if (med.stockEnabled) {
                         val amount = displayAmount(med.form, med.stock)
-                        Text(if (med.isLowStock) stringResource(R.string.today_stock_low, amount) else amount,
+                        Text(stringResource(if (med.isLowStock) R.string.today_stock_low else R.string.stock_balance_value, amount),
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (med.isLowStock) warningInk() else forest.colors.onSurfaceVariant)
                     }

@@ -5,6 +5,7 @@
     <string name="display_motion">Motion</string>
     <string name="display_forest">Quiet Forest</string>
     <string name="motion_hint">Motion is available in Standard mode without bold text or clear borders.</string>
+    <string name="catalog_total">Total %1$d</string>
     <plurals name="catalog_count">
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
@@ -24,14 +25,15 @@
     <string name="seasonal_snow">Seasonal snow</string>
     <string name="snow_on">On</string>
     <string name="snow_off">Off</string>
-    <string name="week_empty">No events this week</string>
-    <string name="history_week_summary">Taken this week</string>
+    <string name="week_empty">No events in the last 7 days</string>
+    <string name="history_week_summary">Taken in the last 7 days</string>
     <string name="today_taken">Taken</string>
     <string name="today_progress">%1$d of %2$d taken</string>
     <string name="today_waiting">Upcoming</string>
     <string name="today_overdue">Past due</string>
     <string name="today_skipped">Skipped</string>
     <string name="today_take">Take</string>
+    <string name="undo_skip_named">Undo skip for %1$s</string>
     <string name="undo_named">Undo intake of %1$s</string>
     <string name="app_name">PillLog</string>
     <string name="today">Today</string>
@@ -66,8 +68,6 @@
     <string name="actual_future">Choose a time up to now.</string>
     <string name="planned_time">Scheduled time</string>
     <string name="actual_time">Actual intake time</string>
-    <string name="stock_value">Stock %1$s</string>
-    <string name="stock_low">Low stock · %1$s</string>
     <string name="stock_off">Stock tracking off</string>
     <string name="stock">Stock</string>
     <string name="stock_tracking">Track stock</string>

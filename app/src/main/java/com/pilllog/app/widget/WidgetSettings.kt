@@ -109,16 +109,21 @@ internal suspend fun Context.setWidgetTakenConfirmation(confirmation: WidgetTake
 
 internal data class WidgetPalette(
     val background: Int, val primary: Int, val text: Int, val onPrimary: Int,
-    val secondaryText: Int, val dark: Boolean,
+    val secondaryText: Int, val timeBackground: Int, val amountBackground: Int,
+    val dark: Boolean, val mode: Readability,
 )
 
 internal fun widgetPalette(style: WidgetStyle, night: Boolean, opacityPercent: Int, mode: Readability = Readability.NORMAL): WidgetPalette {
     val dark = style == WidgetStyle.DARK || (style == WidgetStyle.AUTO && night)
     val alpha = (opacityPercent.coerceIn(MIN_OPACITY, 100) * 255 + 50) / 100
-    val colors = ForestTokens(dark, mode).colors
+    val forest = ForestTokens(dark, mode)
+    val colors = forest.colors
     return WidgetPalette(
         (alpha shl 24) or (colors.background.toArgb() and 0x00FFFFFF),
         colors.primary.toArgb(), colors.onSurface.toArgb(), colors.onPrimary.toArgb(),
-        colors.onSurfaceVariant.toArgb(), dark,
+        colors.onSurfaceVariant.toArgb(),
+        (if (forest.high) colors.surface else colors.primaryContainer).toArgb(),
+        (if (forest.high) colors.surface else forest.successSurface).toArgb(),
+        dark, mode,
     )
 }
