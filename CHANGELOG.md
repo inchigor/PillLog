@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.0 · 2026-12-14
+
+- Redesign every screen and the home widget around the Quiet Forest design: full-bleed forest headers, segmented day progress, compact navigation, and consistent cards and typography.
+- Keep the medicine icon and a labelled action on intake cards with the largest system font, and fix wrapping on the main screens.
+- Add full-screen snowfall with a snow-globe swirl on shake, snow piling against the edges, a slow settle and haptic feedback. Seasonal snow also switches the landscape to its winter palette.
+- Add readability modes, bold text, clear borders and a motion switch in settings.
+- Show the remaining stock with an explicit "Stock" label, keep calendar statuses distinguishable on the selected day, and fix the default quantity of an unplanned intake.
+- Bring the home widget to the same palette, including the high-contrast and soft modes, and match its progress segments to the number of intakes.
+
+### Русский
+
+- Все экраны и виджет переведены на дизайн «Тихий лес»: шапка с пейзажем на всю ширину, сегментированный прогресс дня, компактная навигация, единые карточки и типографика.
+- При максимальном системном шрифте в карточках приёма сохраняются иконка лекарства и подписанное действие, исправлены переносы на основных экранах.
+- Добавлен снег на весь экран: при встряхивании метель закручивается как в снежном шаре, снег собирается у краёв и медленно оседает, есть тактильная отдача. Сезонный снег также включает зимнюю палитру пейзажа.
+- В настройках появились режимы читаемости, жирный текст, чёткие границы и переключатель движения.
+- Остаток показывается с явной подписью «Остаток», статусы календаря на выбранной дате снова различаются, исправлено количество по умолчанию для внепланового приёма.
+- Виджет оформлен в той же палитре, включая режимы высокого контраста и мягкий, а сегменты прогресса соответствуют числу приёмов.
+
 ## 1.2.0 · 2026-12-09
 
 - Add a home cabinet for medicines you keep at home but are not taking right now, with name, form, quantity, an optional expiry date, and a note. Cabinet items do not create schedules and do not appear on Today.
