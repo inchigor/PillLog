@@ -22,6 +22,9 @@
     <string name="readability_normal">Standard</string>
     <string name="readability_high">Higher contrast</string>
     <string name="readability_soft">Soft</string>
+    <string name="week_start">Start of week</string>
+    <string name="monday">Monday</string>
+    <string name="sunday">Sunday</string>
     <string name="seasonal_snow">Seasonal snow</string>
     <string name="snow_on">On</string>
     <string name="snow_off">Off</string>
@@ -216,7 +219,6 @@
     <string name="expand">Expand confirmed</string>
     <string name="remove_mark">Remove mark</string>
     <string name="stock_low_warning">Low stock</string>
-    <string name="next_group">Next</string>
     <string name="group_unconfirmed">Unconfirmed</string>
     <string name="taken_today">Taken today · %1$d</string>
     <string name="return_to_today">Return to today</string>

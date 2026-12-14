@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
+import java.time.DayOfWeek
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.SerializationException
 
@@ -78,6 +79,17 @@ internal class ReadabilitySettings(private val store: DataStore<Preferences>) {
     }
 }
 
+internal class WeekStartSettings(private val store: DataStore<Preferences>) {
+    private val key = booleanPreferencesKey("week_starts_sunday")
+    val firstDay = store.data.map { if (it[key] == true) DayOfWeek.SUNDAY else DayOfWeek.MONDAY }
+        .catch { if (it is IOException) emit(DayOfWeek.MONDAY) else throw it }
+
+    suspend fun save(day: DayOfWeek) {
+        require(day == DayOfWeek.MONDAY || day == DayOfWeek.SUNDAY)
+        store.edit { it[key] = day == DayOfWeek.SUNDAY }
+    }
+}
+
 internal class SeasonalSnowSettings(private val store: DataStore<Preferences>) {
     private val key = booleanPreferencesKey("seasonal_snow")
     val enabled = store.data.map { prefs -> prefs[key] ?: false }
@@ -111,6 +123,7 @@ class PillLogApplication : Application() {
     val localBackups by lazy { LocalBackups(this) }
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     internal val readability by lazy { ReadabilitySettings(deviceSettings) }
+    internal val weekStart by lazy { WeekStartSettings(deviceSettings) }
     internal val seasonalSnow by lazy { SeasonalSnowSettings(deviceSettings) }
 
     val historyPreferences by lazy {

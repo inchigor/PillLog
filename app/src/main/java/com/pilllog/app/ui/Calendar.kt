@@ -54,7 +54,8 @@ import java.time.temporal.TemporalAdjusters
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-fun weekStart(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+internal fun weekStart(date: LocalDate, firstDay: DayOfWeek): LocalDate =
+    date.with(TemporalAdjusters.previousOrSame(firstDay))
 
 enum class EventStatus(val label: Int) {
     SCHEDULED(R.string.planned), TAKEN(R.string.taken), SKIPPED(R.string.skipped), UNCONFIRMED(R.string.unconfirmed)
@@ -73,9 +74,6 @@ fun statusColor(status: EventStatus): Color = when (status) {
     EventStatus.SKIPPED -> LocalForest.current.skipped
     EventStatus.UNCONFIRMED -> LocalForest.current.overdue
 }
-
-fun centeredWeekStart(date: LocalDate): LocalDate =
-    date.minusDays(3).coerceIn(LocalDate.of(1900, 1, 1), LocalDate.of(9999, 12, 25))
 
 @Composable
 private fun Modifier.calendarGestures(
@@ -135,7 +133,8 @@ private fun Modifier.calendarGestures(
 /** On small screens pan whole days, keeping the selected date in view and touch targets intact. */
 @Composable
 internal fun WeekColumns(
-    selectedIndex: Int, modifier: Modifier, content: @Composable (Modifier, ScrollState) -> Unit,
+    selectedIndex: Int, modifier: Modifier, page: LocalDate? = null,
+    content: @Composable (Modifier, ScrollState) -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val density = LocalDensity.current
@@ -146,7 +145,7 @@ internal fun WeekColumns(
         val visible = (available / minimum).toInt().coerceIn(1, 7)
         val cell = available / visible
         val scroll = rememberScrollState()
-        LaunchedEffect(selectedIndex, visible, cell) {
+        LaunchedEffect(page, selectedIndex, visible, cell) {
             val step = with(density) { cell.toPx() }
             val first = (selectedIndex - visible / 2).coerceIn(0, 7 - visible)
             scroll.scrollTo((first * step).roundToInt())
@@ -176,15 +175,14 @@ fun CalendarCard(
     clock: Long,
     rows: Map<Long, List<DayEntry>>,
     onDay: (LocalDate) -> Unit,
-    compactFirst: LocalDate,
+    start: LocalDate,
     onExpand: (Boolean) -> Unit,
     landscape: Boolean = false,
 ) {
-    val previous = if (monthly) day.minusMonths(1) else compactFirst.plusDays(3).minusWeeks(1)
-    val following = if (monthly) day.plusMonths(1) else compactFirst.plusDays(3).plusWeeks(1)
+    val previous = if (monthly) day.minusMonths(1) else day.minusWeeks(1)
+    val following = if (monthly) day.plusMonths(1) else day.plusWeeks(1)
     val currentMonth = YearMonth.from(day)
     val compact = !monthly
-    val start = if (monthly) weekStart(currentMonth.atDay(1)) else compactFirst
     val last = currentMonth.atEndOfMonth()
     val weeks = if (monthly) ((last.toEpochDay() - start.toEpochDay()) / 7 + 1).toInt() else 1
     val locale = locale()
@@ -208,15 +206,15 @@ fun CalendarCard(
             }
         }
         val index = ((day.toEpochDay() - start.toEpochDay()) % 7).toInt()
-        WeekColumns(index, Modifier.padding(vertical = 5.dp)) { weekLayout, scroll ->
+        WeekColumns(index, Modifier.padding(vertical = 5.dp), page = start) { weekLayout, scroll ->
             Column(
                 weekLayout
                     .calendarGestures(previous, following, monthly, onDay, onExpand, scroll)
             ) {
                 if (!compact) Row(Modifier.fillMaxWidth()) {
-                    DayOfWeek.entries.forEach {
+                    repeat(7) { offset ->
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            Text(weekdayLabel(it),
+                            Text(weekdayLabel(start.dayOfWeek.plus(offset.toLong())),
                                 style = weekdayStyle, maxLines = 1,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

@@ -12,7 +12,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.pilllog.app.ui.EventStatus
 import com.pilllog.app.ui.ForestTokens
 import com.pilllog.app.ui.selectedDot
+import com.pilllog.app.ui.weekStart
 import java.io.File
+import java.time.DayOfWeek
+import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +30,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReadabilityTest {
+    @Test fun calendarWeeksStayAlignedAcrossYearAndMonthBoundaries() {
+        val sunday = LocalDate.of(2027, 1, 3)
+        val monday = sunday.minusDays(6)
+        for (start in listOf(monday, sunday)) {
+            for (offset in 0L..6L) {
+                val day = start.plusDays(offset)
+                assertEquals(start, weekStart(day, start.dayOfWeek))
+                assertEquals(start.plusWeeks(1), weekStart(day.plusWeeks(1), start.dayOfWeek))
+            }
+        }
+        assertEquals(monday.minusDays(1), weekStart(sunday.withDayOfMonth(1), DayOfWeek.SUNDAY))
+    }
+
+    @Test fun weekStartSurvivesReopeningWithoutChangingReadability() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = File(context.cacheDir, "${UUID.randomUUID()}.preferences_pb")
+        suspend fun reopen(expected: DayOfWeek, next: DayOfWeek?) {
+            val job = SupervisorJob()
+            try {
+                val store = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) { file }
+                val settings = WeekStartSettings(store)
+                assertEquals(expected, settings.firstDay.first())
+                val readability = ReadabilitySettings(store)
+                if (next == DayOfWeek.SUNDAY) readability.save(Readability.HIGH)
+                if (next != null) settings.save(next)
+                assertEquals(Readability.HIGH, readability.mode.first())
+            } finally {
+                job.cancelAndJoin()
+            }
+        }
+        try {
+            reopen(DayOfWeek.MONDAY, DayOfWeek.SUNDAY)
+            reopen(DayOfWeek.SUNDAY, DayOfWeek.MONDAY)
+            reopen(DayOfWeek.MONDAY, null)
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun readabilitySurvivesClosingAndReopeningDataStore() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val file = File(context.cacheDir, "${UUID.randomUUID()}.preferences_pb")

@@ -43,6 +43,7 @@ import com.pilllog.app.widget.setWidgetOpacity
 import com.pilllog.app.widget.setWidgetStyle
 import com.pilllog.app.widget.setWidgetTextSize
 import com.pilllog.app.widget.widgetSettings
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -52,6 +53,9 @@ private fun readabilityLabel(mode: Readability) = when (mode) {
     Readability.HIGH -> R.string.readability_high
     Readability.SOFT -> R.string.readability_soft
 }
+
+private fun weekStartLabel(day: DayOfWeek) =
+    if (day == DayOfWeek.SUNDAY) R.string.sunday else R.string.monday
 
 private fun themeLabel(mode: ThemeMode) = when (mode) {
     ThemeMode.SYSTEM -> R.string.theme_system
@@ -69,6 +73,8 @@ fun SettingsScreen(
     val lockEnabled by ui.app.appLock.enabled.collectAsStateWithLifecycle(null)
     var theme by remember { mutableStateOf(false) }
     var readability by remember { mutableStateOf(false) }
+    var chooseWeekStart by remember { mutableStateOf(false) }
+    val firstDay by ui.app.weekStart.firstDay.collectAsStateWithLifecycle(DayOfWeek.MONDAY)
     val forest = LocalForest.current
     val mode = forest.mode
     val options = forest.options
@@ -87,6 +93,8 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.titleLarge, color = forest.colors.onBackground)
             }
             SettingRow(stringResource(R.string.theme), stringResource(themeLabel(prefs.theme))) { theme = true }
+            RowDivider()
+            SettingRow(stringResource(R.string.week_start), stringResource(weekStartLabel(firstDay))) { chooseWeekStart = true }
             RowDivider()
             SettingRow(stringResource(R.string.readability), stringResource(readabilityLabel(mode))) { readability = true }
             RowDivider()
@@ -158,6 +166,11 @@ fun SettingsScreen(
         title = { Text(stringResource(R.string.app_lock)) },
         text = { Text(stringResource(R.string.app_lock_unavailable)) },
         confirmButton = { TextButton(onClick = { lockUnavailable = false }) { Text(stringResource(R.string.close)) } },
+    )
+    if (chooseWeekStart) ChoiceDialog(
+        stringResource(R.string.week_start), listOf(DayOfWeek.MONDAY, DayOfWeek.SUNDAY), firstDay,
+        { stringResource(weekStartLabel(it)) },
+        onDismiss = { chooseWeekStart = false }, onSelect = { ui.update { ui.app.weekStart.save(it) } },
     )
     if (readability) ChoiceDialog(
         stringResource(R.string.readability), Readability.entries, mode, { stringResource(readabilityLabel(it)) },
