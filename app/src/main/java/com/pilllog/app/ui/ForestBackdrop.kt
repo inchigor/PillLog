@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
@@ -219,7 +220,7 @@ internal class Snowfall {
     fun draw(scope: DrawScope, origin: Offset, landscape: Boolean, dark: Boolean) = with(scope) {
         // Reading the counter subscribes the draw phase to it, so every step repaints.
         frame
-        val subtle = if (dark) Color.White.copy(.07f) else Color(0xFF75A9C6).copy(.12f)
+        val subtle = if (dark) Color.White.copy(.10f) else Color(0xFF75A9C6).copy(.16f)
         val margin = 6.dp.toPx()
         val handleRadius = 48.dp.toPx() + margin
         globe.forEachVisible { f ->
@@ -250,7 +251,13 @@ internal fun Modifier.snowfall(snow: Snowfall?, landscape: Boolean = false): Mod
     if (snow == null) return this
     val dark = LocalForest.current.dark
     var origin by remember { mutableStateOf(Offset.Zero) }
-    return onGloballyPositioned { origin = it.positionInWindow() }.drawBehind {
+    val positioned = onGloballyPositioned { origin = it.positionInWindow() }
+    // Over the landscape the snow sits under the labels; elsewhere the screens have opaque
+    // backgrounds, so the flakes have to be drawn over the content to be seen at all.
+    return if (landscape) positioned.drawBehind {
+        clipRect { snow.draw(this, origin, landscape, dark) }
+    } else positioned.drawWithContent {
+        drawContent()
         clipRect { snow.draw(this, origin, landscape, dark) }
     }
 }
