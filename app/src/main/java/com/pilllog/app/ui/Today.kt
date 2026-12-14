@@ -319,7 +319,7 @@ private fun TodayEventRow(
             .then(if (focus) Modifier.shadow(forest.elevation, MaterialTheme.shapes.large,
                 spotColor = colors.primary.copy(.28f)) else Modifier)) {
         BoxWithConstraints(Modifier.background(Brush.horizontalGradient(listOf(start, colors.surface)))
-            .snowfall(snow).padding(horizontal = 13.dp)) {
+            .snowfall(snow).padding(horizontal = 10.dp)) {
             val type = MaterialTheme.typography
             val stacked = largeText() || maxWidth < 300.dp
             val actionLabel = stringResource(if (row.mark != null) R.string.undo else R.string.today_take)
@@ -331,8 +331,15 @@ private fun TodayEventRow(
                     label = actionLabel, inline = stacked, compact = compactAction,
                     action = if (marked) onUndo else onConfirm)
             }
-            val amount: @Composable () -> Unit = {
-                Text(displayAmount(event.form, event.quantity), style = type.bodySmall, color = colors.onSurfaceVariant)
+            val timeLabel: @Composable () -> Unit = {
+                Text(time, style = type.labelLarge, color = if (stacked || focus) colors.primary else colors.onSurfaceVariant)
+            }
+            val quantities: @Composable () -> Unit = {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically) {
+                    Text(displayAmount(event.form, event.quantity), style = type.bodySmall, color = colors.onSurfaceVariant)
+                    row.medication?.takeIf { it.stockEnabled }?.let { StockBadge(it) }
+                }
             }
             val state: @Composable () -> Unit = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -351,45 +358,53 @@ private fun TodayEventRow(
                     Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = tint)
                 }
             }
-            val badges: @Composable () -> Unit = {
-                if (event.isAdHoc) Text(stringResource(R.string.adhoc_badge),
-                    style = type.labelSmall, color = colors.primary)
-                if (next) Text(stringResource(R.string.next_group),
-                    Modifier.background(colors.primaryContainer, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
-                    style = type.labelMedium, color = colors.onPrimaryContainer)
-                row.medication?.takeIf { it.stockEnabled }?.let { StockBadge(it) }
+            val statusLine: @Composable (Modifier) -> Unit = { modifier ->
+                FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically) {
+                    state()
+                    if (event.isAdHoc) Text(stringResource(R.string.adhoc_badge),
+                        style = type.labelSmall, color = colors.primary)
+                    if (next) Text(stringResource(R.string.next_group),
+                        Modifier.background(colors.primaryContainer, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        style = type.labelMedium, color = colors.onPrimaryContainer)
+                }
             }
             if (stacked) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val timeInTitle = textWidth(event.name, type.titleMedium) + textWidth(time, type.labelLarge) + 52.dp <= maxWidth
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FormIcon(event.form, event.color, 36, iconShape = event.iconShape)
-                        Text(event.name, style = type.titleMedium)
+                        Text(event.name, Modifier.weight(1f), style = type.titleMedium)
+                        if (timeInTitle) timeLabel()
                     }
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                        itemVerticalAlignment = Alignment.CenterVertically) {
-                        amount()
-                        Text(time, Modifier.padding(start = 8.dp), style = type.labelLarge, color = colors.primary)
+                    if (timeInTitle) quantities()
+                    else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) { quantities() }
+                        timeLabel()
                     }
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                        itemVerticalAlignment = Alignment.CenterVertically) {
-                        state()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        statusLine(Modifier.weight(1f))
                         action()
                     }
-                    badges()
                 }
             } else {
-                Row(Modifier.fillMaxWidth().heightIn(min = 88.dp).padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val actionWidth = maxOf(72.dp, textWidth(stringResource(R.string.undo), type.labelMedium) + 6.dp)
+                // On narrower cards let the two detail lines use the space below the time.
+                val timeInTitle = maxWidth - actionWidth - textWidth(time, type.labelLarge) < 240.dp
+                Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FormIcon(event.form, event.color, 44, iconShape = event.iconShape)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(event.name, style = type.titleMedium)
-                        amount()
-                        state()
-                        badges()
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(event.name, Modifier.weight(1f), style = type.titleMedium)
+                            if (timeInTitle) timeLabel()
+                        }
+                        quantities()
+                        statusLine(Modifier)
                     }
-                    Text(time, style = type.labelLarge, color = if (focus) colors.primary else colors.onSurfaceVariant)
-                    Box(Modifier.width(88.dp)) { action() }
+                    if (!timeInTitle) timeLabel()
+                    Box(Modifier.width(actionWidth)) { action() }
                 }
             }
         }

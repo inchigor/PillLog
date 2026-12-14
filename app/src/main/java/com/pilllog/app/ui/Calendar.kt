@@ -190,6 +190,8 @@ fun CalendarCard(
     val locale = locale()
     val monthHeader = day.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale))
     val forest = LocalForest.current
+    val weekdayStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, lineHeight = (12 * 1.23f).sp)
+    val dayStyle = MaterialTheme.typography.titleSmall.copy(fontSize = 17.sp, lineHeight = (17 * 1.23f).sp)
     GroupCard(
         modifier = Modifier.padding(horizontal = if (forest.high) 2.dp else 12.dp),
         cornerRadius = 22.dp,
@@ -215,7 +217,7 @@ fun CalendarCard(
                     DayOfWeek.entries.forEach {
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                             Text(weekdayLabel(it),
-                                style = MaterialTheme.typography.labelSmall, fontSize = 12.sp, maxLines = 1,
+                                style = weekdayStyle, maxLines = 1,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -254,12 +256,16 @@ fun CalendarCard(
                             ) {
                                 if (compact) {
                                     Text(weekdayLabel(cell.dayOfWeek),
-                                        style = MaterialTheme.typography.labelSmall, fontSize = 12.sp, maxLines = 1, color = foreground)
+                                        style = weekdayStyle, maxLines = 1, color = foreground)
+                                    Spacer(Modifier.height(3.dp))
                                 }
                                 Text(cell.dayOfMonth.toString(), color = foreground,
-                                    modifier = Modifier.padding(vertical = 2.dp),
-                                    style = MaterialTheme.typography.titleSmall, fontSize = 17.sp,
-                                    fontWeight = if (active || cell == today) FontWeight.Bold else FontWeight.Medium)
+                                    style = dayStyle,
+                                    fontWeight = when {
+                                        active || cell == today -> FontWeight(750)
+                                        forest.bold -> FontWeight.Bold
+                                        else -> FontWeight(550)
+                                    })
                                 StatusDots(counts.keys, active)
                             }
                         }

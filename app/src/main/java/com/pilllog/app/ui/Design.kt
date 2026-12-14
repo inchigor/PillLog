@@ -276,9 +276,10 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
         base.luminance() >= .30f -> lerp(base, Color(0xFF182820), .62f)
         else -> lerp(base, Color.White, .75f)
     }
-    val highlight = lerp(fill, Color.White, .78f)
-    val shade = lerp(fill, Color.Black, .22f)
-    val shapeBrush = Brush.verticalGradient(listOf(highlight, fill, shade))
+    val highlight = lerp(fill, Color.White, .70f)
+    val glint = Color.White.copy(alpha = .32f)
+    val shade = lerp(fill, Color.Black, .18f)
+    val shapeBrush = Brush.verticalGradient(listOf(highlight, fill))
     Canvas(Modifier.size(size.dp)) {
         val unit = this.size.width / 40
         fun p(x: Float, y: Float) = Offset(x * unit, y * unit)
@@ -297,14 +298,14 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
                     drawRoundRect(Brush.verticalGradient(listOf(lerp(fill, Color.White, .28f), fill, shade),
                         13 * unit, 27 * unit), origin, capsule, radius)
                 }
-                drawRoundRect(ink.copy(.5f), origin, capsule, radius, style = Stroke(.7f * unit))
-                drawLine(Color.White.copy(.65f), p(11f, 16f), p(28f, 16f), 1.3f * unit, StrokeCap.Round)
+                drawRoundRect(shade.copy(.4f), origin, capsule, radius, style = Stroke(.55f * unit))
+                drawLine(glint, p(11f, 16f), p(28f, 16f), 1.1f * unit, StrokeCap.Round)
             }
             IconShape.SCORED, IconShape.ROUND -> rotate(-38f) {
-                drawCircle(shade, 11 * unit, center + p(0f, 2f))
-                drawCircle(Brush.verticalGradient(listOf(highlight, fill), 9 * unit, 32 * unit), 11 * unit)
+                drawCircle(shade, 10.7f * unit, center + p(0f, 2f))
+                drawCircle(Brush.verticalGradient(listOf(highlight, fill), 9 * unit, 32 * unit), 10.7f * unit)
                 if ((iconShape ?: form.defaultIcon) == IconShape.SCORED) {
-                    drawLine(shade.copy(.8f), p(10f, 20f), p(30f, 20f), 1.4f * unit)
+                    drawLine(shade.copy(.7f), p(10f, 20f), p(30f, 20f), 1.4f * unit)
                     drawLine(highlight, p(10f, 20.7f), p(30f, 20.7f), .7f * unit)
                 }
             }
@@ -318,13 +319,13 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
                 }
                 drawPath(drop, Brush.verticalGradient(listOf(highlight, fill)))
                 drawPath(drop, ink.copy(alpha = .5f), style = Stroke(1.2f * unit))
-                drawCircle(Color.White.copy(alpha = .65f), 1.5f * unit, p(16.8f, 24.5f))
+                drawCircle(glint, 1.5f * unit, p(16.8f, 24.5f))
             }
             IconShape.SPRAY -> {
-                drawRoundRect(ink.copy(alpha = .30f), p(15f, 17.6f), s(13f, 15f), CornerRadius(3 * unit))
+                drawRoundRect(shade.copy(alpha = .30f), p(15f, 17.6f), s(13f, 15f), CornerRadius(3 * unit))
                 drawRoundRect(shapeBrush, p(15f, 16f), s(13f, 15f), CornerRadius(3 * unit))
                 drawRoundRect(ink.copy(alpha = .5f), p(15f, 16f), s(13f, 15f), CornerRadius(3 * unit), style = Stroke(1.2f * unit))
-                drawLine(Color.White.copy(alpha = .5f), p(17.8f, 19f), p(17.8f, 28f), 1.8f * unit, StrokeCap.Round)
+                drawLine(glint, p(17.8f, 19f), p(17.8f, 28f), 1.8f * unit, StrokeCap.Round)
                 drawLine(ink, p(21f, 15f), p(21f, 10f), line, StrokeCap.Round)
                 drawLine(ink, p(13f, 10f), p(24f, 10f), line, StrokeCap.Round)
                 drawCircle(ink, unit, p(9f, 8f))
@@ -339,21 +340,21 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
                 drawLine(detail, p(17f, 19f), p(21f, 19f), line, StrokeCap.Round)
             }
             IconShape.OVAL -> rotate(-38f) {
-                drawOval(ink.copy(alpha = .30f), p(6f, 14.8f), s(28f, 15f))
+                drawOval(shade.copy(alpha = .30f), p(6f, 14.8f), s(28f, 15f))
                 drawOval(shapeBrush, p(6f, 13f), s(28f, 15f))
                 drawOval(ink.copy(alpha = .5f), p(6f, 13f), s(28f, 15f), style = Stroke(1.2f * unit))
-                drawOval(Color.White.copy(alpha = .55f), p(10f, 15.5f), s(7f, 3.4f))
+                drawOval(glint, p(10f, 15.5f), s(7f, 3.4f))
             }
             IconShape.OBLONG -> rotate(-38f) {
-                drawRoundRect(ink.copy(alpha = .30f), p(5f, 15.8f), s(30f, 13f), CornerRadius(4.5f * unit))
+                drawRoundRect(shade.copy(alpha = .30f), p(5f, 15.8f), s(30f, 13f), CornerRadius(4.5f * unit))
                 drawRoundRect(shapeBrush, p(5f, 14f), s(30f, 13f), CornerRadius(4.5f * unit))
                 drawRoundRect(ink.copy(alpha = .5f), p(5f, 14f), s(30f, 13f), CornerRadius(4.5f * unit), style = Stroke(1.2f * unit))
-                drawLine(Color.White.copy(alpha = .55f), p(9f, 17.5f), p(18f, 17.5f), 1.6f * unit, StrokeCap.Round)
+                drawLine(glint, p(9f, 17.5f), p(18f, 17.5f), 1.6f * unit, StrokeCap.Round)
             }
             IconShape.DRAGEE -> {
-                drawCircle(ink.copy(alpha = .30f), 10.5f * unit, p(20f, 21.6f))
-                drawCircle(Brush.radialGradient(listOf(highlight, fill), p(20f, 20f), 10.5f * unit), 10.5f * unit, p(20f, 20f))
-                drawOval(Color.White.copy(alpha = .68f), p(15f, 15f), s(5f, 3f))
+                drawCircle(shade.copy(alpha = .30f), 10.5f * unit, p(20f, 21.6f))
+                drawCircle(Brush.verticalGradient(listOf(highlight, fill), 9 * unit, 31 * unit), 10.5f * unit, p(20f, 20f))
+                drawOval(glint, p(15f, 15f), s(5f, 3f))
             }
             IconShape.POWDER -> {
                 val packet = Path().apply {

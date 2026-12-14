@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.pilllog.app.R
 
 class ForestActions(val settings: () -> Unit, val toggleTheme: () -> Unit)
@@ -155,12 +156,14 @@ internal fun ForestNavigation(section: String, snow: Snowfall?, select: (String)
     val colors = MaterialTheme.colorScheme
     val forest = LocalForest.current
     BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().background(colors.surface).snowfall(snow)) {
-        val labelStyle = MaterialTheme.typography.labelSmall
-        val longest = tabs.map { textWidth(stringResource(it.second), labelStyle.copy(fontWeight = FontWeight.Bold)) }.max()
-        val stacked = (longest + 4.dp) * tabs.size > maxWidth - 8.dp
+        val label = MaterialTheme.typography.labelSmall
+        val compactLabel = label.copy(fontSize = 12.sp, lineHeight = (12 * 1.23f).sp)
+        val longest = tabs.map { textWidth(stringResource(it.second), compactLabel.copy(fontWeight = FontWeight.Bold)) }.max()
+        val stacked = largeText() || maxWidth < 370.dp || (longest + 4.dp) * tabs.size > maxWidth - 8.dp
+        val labelStyle = if (stacked) label else compactLabel
         Column(Modifier.selectableGroup()) {
             HorizontalDivider(thickness = forest.stroke, color = colors.outlineVariant)
-            Column(Modifier.padding(4.dp)) {
+            Column(Modifier.padding(horizontal = 4.dp, vertical = if (stacked) 4.dp else 7.dp)) {
                 tabs.chunked(if (stacked) 2 else 4).forEach { group ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         group.forEach { (target, resource) ->
@@ -170,7 +173,8 @@ internal fun ForestNavigation(section: String, snow: Snowfall?, select: (String)
                             Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp))
                                 .background(if (stacked && active) colors.primary else Color.Transparent)
                                 .selectable(active, role = Role.Tab) { select(target) }
-                                .heightIn(min = forest.target).padding(vertical = 2.dp),
+                                .heightIn(min = if (stacked) 56.dp else maxOf(forest.target, 54.dp))
+                                .padding(if (stacked) PaddingValues(4.dp) else PaddingValues(vertical = 5.dp)),
                                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                                 if (!stacked) Box(Modifier.size(50.dp, 27.dp)
                                     .background(if (active) colors.primary.copy(.14f) else Color.Transparent, CircleShape),
