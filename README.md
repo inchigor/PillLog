@@ -13,7 +13,7 @@
 
 **Your medication. Your data.** PillLog helps you plan reminders, record what you actually took, and track your stock privately on Android.
 
-[Русский](README.ru.md) · [Build and install](docs/build.md) · [Backups](docs/backups.md) · [Privacy](PRIVACY.md) · [Changelog](CHANGELOG.md)
+[Build and install](docs/build.md) · [Backups](docs/backups.md) · [Privacy](PRIVACY.md) · [Changelog](CHANGELOG.md)
 
 <p align="center">
   <a href="https://github.com/inchigor/PillLog/releases/latest"><img src="https://img.shields.io/badge/Download_APK-latest_release-40654e?style=for-the-badge" alt="Download APK — latest release"></a>

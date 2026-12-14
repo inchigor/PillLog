@@ -2,7 +2,7 @@
 
 PillLog keeps its working database on the device. Backups are optional local files that you create and store yourself. The app has no network permission and does not upload backups.
 
-[Русский](backups.ru.md) · [Main README](../README.md)
+[Main README](../README.md)
 
 ## What a backup contains
 

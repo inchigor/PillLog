@@ -1,6 +1,6 @@
 # Screenshot gallery
 
-[Русский](README.ru.md) · [Main README](../../README.md)
+[Main README](../../README.md)
 
 All data is fictional. Screenshots were captured on an emulator.
 
