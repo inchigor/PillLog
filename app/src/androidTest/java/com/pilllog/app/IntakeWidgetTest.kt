@@ -6,12 +6,17 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.os.Parcel
+import android.text.Spanned
+import android.text.style.TypefaceSpan
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.RemoteViews
 import android.widget.TextView
 import androidx.core.graphics.createBitmap
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -26,10 +31,21 @@ import com.pilllog.app.widget.WidgetTakenConfirmation
 import com.pilllog.app.widget.WidgetStyle
 import com.pilllog.app.widget.WidgetTextSize
 import com.pilllog.app.widget.widgetPalette
+import com.pilllog.app.widget.withDisplaySettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.produceIn
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.time.LocalDate
+import java.util.UUID
 import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
@@ -130,7 +146,7 @@ class IntakeWidgetTest {
             fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
             val sizes = listOf(Triple(130, 110, 130), Triple(180, 110, 180), Triple(367, 157, 367), Triple(367, 240, 367),
                 Triple(385, 295, 749))
-            for ((width, height, reported) in sizes) {
+            for (display in DisplayStyle.entries) for ((width, height, reported) in sizes) {
                 for (language in listOf("ru", "en")) for (font in listOf(1f, 2f)) {
                     val config = context.createConfigurationContext(Configuration().apply {
                         fontScale = font
@@ -140,7 +156,8 @@ class IntakeWidgetTest {
                     for (size in WidgetTextSize.entries) {
                         val short = font == 1f && size == WidgetTextSize.NORMAL
                         val sample = listOf(due.copy(name = if (short) "Luna" else due.name.repeat(10)), tomorrow, events.last())
-                        IntakeWidget.views(config, sample, false, now, WidgetSettings(textSize = size),
+                        IntakeWidget.views(config, sample, false, now,
+                            WidgetSettings(textSize = size, displayStyle = display),
                             heightDp = height, widthDp = reported, progress = WidgetProgress(1, 1, 3)).reapply(config, root)
                         root.measure(View.MeasureSpec.makeMeasureSpec(dp(width), View.MeasureSpec.EXACTLY),
                             View.MeasureSpec.makeMeasureSpec(dp(height), View.MeasureSpec.EXACTLY))
@@ -150,7 +167,7 @@ class IntakeWidgetTest {
                         val next = root.findViewById<TextView>(R.id.widget_next)
                         val header = root.findViewById<View>(R.id.widget_header)
                         val details = root.findViewById<View>(R.id.widget_details)
-                        val label = "$language $width x $height, $font, $size"
+                        val label = "$display $language $width x $height, $font, $size"
                         val time = root.findViewById<TextView>(R.id.widget_time)
                         val button = root.findViewById<Button>(R.id.widget_action)
                         assertTrue(label, time.textSize <= name.textSize * (if (width < 180) 0.9f else 0.8f))
@@ -398,11 +415,12 @@ class IntakeWidgetTest {
                     if (compact) IntakeWidget.compactViews(context, due, false, now, settings, taken)
                     else IntakeWidget.views(context, events, false, now, settings, confirmation = taken)
                 val root = views(WidgetSettings()).apply(context, FrameLayout(context))
-                for (style in listOf(WidgetStyle.LIGHT, WidgetStyle.DARK)) for (mode in Readability.entries) {
-                    val settings = WidgetSettings(style, readability = mode)
-                    val palette = widgetPalette(style, false, 100, mode)
+                val styles = listOf(WidgetStyle.LIGHT, WidgetStyle.DARK)
+                for (style in styles) for (mode in Readability.entries) for (display in DisplayStyle.entries) {
+                    val settings = WidgetSettings(style, readability = mode, displayStyle = display)
+                    val palette = widgetPalette(style, false, 100, mode, display)
                     views(settings).reapply(context, root)
-                    val label = "$compact $style $mode"
+                    val label = "$compact $style $mode $display"
                     assertEquals(label, palette.background, center(root.findViewById<ImageView>(R.id.widget_background).drawable))
                     assertEquals(label, palette.timeBackground, center(root.findViewById<View>(R.id.widget_time).background))
                     assertEquals(label, palette.amountBackground, center(root.findViewById<View>(R.id.widget_amount).background))
@@ -412,6 +430,92 @@ class IntakeWidgetTest {
                 }
             }
         }
+    }
+
+    @Test fun appStyleChangesUpdateWidgetWithoutChangingItsOverrides() = runBlocking {
+        val file = File(context.cacheDir, "${UUID.randomUUID()}.preferences_pb")
+        val job = SupervisorJob()
+        try {
+            val scope = CoroutineScope(Dispatchers.IO + job)
+            val settings = ReadabilitySettings(PreferenceDataStoreFactory.create(scope = scope) { file })
+            val widget = WidgetSettings(WidgetStyle.DARK, 40, WidgetTextSize.LARGE)
+            val updates = flowOf(widget).withDisplaySettings(settings).produceIn(scope)
+            withTimeout(5_000) {
+                assertEquals(widget, updates.receive())
+                settings.setStyle(DisplayStyle.PAPER)
+                assertEquals(widget.copy(displayStyle = DisplayStyle.PAPER), updates.receive())
+                settings.save(Readability.SOFT)
+                assertEquals(widget.copy(displayStyle = DisplayStyle.PAPER, readability = Readability.SOFT), updates.receive())
+                settings.setStyle(DisplayStyle.FOREST)
+                assertEquals(widget.copy(readability = Readability.SOFT), updates.receive())
+            }
+        } finally {
+            job.cancelAndJoin()
+            file.delete()
+        }
+    }
+
+    @Test fun paperSurvivesParcelAndSwitchesBackOnTheSameHost() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val paper = WidgetSettings(displayStyle = DisplayStyle.PAPER, opacityPercent = 40)
+            val receipt = WidgetTakenConfirmation(due.name, "1", now, now, due.id, "sample")
+            for (compact in listOf(true, false)) {
+                fun views(settings: WidgetSettings, taken: WidgetTakenConfirmation? = null) =
+                    if (compact) IntakeWidget.compactViews(context, due, false, now, settings, taken)
+                    else IntakeWidget.views(context, events, false, now, settings, 240, 360, taken, WidgetProgress(1, 0, 3))
+                val root = views(WidgetSettings()).apply(context, FrameLayout(context))
+                fun fonts(id: Int): List<String?> {
+                    val text = root.findViewById<TextView>(id).text as? Spanned ?: return emptyList()
+                    return text.getSpans(0, text.length, TypefaceSpan::class.java).map { it.family }
+                }
+                val parcel = Parcel.obtain()
+                try {
+                    views(paper).writeToParcel(parcel, 0)
+                    parcel.setDataPosition(0)
+                    RemoteViews.CREATOR.createFromParcel(parcel).reapply(context, root)
+                } finally {
+                    parcel.recycle()
+                }
+                assertEquals(listOf("serif"), fonts(R.id.widget_name))
+                assertEquals(listOf("serif"), fonts(R.id.widget_action))
+                assertEquals(listOf("monospace"), fonts(R.id.widget_time))
+                assertEquals(102, root.findViewById<ImageView>(R.id.widget_background).imageAlpha)
+                val outline = root.findViewById<ImageView>(R.id.widget_outline)
+                assertEquals(32, outline.imageAlpha)
+                val frame = createBitmap(100, 100)
+                outline.drawable.setBounds(0, 0, 100, 100)
+                outline.drawable.draw(Canvas(frame))
+                assertEquals(Color.TRANSPARENT, frame.getPixel(50, 50))
+                if (!compact) {
+                    assertEquals(View.GONE, root.findViewById<View>(R.id.widget_forest).visibility)
+                    assertEquals(listOf("monospace", "serif"), fonts(R.id.widget_next))
+                    assertSegments(root, 3, 1)
+                }
+                views(paper, receipt).reapply(context, root)
+                assertEquals(listOf("serif"), fonts(R.id.widget_undo))
+                assertEquals(View.GONE, root.action.visibility)
+                views(WidgetSettings()).reapply(context, root)
+                assertTrue(fonts(R.id.widget_name).isEmpty() && fonts(R.id.widget_time).isEmpty())
+                assertTrue(fonts(R.id.widget_action).isEmpty())
+                assertEquals(View.GONE, root.findViewById<View>(R.id.widget_outline).visibility)
+                if (!compact) assertEquals(View.VISIBLE, root.findViewById<View>(R.id.widget_forest).visibility)
+            }
+        }
+    }
+
+    @Test fun paperUsesInterfaceColorsInBothThemes() {
+        val light = widgetPalette(WidgetStyle.AUTO, false, 100, displayStyle = DisplayStyle.PAPER)
+        assertEquals(0xFFFBF5E9.toInt(), light.background)
+        assertEquals(0xFF2A2621.toInt(), light.text)
+        assertEquals(0xFFA43721.toInt(), light.primary)
+        assertEquals(0xFFF3E9D9.toInt(), light.timeBackground)
+        assertEquals(light.timeBackground, light.amountBackground)
+        assertEquals(0xFF50443B.toInt(), light.secondaryText)
+        assertEquals(0x522A2621, light.rule)
+        val dark = widgetPalette(WidgetStyle.AUTO, true, 100, displayStyle = DisplayStyle.PAPER)
+        assertEquals(0xFF211E1C.toInt(), dark.background)
+        assertEquals(0xFFFFA087.toInt(), dark.primary)
+        assertEquals(dark, widgetPalette(WidgetStyle.DARK, false, 100, displayStyle = DisplayStyle.PAPER))
     }
 
     @Test fun paletteHonorsForcedStylesAndAppliesOpacityOnlyToBackground() {

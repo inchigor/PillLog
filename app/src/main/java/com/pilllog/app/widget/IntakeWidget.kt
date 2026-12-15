@@ -16,6 +16,9 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Build
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.TypefaceSpan
 import android.util.SizeF
 import android.util.TypedValue
 import android.view.View
@@ -58,6 +61,14 @@ import kotlin.math.sqrt
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Base64
+
+// Family-name spans survive RemoteViews parceling and allow mixed fonts in the next intake row.
+private fun String.widgetFont(paper: Boolean, family: String = "serif"): CharSequence {
+    if (!paper || isEmpty()) return this
+    return SpannableString(this).apply {
+        setSpan(TypefaceSpan(family), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+}
 
 private const val MAX_INTAKES = 3
 private const val LARGE_HEIGHT = 240
@@ -229,7 +240,7 @@ open class IntakeWidget : AppWidgetProvider() {
             app.background.launch {
                 val changes = app.repository.database.invalidationTracker
                     .createFlow("Medication", "Schedule", "EventMark", emitInitialState = true)
-                combine(changes, app.appLock.enabled.filterNotNull(), app.widgetSettings, app.readability.mode) { _, _, _, _ -> Unit }
+                combine(changes, app.appLock.enabled.filterNotNull(), app.widgetSettings) { _, _, _ -> Unit }
                     .collect { refresh(app) }
             }
         }
@@ -244,7 +255,7 @@ open class IntakeWidget : AppWidgetProvider() {
                     val ids = manager.getAppWidgetIds(ComponentName(app, IntakeWidget::class.java))
                     val compactIds = manager.getAppWidgetIds(ComponentName(app, IntakeWidgetCompact::class.java))
                     if (ids.isEmpty() && compactIds.isEmpty()) return
-                    val settings = app.widgetSettings.first().copy(readability = app.readability.mode.first())
+                    val settings = app.widgetSettings.first()
                     val locked = app.lockEnabled()
                     val now = System.currentTimeMillis()
                     val taken = settings.lastTaken
@@ -337,9 +348,9 @@ open class IntakeWidget : AppWidgetProvider() {
                 val index = if (taken == null) 1 else 0
                 val next = if (locked) null else events.getOrNull(index)
                 val following = if (large) events.getOrNull(index + 1) else null
-                val followingText = following?.let { nextLabel(context, it, now) }
-                val nextText = next?.let { context.getString(R.string.widget_next, nextLabel(context, it, now)) }
-                setTextViewText(R.id.widget_following, followingText.orEmpty())
+                val followingText = following?.let { nextLabel(context, it, now, palette.paper) }
+                val nextText = next?.let { nextLabel(context, it, now, palette.paper, prefixed = true) }
+                setTextViewText(R.id.widget_following, followingText ?: "")
                 setTextColor(R.id.widget_following, palette.secondaryText)
                 setViewVisibility(R.id.widget_following, if (following == null) View.GONE else View.VISIBLE)
                 val progressLabel = summary?.let {
@@ -351,11 +362,12 @@ open class IntakeWidget : AppWidgetProvider() {
                 setTextColor(R.id.widget_progress_label, palette.secondaryText)
                 if (summary == null) setImageViewResource(R.id.widget_progress_bar, 0)
                 else setImageViewBitmap(R.id.widget_progress_bar, summary.strip(widthDp, palette.primary))
-                setTextViewText(R.id.widget_next, nextText.orEmpty())
+                setTextViewText(R.id.widget_next, nextText ?: "")
                 setTextColor(R.id.widget_next, palette.secondaryText)
+                setViewVisibility(R.id.widget_forest, if (palette.paper) View.GONE else View.VISIBLE)
                 setInt(R.id.widget_forest, "setColorFilter", palette.primary)
                 setInt(R.id.widget_forest, "setImageAlpha", Color.alpha(palette.background))
-                setInt(R.id.widget_rule, "setBackgroundColor", (palette.primary and 0x00FFFFFF) or 0x38000000)
+                setInt(R.id.widget_rule, "setBackgroundColor", palette.rule)
                 setViewVisibility(R.id.widget_rule, if (next == null) View.GONE else View.VISIBLE)
                 setViewVisibility(R.id.widget_next, if (next == null) View.GONE else View.VISIBLE)
                 setViewVisibility(R.id.widget_header, if (event == null && taken == null) View.GONE else View.VISIBLE)
@@ -367,7 +379,7 @@ open class IntakeWidget : AppWidgetProvider() {
                 } else {
                     setTextViewText(R.id.widget_day, "")
                     setTextViewText(R.id.widget_time, "")
-                    setTextViewText(R.id.widget_name, context.getString(R.string.widget_empty))
+                    setTextViewText(R.id.widget_name, context.getString(R.string.widget_empty).widgetFont(palette.paper))
                     setTextColor(R.id.widget_name, palette.text)
                     setTextViewText(R.id.widget_amount, "")
                     setViewVisibility(R.id.widget_amount, View.GONE)
@@ -397,7 +409,7 @@ open class IntakeWidget : AppWidgetProvider() {
                     setTextColor(R.id.widget_time, palette.primary)
                     setTextColor(R.id.widget_name, palette.text)
                     setTextViewText(R.id.widget_time, context.getString(R.string.app_name))
-                    setTextViewText(R.id.widget_name, context.getString(R.string.widget_empty))
+                    setTextViewText(R.id.widget_name, context.getString(R.string.widget_empty).widgetFont(palette.paper))
                     setTextViewText(R.id.widget_amount, "")
                     setViewVisibility(R.id.widget_amount, View.GONE)
                     setContentDescription(R.id.widget_root, context.getString(R.string.widget_empty_description))
@@ -419,11 +431,15 @@ open class IntakeWidget : AppWidgetProvider() {
 
         private fun WidgetSettings.palette(context: Context): WidgetPalette {
             val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-            return widgetPalette(style, night == Configuration.UI_MODE_NIGHT_YES, opacityPercent, readability)
+            return widgetPalette(style, night == Configuration.UI_MODE_NIGHT_YES, opacityPercent, readability, displayStyle)
         }
 
         private val WidgetPalette.accentDrawable: Int
-            get() = if (dark) R.drawable.widget_action_background_dark else R.drawable.widget_action_background
+            get() = when {
+                paper -> if (dark) R.drawable.widget_paper_action_dark else R.drawable.widget_paper_action
+                dark -> R.drawable.widget_action_background_dark
+                else -> R.drawable.widget_action_background
+            }
 
         private fun RemoteViews.applyCompactScale(context: Context, settings: WidgetSettings, widthDp: Int, labels: Labels) {
             val width = widthDp.coerceIn(180, context.resources.configuration.screenWidthDp.coerceAtLeast(180))
@@ -432,16 +448,19 @@ open class IntakeWidget : AppWidgetProvider() {
             val base = minOf(15f * scale, width / 13f, 18f)
             fun size(id: Int, dp: Float) = setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, dp)
             val paint = Paint().apply { typeface = Typeface.DEFAULT_BOLD; textSize = 100f }
+            if (settings.paper) paint.typeface = Typeface.create("monospace", Typeface.BOLD)
             val longest = labels.time.lines().maxOf { paint.measureText(it) / 100f }.coerceAtLeast(1f)
             val clock = minOf(base, width * 0.25f / longest)
             size(R.id.widget_time, clock)
             size(R.id.widget_name, base)
             val undoSize = minOf(base, width / 19f)
+            if (settings.paper) paint.typeface = Typeface.create("serif", Typeface.BOLD)
             val actionWidth = when {
                 labels.action.isEmpty() -> maxOf(48f, paint.measureText(context.getString(R.string.undo)) * undoSize / 100 + 10)
                 iconOnly -> 48f
                 else -> maxOf(48f, paint.measureText(labels.action) * base * 0.009f + 16)
             }
+            if (settings.paper) paint.typeface = Typeface.DEFAULT_BOLD
             val available = (width - actionWidth - longest * clock - 30).coerceAtLeast(25f)
             size(R.id.widget_amount, minOf(base * 0.86f, available / (paint.measureText(labels.amount) / 100).coerceAtLeast(1f)))
             size(R.id.widget_undo, undoSize)
@@ -455,7 +474,7 @@ open class IntakeWidget : AppWidgetProvider() {
 
         private fun RemoteViews.applyTextScale(
             context: Context, settings: WidgetSettings, heightDp: Int, widthDp: Int,
-            labels: Labels, nextText: String?, followingText: String?, progressLabel: String,
+            labels: Labels, nextText: CharSequence?, followingText: CharSequence?, progressLabel: String,
         ) {
             val resources = context.resources
             val metrics = resources.displayMetrics
@@ -494,28 +513,39 @@ open class IntakeWidget : AppWidgetProvider() {
             setViewVisibility(R.id.widget_day, if (stacked) View.GONE else View.VISIBLE)
             setInt(R.id.widget_time, "setMaxLines", if (stacked) 2 else 1)
             if (stacked && !empty) {
-                setTextViewText(R.id.widget_time, context.getString(R.string.widget_date_time, labels.day, labels.time))
+                val clock = context.getString(R.string.widget_date_time, labels.day, labels.time)
+                setTextViewText(R.id.widget_time, clock.widgetFont(settings.paper, "monospace"))
             }
-            val padding = ((if (stacked) 2 else 8) * metrics.density + .5f).toInt()
+            val horizontal = when {
+                stacked -> 2
+                settings.paper -> 4
+                else -> 8
+            }
+            val padding = (horizontal * metrics.density + .5f).toInt()
             val vertical = (4 * metrics.density + .5f).toInt()
             setViewPadding(R.id.widget_time, padding, vertical, padding, vertical)
+            val dayUnits = units(labels.day)
+            // Leave room for the wider fixed-width clock, including AM/PM.
+            val dayScale = if (settings.paper) 0.7f else 0.82f
+            if (settings.paper) paint.typeface = Typeface.create("monospace", Typeface.BOLD)
             val time = if (stacked) minOf(name * .9f, (header - 10) / (2 * line),
                 (clockWidth - 14) / maxOf(units(labels.day), units(labels.time)))
             else minOf(name * 0.76f, (header - 10) / line,
-                (clockWidth - 26) / (units(labels.time) + 0.82f * units(labels.day)))
+                (clockWidth - 10 - 2 * horizontal) / (units(labels.time) + dayScale * dayUnits))
             size(R.id.widget_time, time)
-            size(R.id.widget_day, time * 0.82f)
+            size(R.id.widget_day, time * dayScale)
+            if (settings.paper) paint.typeface = Typeface.create("serif", Typeface.BOLD)
             size(R.id.widget_undo, minOf(name * 0.7f, (buttonWidth - 5) / units(context.getString(R.string.undo))))
             val actionLabel = if (width >= 260 && labels.action == context.getString(R.string.widget_take))
                 "✓ ${labels.action}" else labels.action
-            setTextViewText(R.id.widget_action, actionLabel)
+            setTextViewText(R.id.widget_action, actionLabel.widgetFont(settings.paper))
             val action = minOf(name * 0.58f, (header - 26) / line,
                 (buttonWidth - 8) / units(actionLabel))
 
             paint.typeface = Typeface.DEFAULT
             // Reserve room for the localized date/time and the start of the following name.
-            val prefix = maxOf(units(nextText.orEmpty().substringBefore(" · ")),
-                units(followingText.orEmpty().substringBefore(" · ")))
+            val prefix = maxOf(units(nextText?.toString().orEmpty().substringBefore(" · ")),
+                units(followingText?.toString().orEmpty().substringBefore(" · ")))
             val next = minOf(name * 0.62f, (spare * 0.34f - 2) / line,
                 (content - 4) / (prefix + 2.5f))
             size(R.id.widget_next, next)
@@ -527,7 +557,14 @@ open class IntakeWidget : AppWidgetProvider() {
         private fun RemoteViews.configureRoot(open: PendingIntent?, palette: WidgetPalette) {
             setOnClickPendingIntent(R.id.widget_root, open)
             // Tint only the image layer so the opacity slider never fades controls.
+            setImageViewResource(R.id.widget_background,
+                if (palette.paper) R.drawable.widget_paper_card else R.drawable.widget_background)
             setInt(R.id.widget_background, "setColorFilter", palette.background or Color.BLACK)
+            setViewVisibility(R.id.widget_outline, if (palette.paper) View.VISIBLE else View.GONE)
+            if (palette.paper) {
+                setInt(R.id.widget_outline, "setColorFilter", palette.rule or Color.BLACK)
+                setInt(R.id.widget_outline, "setImageAlpha", Color.alpha(palette.rule) * Color.alpha(palette.background) / 255)
+            }
             fun tint(id: Int, shape: Int, color: Int) {
                 if (Build.VERSION.SDK_INT >= 31) {
                     setInt(id, "setBackgroundResource", shape)
@@ -539,11 +576,17 @@ open class IntakeWidget : AppWidgetProvider() {
                     setInt(id, "setBackgroundColor", color)
                 }
             }
-            tint(R.id.widget_time, if (palette.dark) R.drawable.widget_time_dark else R.drawable.widget_time,
-                palette.timeBackground)
-            tint(R.id.widget_amount,
-                if (palette.dark) R.drawable.widget_amount_background_dark else R.drawable.widget_amount_background,
-                palette.amountBackground)
+            if (palette.paper) {
+                val card = if (palette.dark) R.drawable.widget_paper_card_dark else R.drawable.widget_paper_card
+                tint(R.id.widget_time, card, palette.timeBackground)
+                tint(R.id.widget_amount, card, palette.amountBackground)
+            } else {
+                tint(R.id.widget_time, if (palette.dark) R.drawable.widget_time_dark else R.drawable.widget_time,
+                    palette.timeBackground)
+                tint(R.id.widget_amount,
+                    if (palette.dark) R.drawable.widget_amount_background_dark else R.drawable.widget_amount_background,
+                    palette.amountBackground)
+            }
             tint(R.id.widget_action, palette.accentDrawable, palette.primary)
             tint(R.id.widget_undo, palette.accentDrawable, palette.primary)
             setViewVisibility(R.id.widget_undo, View.GONE)
@@ -573,12 +616,21 @@ open class IntakeWidget : AppWidgetProvider() {
 
         // "Next" names the intake as well as its time, so a same-time
         // following intake is distinguishable from the one shown above.
-        private fun nextLabel(context: Context, event: Event, now: Long): String {
+        private fun nextLabel(
+            context: Context, event: Event, now: Long, paper: Boolean = false, prefixed: Boolean = false,
+        ): CharSequence {
             val locale = context.resources.configuration.locales[0]
             val today = localDateTime(now).toLocalDate()
             val time = localTime(context, event.dateTime.toLocalTime(), locale)
             val date = event.dateTime.toLocalDate()
-            return "${dayLabel(context, date, today)} $time · ${event.name}"
+            val label = "${dayLabel(context, date, today)} $time · ${event.name}"
+            val text = if (prefixed) context.getString(R.string.widget_next, label) else label
+            if (!paper) return text
+            return SpannableString(text).apply {
+                val clock = text.indexOf(time)
+                setSpan(TypefaceSpan("monospace"), clock, clock + time.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(TypefaceSpan("serif"), length - event.name.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
 
         private fun RemoteViews.bindTaken(
@@ -590,11 +642,11 @@ open class IntakeWidget : AppWidgetProvider() {
             if (!compact) {
                 setTextViewText(R.id.widget_day, context.getString(R.string.widget_taken_done))
                 setTextColor(R.id.widget_day, palette.secondaryText)
-                setTextViewText(R.id.widget_time, time)
+                setTextViewText(R.id.widget_time, time.widgetFont(palette.paper, "monospace"))
             } else {
                 setTextViewText(R.id.widget_time, context.getString(R.string.widget_taken_done))
             }
-            setTextViewText(R.id.widget_name, taken.name)
+            setTextViewText(R.id.widget_name, taken.name.widgetFont(palette.paper))
             setTextViewText(R.id.widget_amount, taken.amount)
             setViewVisibility(R.id.widget_amount, if (taken.amount.isEmpty()) View.GONE else View.VISIBLE)
             setTextColor(R.id.widget_time, palette.primary)
@@ -609,6 +661,7 @@ open class IntakeWidget : AppWidgetProvider() {
             setViewVisibility(R.id.widget_action, View.GONE)
             setOnClickPendingIntent(R.id.widget_action, null)
             if (taken.undoToken.isNotEmpty()) {
+                setTextViewText(R.id.widget_undo, context.getString(R.string.undo).widgetFont(palette.paper))
                 setTextColor(R.id.widget_undo, palette.onPrimary)
                 setViewVisibility(R.id.widget_undo, View.VISIBLE)
                 setOnClickPendingIntent(R.id.widget_undo, PendingIntent.getBroadcast(context, 0,
@@ -635,8 +688,9 @@ open class IntakeWidget : AppWidgetProvider() {
                 setTextViewText(R.id.widget_day, day)
                 setTextColor(R.id.widget_day, palette.secondaryText)
             }
-            setTextViewText(R.id.widget_time, if (compact && date != today) whenText else time)
-            setTextViewText(R.id.widget_name, name)
+            val clock = if (compact && date != today) whenText else time
+            setTextViewText(R.id.widget_time, clock.widgetFont(palette.paper, "monospace"))
+            setTextViewText(R.id.widget_name, name.widgetFont(palette.paper))
             setTextViewText(R.id.widget_amount, amount)
             setViewVisibility(R.id.widget_amount, if (locked) View.GONE else View.VISIBLE)
             setTextColor(R.id.widget_time, palette.primary)
@@ -648,22 +702,20 @@ open class IntakeWidget : AppWidgetProvider() {
 
             val confirm = !locked && date == today
             setTextColor(R.id.widget_action, palette.onPrimary)
+            val action = context.getString(if (confirm) R.string.widget_take else R.string.widget_open_short)
+            setViewVisibility(R.id.widget_action, View.VISIBLE)
+            if (compact) setTextViewText(R.id.widget_action, action.widgetFont(palette.paper))
             if (confirm) {
-                setViewVisibility(R.id.widget_action, View.VISIBLE)
-                setTextViewText(R.id.widget_action, context.getString(R.string.widget_take))
                 setContentDescription(R.id.widget_action, context.getString(R.string.confirm_named, name))
                 if (open != null) setOnClickPendingIntent(R.id.widget_action, PendingIntent.getBroadcast(context, 0,
                     Intent(context, if (compact) IntakeWidgetCompact::class.java else IntakeWidget::class.java)
                         .setAction(CONFIRM).setData("pilllog://widget/${event.widgetToken()}".toUri()),
                     PendingIntent.FLAG_IMMUTABLE))
             } else {
-                setViewVisibility(R.id.widget_action, View.VISIBLE)
-                setTextViewText(R.id.widget_action, context.getString(R.string.widget_open_short))
                 setContentDescription(R.id.widget_action, context.getString(R.string.widget_open))
                 setOnClickPendingIntent(R.id.widget_action, open)
             }
-            return Labels(day, if (compact && date != today) whenText else time, amount,
-                context.getString(if (confirm) R.string.widget_take else R.string.widget_open_short))
+            return Labels(day, clock, amount, action)
         }
     }
 }

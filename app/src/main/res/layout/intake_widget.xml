@@ -7,6 +7,11 @@
         android:src="@drawable/widget_background" android:scaleType="fitXY"
         android:importantForAccessibility="no"/>
     <ImageView
+        android:id="@+id/widget_outline"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:src="@drawable/widget_paper_outline" android:scaleType="fitXY"
+        android:importantForAccessibility="no" android:visibility="gone"/>
+    <ImageView
         android:id="@+id/widget_forest"
         android:layout_width="match_parent" android:layout_height="58dp" android:scaleType="fitXY"
         android:layout_gravity="bottom|start" android:src="@drawable/widget_forest"

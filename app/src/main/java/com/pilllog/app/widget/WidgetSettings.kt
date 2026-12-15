@@ -2,14 +2,21 @@ package com.pilllog.app.widget
 
 import android.content.Context
 import androidx.compose.ui.graphics.toArgb
-import com.pilllog.app.Readability
-import com.pilllog.app.ui.ForestTokens
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pilllog.app.DisplayOptions
+import com.pilllog.app.DisplayStyle
+import com.pilllog.app.PillLogApplication
+import com.pilllog.app.Readability
+import com.pilllog.app.ReadabilitySettings
+import com.pilllog.app.ui.ForestTokens
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
@@ -53,9 +60,22 @@ internal data class WidgetSettings(
     val textSize: WidgetTextSize = WidgetTextSize.NORMAL,
     val lastTaken: WidgetTakenConfirmation? = null,
     val readability: Readability = Readability.NORMAL,
-)
+    val displayStyle: DisplayStyle = DisplayStyle.FOREST,
+) {
+    val paper get() = displayStyle == DisplayStyle.PAPER
+}
 
-internal val Context.widgetSettings
+// The widget owns the light/dark override only. The preview and both providers
+// follow the same interface preferences as the rest of the app.
+internal val PillLogApplication.widgetSettings
+    get() = widgetPreferences.withDisplaySettings(readability)
+
+internal fun Flow<WidgetSettings>.withDisplaySettings(readability: ReadabilitySettings) =
+    combine(this, readability.mode, readability.options) { widget, mode, options ->
+        widget.copy(readability = mode, displayStyle = options.style)
+    }.distinctUntilChanged()
+
+private val Context.widgetPreferences
     get() = widgetStore.data.map { prefs ->
         val takenName = prefs[lastTakenNameKey]
         val takenMarked = prefs[lastTakenMarkedKey] ?: 0L
@@ -110,20 +130,24 @@ internal suspend fun Context.setWidgetTakenConfirmation(confirmation: WidgetTake
 internal data class WidgetPalette(
     val background: Int, val primary: Int, val text: Int, val onPrimary: Int,
     val secondaryText: Int, val timeBackground: Int, val amountBackground: Int,
-    val dark: Boolean, val mode: Readability,
+    val dark: Boolean, val mode: Readability, val paper: Boolean, val rule: Int,
 )
 
-internal fun widgetPalette(style: WidgetStyle, night: Boolean, opacityPercent: Int, mode: Readability = Readability.NORMAL): WidgetPalette {
+internal fun widgetPalette(
+    style: WidgetStyle, night: Boolean, opacityPercent: Int, mode: Readability = Readability.NORMAL,
+    displayStyle: DisplayStyle = DisplayStyle.FOREST,
+): WidgetPalette {
     val dark = style == WidgetStyle.DARK || (style == WidgetStyle.AUTO && night)
     val alpha = (opacityPercent.coerceIn(MIN_OPACITY, 100) * 255 + 50) / 100
-    val forest = ForestTokens(dark, mode)
+    val forest = ForestTokens(dark, mode, DisplayOptions(style = displayStyle))
     val colors = forest.colors
     return WidgetPalette(
         (alpha shl 24) or (colors.background.toArgb() and 0x00FFFFFF),
         colors.primary.toArgb(), colors.onSurface.toArgb(), colors.onPrimary.toArgb(),
         colors.onSurfaceVariant.toArgb(),
-        (if (forest.high) colors.surface else colors.primaryContainer).toArgb(),
-        (if (forest.high) colors.surface else forest.successSurface).toArgb(),
-        dark, mode,
+        (if (forest.paper || forest.high) colors.surface else colors.primaryContainer).toArgb(),
+        (if (forest.paper || forest.high) colors.surface else forest.successSurface).toArgb(),
+        dark, mode, forest.paper,
+        if (forest.paper) colors.outlineVariant.toArgb() else (colors.primary.toArgb() and 0x00FFFFFF) or 0x38000000,
     )
 }

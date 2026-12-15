@@ -229,7 +229,7 @@ private fun WidgetSettingsSection(ui: UiActions) {
         WidgetTextSize.LARGE -> R.string.widget_text_large
     }
     SectionLabel(stringResource(R.string.widget_settings), Modifier.padding(start = 4.dp))
-    WidgetPreview(current.copy(opacityPercent = opacity, lastTaken = null, readability = LocalForest.current.mode))
+    WidgetPreview(current.copy(opacityPercent = opacity, lastTaken = null))
     GroupCard {
         SettingRow(stringResource(R.string.widget_theme), stringResource(styleLabel(current.style))) { showStyles = true }
         RowDivider()
