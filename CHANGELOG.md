@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.4.0 · 2026-12-15
+
+- Add the Leaf visual style next to Quiet Forest: warm paper tones, serif headings, thin rules and small radii, switchable in settings.
+- Leaf keeps large labels and touch targets and follows the system font size up to 200%, so it stays comfortable with weaker eyesight. Both styles keep the high-contrast and soft readability modes.
+- Status marks differ by shape as well as colour, so they stay clear with colour vision deficiency, and the Leaf palette now has its own contrast test.
+- Merge the archive into the cabinet: finished medicines keep their history, show the last intake and return to intake in one tap.
+- Simplify Today: a card shows only the medicine, time, amount and action; taken intakes sink to the bottom, smaller, under a "Taken today" heading.
+- Group intakes that share a time, with a mark-all action for that group.
+- Show the whole calendar week and let the week start on Monday or Sunday.
+- Pick a colour for a cabinet item, say "about" for the coverage of drops and sprays, and use short unit labels so stock lines do not wrap.
+- Bring the home widget to the Leaf style.
+
+### Русский
+
+- Добавлено оформление «Лист» рядом с «Тихим лесом»: тёплые бумажные тона, антиква в заголовках, тонкие линии и малые радиусы, переключается в настройках.
+- «Лист» сохраняет крупные подписи и элементы и следует системному размеру шрифта до 200% - комфортно при слабом зрении. Оба оформления поддерживают режимы повышенного контраста и мягкий.
+- Метки статусов различаются не только цветом, но и формой - понятны при дальтонизме; для палитры «Листа» добавлен отдельный тест контраста.
+- Архив объединён с аптечкой: завершённые лекарства хранят историю, показывают последний приём и возвращаются в приём одним нажатием.
+- «Сегодня» упрощён: в карточке только лекарство, время, количество и действие; принятые уходят вниз, мельче, под заголовок «Принято сегодня».
+- Приёмы с одинаковым временем сгруппированы, «Отметить все» действует на свою группу.
+- Показывается полная календарная неделя, начало недели - понедельник или воскресенье.
+- Можно выбрать цвет записи аптечки, для капель и спреев прогноз запаса - «примерно», короткие единицы больше не ломают строку.
+- Виджет приведён к оформлению «Лист».
+
 ## 1.3.1 · 2026-12-14
 
 - Compact the intake cards and align the calendar and navigation type with the design.
