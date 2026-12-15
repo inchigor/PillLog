@@ -556,6 +556,11 @@
     <string name="cabinet_empty">В аптечке пока пусто</string>
     <string name="cabinet_empty_body">Добавьте лекарства, которые есть дома, и их сроки годности, даже если вы их сейчас не принимаете.</string>
     <string name="cabinet_add">Добавить в аптечку</string>
+    <string name="cabinet_archived">Завершённые</string>
+    <string name="cabinet_last_taken">Последний приём: %1$s, %2$s</string>
+    <string name="cabinet_no_intakes">Приёмов не было</string>
+    <string name="cabinet_restore">Вернуть в приём</string>
+    <string name="stock_finished_hint">Запас закончился</string>
     <string name="cabinet_edit">Редактировать лекарство в аптечке</string>
     <string name="cabinet_main">Лекарство</string>
     <string name="cabinet_name">Название</string>

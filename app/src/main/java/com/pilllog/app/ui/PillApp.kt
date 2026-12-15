@@ -155,6 +155,7 @@ fun PillApp(
     val meds = medications.orEmpty()
     val schedules by repo.schedules.collectAsStateWithLifecycle(emptyList())
     val cabinet by repo.cabinet.collectAsStateWithLifecycle(emptyList())
+    val lastMarks by remember { repo.dao.observeLastMarks() }.collectAsStateWithLifecycle(emptyList())
     val historyPrefs by app.historyPreferences.collectAsStateWithLifecycle(null)
     val schedulesById = remember(schedules) { schedules.associateBy { it.medicationId } }
     val scope = rememberCoroutineScope()
@@ -376,8 +377,12 @@ fun PillApp(
                             }
                             "medications" -> MedicationsScreen(meds, schedules, today, clock, ui, header,
                                 onAdd = { go("edit") }, onOrder = { go("order") }, onOpen = { go("med/$it") })
-                            "cabinet" -> CabinetScreen(cabinet, today, header, onAdd = { go("cabinetEdit") },
-                                onOpen = { go("cabinetEdit/$it") })
+                            "cabinet" -> CabinetScreen(cabinet, meds.filter { it.archived },
+                                lastMarks.associate { it.medicationId to it.lastAt }, today, header,
+                                onAdd = { go("cabinetEdit") },
+                                onOpen = { go("cabinetEdit/$it") },
+                                onOpenMedication = { go("med/$it") },
+                                onRestore = { ui.update { ui.repo.setArchived(it, false) } })
                             "cabinetEdit" -> if (id.isEmpty() || cabinetItem != null) {
                                 CabinetEditorScreen(cabinetItem, today, ui, close = back,
                                     onPromoted = { routes = listOf("medications") })

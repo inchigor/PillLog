@@ -540,6 +540,11 @@
     <string name="cabinet_empty">Your cabinet is empty</string>
     <string name="cabinet_empty_body">Add medicines you have at home and their expiry dates, even if you are not taking them now.</string>
     <string name="cabinet_add">Add to cabinet</string>
+    <string name="cabinet_archived">Finished</string>
+    <string name="cabinet_last_taken">Last taken: %1$s, %2$s</string>
+    <string name="cabinet_no_intakes">No intakes recorded</string>
+    <string name="cabinet_restore">Return to intake</string>
+    <string name="stock_finished_hint">Stock is finished</string>
     <string name="cabinet_edit">Edit cabinet item</string>
     <string name="cabinet_main">Medicine</string>
     <string name="cabinet_name">Name</string>

@@ -47,12 +47,10 @@ fun MedicationsScreen(meds: List<Medication>, schedules: List<Schedule>, today: 
                       onAdd: () -> Unit, onOrder: () -> Unit, onOpen: (String) -> Unit) {
     val active = meds.filter { !it.archived && !it.schedulePaused }
     val paused = meds.filter { !it.archived && it.schedulePaused }
-    val archived = meds.filter { it.archived }
     val scheduleIndex = remember(schedules) { schedules.associateBy { it.medicationId } }
     val day = today.toEpochDay()
     val marked by remember(day) { ui.repo.dao.observeMarkIdsFrom(day) }.collectAsStateWithLifecycle(null)
     var showPaused by rememberSaveable { mutableStateOf(false) }
-    var showArchive by rememberSaveable { mutableStateOf(false) }
     var refillId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val inset = Modifier.padding(horizontal = LocalForest.current.gutter)
@@ -97,14 +95,6 @@ fun MedicationsScreen(meds: List<Medication>, schedules: List<Schedule>, today: 
         if (showPaused) items(paused, key = { it.id }) { med ->
             MedicationCard(med, scheduleIndex[med.id], null, null, if (motion) inset.animateItem() else inset, compact = true,
                 onRefill = if (med.stockEnabled) { { refillId = med.id } } else null) { onOpen(med.id) }
-        }
-        if (archived.isNotEmpty()) item("archive") {
-            GroupCard(if (motion) inset.animateItem() else inset) {
-                SectionDisclosure(stringResource(R.string.archive_count, archived.size), showArchive) { showArchive = !showArchive }
-            }
-        }
-        if (showArchive) items(archived, key = { it.id }) { med ->
-            MedicationCard(med, scheduleIndex[med.id], null, null, if (motion) inset.animateItem() else inset, compact = true) { onOpen(med.id) }
         }
     }
     meds.firstOrNull { !it.archived && it.stockEnabled && it.id == refillId }?.let { med ->
@@ -339,6 +329,12 @@ fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiAc
             }
             SettingRow(stringResource(R.string.review_history), onClick = onHistory)
         }
+        if (!med.archived && med.stockEnabled && med.stock <= 0) Text(
+            stringResource(R.string.stock_finished_hint),
+            Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         FlowRowCompat {
             if (!med.archived) SecondaryAction(onEdit) { Text(stringResource(R.string.edit_medication)) }
             if (!med.archived) TextButton(onClick = { adHoc = true }) { Text(stringResource(R.string.adhoc_record)) }

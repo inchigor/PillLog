@@ -179,6 +179,9 @@ data class EventMark(
     val debitId: Long? = null,
 )
 
+/** The newest mark of each medication, for "last taken" lines. Not a table. */
+data class LastMark(val medicationId: String, val lastAt: Long)
+
 @Serializable
 @Entity(
     foreignKeys = [ForeignKey(

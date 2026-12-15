@@ -41,6 +41,7 @@ import com.pilllog.app.data.CabinetItem
 import com.pilllog.app.data.Form
 import com.pilllog.app.data.Medication
 import com.pilllog.app.data.defaultIcon
+import com.pilllog.app.data.localDateTime
 import com.pilllog.app.data.parseQuantity
 import com.pilllog.app.data.quantityString
 import java.time.LocalDate
@@ -49,10 +50,14 @@ import java.util.UUID
 @Composable
 fun CabinetScreen(
     items: List<CabinetItem>,
+    archived: List<Medication>,
+    lastMarks: Map<String, Long>,
     today: LocalDate,
     header: ForestActions,
     onAdd: () -> Unit,
     onOpen: (String) -> Unit,
+    onOpenMedication: (String) -> Unit,
+    onRestore: (String) -> Unit,
 ) {
     val paper = LocalForest.current.paper
     ForestList {
@@ -64,7 +69,7 @@ fun CabinetScreen(
             Text(stringResource(R.string.cabinet_body), Modifier.padding(horizontal = 20.dp),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (items.isEmpty()) item("cabinet-empty") {
+        if (items.isEmpty() && archived.isEmpty()) item("cabinet-empty") {
             if (paper) PaperEmpty(stringResource(R.string.cabinet_empty), stringResource(R.string.cabinet_empty_body))
             else GroupCard(Modifier.padding(horizontal = LocalForest.current.gutter)) {
                 EmptyState(stringResource(R.string.cabinet_empty), stringResource(R.string.cabinet_empty_body),
@@ -73,6 +78,48 @@ fun CabinetScreen(
         }
         items(items, key = { it.id }) { item ->
             CabinetCard(item, today) { onOpen(item.id) }
+        }
+        if (archived.isNotEmpty()) item("cabinet-archived") {
+            SectionLabel(stringResource(R.string.cabinet_archived),
+                Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp))
+        }
+        items(archived, key = { "archived-${it.id}" }) { med ->
+            ArchivedMedicationCard(med, lastMarks[med.id], { onOpenMedication(med.id) }) { onRestore(med.id) }
+        }
+    }
+}
+
+/** A medicine kept for its history: finished, but still worth remembering. */
+@Composable
+private fun ArchivedMedicationCard(med: Medication, lastAt: Long?, onOpen: () -> Unit, onRestore: () -> Unit) {
+    val forest = LocalForest.current
+    val paper = forest.paper
+    Surface(onClick = onOpen, color = forest.cardColor, shape = MaterialTheme.shapes.large,
+        border = forest.border, modifier = Modifier.fillMaxWidth().padding(horizontal = forest.gutter)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!largeText()) FormIcon(med.form, med.color, if (paper) 46 else 56, 16.dp, iconShape = med.iconShape)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(med.name, style = if (paper) MaterialTheme.typography.headlineSmall
+                        else MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (med.stockEnabled) stringResource(R.string.stock_balance_value,
+                            displayAmount(med.form, med.stock)) else stringResource(R.string.stock_off),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(lastAt?.let {
+                        val at = localDateTime(it)
+                        stringResource(R.string.cabinet_last_taken, localDate(at.toLocalDate()), localTime(at.toLocalTime()))
+                    } ?: stringResource(R.string.cabinet_no_intakes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            TextButton(onClick = onRestore, modifier = Modifier.align(Alignment.End)) {
+                Text(stringResource(R.string.cabinet_restore))
+            }
         }
     }
 }

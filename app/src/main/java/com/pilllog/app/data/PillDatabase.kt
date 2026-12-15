@@ -61,6 +61,8 @@ interface PillDao {
     @Query("SELECT * FROM EventMark WHERE day BETWEEN :first AND :last")
     suspend fun marks(first: Long, last: Long): List<EventMark>
     @Query("SELECT * FROM EventMark") suspend fun marks(): List<EventMark>
+    @Query("SELECT medicationId, MAX(plannedAt) AS lastAt FROM EventMark GROUP BY medicationId")
+    fun observeLastMarks(): Flow<List<LastMark>>
     @Query("SELECT id FROM EventMark WHERE day >= :day") fun observeMarkIdsFrom(day: Long): Flow<List<String>>
     @Query("SELECT id FROM EventMark WHERE day >= :day") suspend fun markIdsFrom(day: Long): List<String>
     @Query("SELECT * FROM EventMark WHERE id = :id") suspend fun mark(id: String): EventMark?
