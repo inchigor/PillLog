@@ -125,14 +125,15 @@ internal fun PaperEventRow(
     val colors = paper.colors
     val overdue = status == EventStatus.UNCONFIRMED
     val muted = colors.onSurfaceVariant
-    val timeStyle = paper.textStyle(if (compact) 11 else 16, 550, FontFamily.Monospace)
-    val actionStyle = paper.textStyle(if (compact) 11 else 16, 600)
+    val timeStyle = paper.textStyle(if (compact) 14 else 16, 550, FontFamily.Monospace)
+    val actionStyle = paper.textStyle(if (compact) 14 else 16, 600)
     val actionWidth = if (compact) maxOf(textWidth(stringResource(R.string.undo), actionStyle),
         textWidth(stringResource(R.string.today_restore), actionStyle)) + 18.dp
         else textWidth(stringResource(R.string.today_take), actionStyle) + 24.dp
-    Column(modifier.fillMaxWidth().padding(horizontal = paper.gutter)) {
+    Column(modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth()
             .background(if (highlight) colors.primaryContainer else Color.Transparent)
+            .padding(horizontal = paper.gutter)
             .clickable(enabled = enabled, onClick = onClick)
             .semantics { stateDescription = statusLabel }
             .padding(vertical = if (compact) 6.dp else 9.dp)) {
@@ -148,11 +149,11 @@ internal fun PaperEventRow(
             val details: @Composable () -> Unit = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(event.name, color = if (compact) muted else colors.onSurface,
-                        style = paper.textStyle(if (compact) 15 else 22, 500, FontFamily.Serif))
-                    Text(amount, style = paper.textStyle(if (compact) 11 else 16, 400), color = muted)
+                        style = paper.textStyle(if (compact) 17 else 22, 500, FontFamily.Serif))
+                    Text(amount, style = paper.textStyle(if (compact) 14 else 16, 400), color = muted)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        HistoryIndicator(listOf(status), Modifier.size(if (compact) 11.dp else 15.dp))
-                        Text(statusLabel, style = paper.textStyle(if (compact) 10 else 14, 550), color = statusColor(status))
+                        HistoryIndicator(listOf(status), Modifier.size(if (compact) 14.dp else 15.dp))
+                        Text(statusLabel, style = paper.textStyle(if (compact) 13 else 14, 550), color = statusColor(status))
                     }
                 }
             }
@@ -180,7 +181,7 @@ internal fun PaperEventRow(
                 }
             }
         }
-        HorizontalDivider(thickness = paper.stroke, color = if (overdue || highlight) colors.primary else colors.outlineVariant)
+        HorizontalDivider(Modifier.padding(horizontal = paper.gutter), paper.stroke, if (overdue || highlight) colors.primary else colors.outlineVariant)
     }
 }
 
@@ -205,6 +206,6 @@ internal fun PaperIntakeAction(
         .semantics { contentDescription = description }
         .clickable(enabled = enabled, role = Role.Button, onClick = action)
         .padding(horizontal = 4.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-        Text(label, style = paper.textStyle(if (compact) 11 else 16, 600), color = tint, textAlign = TextAlign.Center)
+        Text(label, style = paper.textStyle(if (compact) 14 else 16, 600), color = tint, textAlign = TextAlign.Center)
     }
 }

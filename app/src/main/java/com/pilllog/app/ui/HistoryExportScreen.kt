@@ -4,10 +4,14 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -83,14 +87,33 @@ fun HistoryExportScreen(ui: UiActions, meds: List<Medication>, today: LocalDate)
             }
         }
         GroupCard {
-            SettingRow("PDF", if (pdf) "✓" else null) { pdf = true }
-            RowDivider()
-            SettingRow("CSV", if (!pdf) "✓" else null) { pdf = false }
+            if (LocalForest.current.paper) {
+                Column(Modifier.selectableGroup()) {
+                    ExportFormat("PDF", pdf) { pdf = true }
+                    RowDivider()
+                    ExportFormat("CSV", !pdf) { pdf = false }
+                }
+            } else {
+                SettingRow("PDF", if (pdf) "✓" else null) { pdf = true }
+                RowDivider()
+                SettingRow("CSV", if (!pdf) "✓" else null) { pdf = false }
+            }
         }
         MainAction(enabled = !busy && selected.isNotEmpty() && last - first <= 3660, onClick = {
             if (pdf) launchPdf.launch("PillLog-history-$end.pdf") else launchCsv.launch("PillLog-history-$end.csv")
         }) { Text(stringResource(R.string.history_export)) }
         if (last - first > 3660) Text(stringResource(R.string.export_range_limit))
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun ExportFormat(label: String, selected: Boolean, select: () -> Unit) {
+    val paper = LocalForest.current
+    Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = select)
+        .heightIn(min = paper.target).padding(horizontal = 15.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), color = if (selected) paper.colors.primary else paper.colors.onSurface)
+        RadioButton(selected, onClick = null)
     }
 }

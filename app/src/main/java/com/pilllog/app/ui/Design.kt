@@ -451,7 +451,7 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
 fun PillTopBar(title: String, onBack: () -> Unit) {
     val forest = LocalForest.current
     if (forest.paper) {
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = forest.gutter)) {
+        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp)) {
             Row(Modifier.heightIn(min = forest.target), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 IconButton(onBack) {

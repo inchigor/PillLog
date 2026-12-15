@@ -80,7 +80,8 @@ internal fun ForestTitle(
 ) {
     val forest = LocalForest.current
     val colors = MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 22.dp, end = 12.dp, top = if (forest.paper) 8.dp else 12.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().padding(
+        start = if (forest.paper) forest.gutter else 22.dp, end = 12.dp, top = if (forest.paper) 8.dp else 12.dp)) {
         val tight = largeText() || maxWidth < 345.dp || onToday != null && maxWidth < 380.dp
         val style = when {
             forest.paper -> forest.textStyle(if (largeText()) 27 else 43, 500, FontFamily.Serif)

@@ -205,10 +205,13 @@ internal fun scheduleDose(schedule: Schedule): String =
     else stringResource(R.string.mixed_doses)
 
 @Composable
-internal fun scheduleTimes(schedule: Schedule): String {
+internal fun scheduleTimes(schedule: Schedule): String = scheduleTimeLabels(schedule).joinToString(" · ")
+
+@Composable
+internal fun scheduleTimeLabels(schedule: Schedule): List<String> {
     val times = mutableListOf<String>()
     for (minute in schedule.minutes) times.add(localTime(LocalTime.ofSecondOfDay(minute * 60L)))
-    return times.joinToString(" · ")
+    return times
 }
 
 @Composable

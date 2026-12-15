@@ -27,6 +27,7 @@ import com.pilllog.app.R
 import com.pilllog.app.data.DayEntry
 import com.pilllog.app.data.Event
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
@@ -135,6 +136,13 @@ internal fun PaperTime(time: String) {
 }
 
 @Composable
+internal fun PaperTimeList(times: List<String>) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        times.forEach { PaperTime(it) }
+    }
+}
+
+@Composable
 internal fun PaperJournalRow(event: Event, status: EventStatus, planned: String, actual: String?, open: () -> Unit) {
     val paper = LocalForest.current
     val muted = paper.colors.onSurfaceVariant
@@ -143,7 +151,9 @@ internal fun PaperJournalRow(event: Event, status: EventStatus, planned: String,
         val time = if (event.isAdHoc && actual != null) actual else planned
         val timeStyle = paper.textStyle(15, 550, FontFamily.Monospace)
         val statusStyle = paper.textStyle(15, 500)
-        val stacked = largeText() || textWidth(time, timeStyle) + textWidth(label, statusStyle) + 180.dp > maxWidth
+        // Reserve the same space for one- and two-digit hours in the 12-hour clock.
+        val timeWidth = maxOf(textWidth(time, timeStyle), textWidth(localTime(LocalTime.NOON), timeStyle))
+        val stacked = largeText() || timeWidth + textWidth(label, statusStyle) + 180.dp > maxWidth
         val timeLabel = stringResource(if (event.isAdHoc) R.string.history_actual else R.string.history_planned, time)
         val stamp: @Composable () -> Unit = {
             Text(time, Modifier.semantics { contentDescription = timeLabel }, style = timeStyle, color = muted)
@@ -155,7 +165,7 @@ internal fun PaperJournalRow(event: Event, status: EventStatus, planned: String,
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!stacked) stamp()
+            if (!stacked) Box(Modifier.width(timeWidth), contentAlignment = Alignment.CenterEnd) { stamp() }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (stacked) stamp()
                 Text(event.name, style = MaterialTheme.typography.titleLarge)

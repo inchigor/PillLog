@@ -310,6 +310,8 @@ private fun MedicationWeek(
         Row(Modifier.fillMaxWidth().then(if (onOpen == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onOpen))
             .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val times = if (forest.paper && schedule != null) scheduleTimeLabels(schedule) else emptyList()
+            val inlineTime = times.size == 1 && !largeText()
             if (!largeText()) FormIcon(med.form, med.color, 44, iconShape = med.iconShape)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(med.name, style = MaterialTheme.typography.titleMedium)
@@ -317,10 +319,9 @@ private fun MedicationWeek(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (prefs.notes && schedule != null && schedule.dosage.isNotBlank()) Text(schedule.dosage,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!inlineTime && times.isNotEmpty()) PaperTimeList(times)
             }
-            if (forest.paper && schedule != null && schedule.minutes.size == 1 && !largeText()) {
-                PaperTime(scheduleTimes(schedule))
-            }
+            if (inlineTime) PaperTime(times.single())
             if (onOpen != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -345,7 +346,7 @@ private fun MedicationWeek(
                         Text(date.dayOfMonth.toString(),
                             modifier = Modifier.then(if (date == selected || date == today) {
                                 Modifier.background(if (date == selected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                                    else MaterialTheme.colorScheme.primaryContainer, if (forest.paper) shape else CircleShape)
                             } else Modifier).padding(horizontal = 5.dp),
                             style = if (forest.paper) forest.textStyle(16, 550) else MaterialTheme.typography.labelSmall,
                             color = when (date) {

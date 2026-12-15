@@ -71,7 +71,9 @@ internal fun PaperHeading(text: String, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(text, Modifier.semantics { heading() }, style = paper.textStyle(if (largeText()) 18 else 22, 550, FontFamily.Serif))
-        HorizontalDivider(Modifier.weight(1f), paper.stroke, paper.colors.outlineVariant)
+        BoxWithConstraints(Modifier.weight(1f)) {
+            if (maxWidth >= 24.dp) HorizontalDivider(thickness = paper.stroke, color = paper.colors.outlineVariant)
+        }
     }
 }
 

@@ -191,7 +191,7 @@ internal fun TodayScreen(
         }
         if (day.toEpochDay() in days && rows.isEmpty()) {
             item("empty") {
-                GroupCard(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
+                GroupCard(Modifier.padding(horizontal = if (forest.paper) forest.gutter else 16.dp).padding(top = 8.dp)) {
                     Box(Modifier.snowfall(snow)) {
                         EmptyState(stringResource(R.string.day_empty), stringResource(R.string.day_empty_body),
                             when {
@@ -208,7 +208,7 @@ internal fun TodayScreen(
             val count = rows.size.toString()
             val markAll = stringResource(R.string.confirm_all)
             val type = MaterialTheme.typography
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (forest.paper) forest.gutter else 18.dp, vertical = 5.dp)) {
                 val hasGroup = confirmAllEvents.size > 1
                 val addWidth = if (showAdHoc) forest.target else 0.dp
                 val split = hasGroup && textWidth(title, type.titleLarge) + textWidth(count, type.labelMedium) +
@@ -262,7 +262,7 @@ internal fun TodayScreen(
             }
         }
         if (allTaken) item("all-taken") {
-            Text(stringResource(R.string.all_taken_today), Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            Text(stringResource(R.string.all_taken_today), Modifier.padding(horizontal = if (forest.paper) forest.gutter else 16.dp, vertical = 12.dp),
                 style = MaterialTheme.typography.titleSmall, color = successInk())
         }
     }

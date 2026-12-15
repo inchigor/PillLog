@@ -65,7 +65,7 @@ fun StockBadge(med: Medication) {
     val low = med.isLowStock
     val label = stringResource(if (low) R.string.today_stock_low else R.string.today_stock, stockAmount(med.form, med.stock))
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = if (LocalForest.current.paper) MaterialTheme.shapes.small else RoundedCornerShape(12.dp),
         color = if (low) warningInk().copy(alpha = .10f) else MaterialTheme.colorScheme.surfaceContainer,
         contentColor = if (low) warningInk() else MaterialTheme.colorScheme.onSurfaceVariant,
     ) {

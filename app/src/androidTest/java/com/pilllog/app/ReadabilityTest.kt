@@ -153,17 +153,21 @@ class ReadabilityTest {
         }
     }
 
-    @Test fun forestTextHasAccessibleContrastInBothThemes() {
+    @Test fun forestTextHasAccessibleContrastInBothThemes() = checkTextContrast(DisplayStyle.FOREST)
+
+    @Test fun paperTextHasAccessibleContrastInBothThemes() = checkTextContrast(DisplayStyle.PAPER)
+
+    private fun checkTextContrast(style: DisplayStyle) {
         for (mode in Readability.entries) for (dark in listOf(false, true)) {
-            val forest = ForestTokens(dark, mode)
+            val forest = ForestTokens(dark, mode, DisplayOptions(style = style))
             val colors = forest.colors
             fun check(fg: Color, bg: Color) {
                 val a = fg.luminance() + .05f
                 val b = bg.luminance() + .05f
                 val ratio = maxOf(a, b) / minOf(a, b)
-                assertTrue("$mode dark=$dark $fg on $bg: $ratio", ratio >= 4.5f)
+                assertTrue("$style $mode dark=$dark $fg on $bg: $ratio", ratio >= 4.5f)
             }
-            for (surface in listOf(colors.background, colors.surface, colors.primaryContainer,
+            for (surface in listOf(colors.background, colors.surface, forest.cardColor, colors.primaryContainer,
                 colors.surfaceContainerHigh, colors.surfaceContainerHighest, forest.successSurface)) {
                 for (text in listOf(colors.onSurface, colors.onSurfaceVariant, colors.primary,
                     forest.taken, forest.waiting, forest.overdue, forest.skipped)) check(text, surface)
