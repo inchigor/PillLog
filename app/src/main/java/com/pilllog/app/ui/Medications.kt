@@ -56,14 +56,16 @@ fun MedicationsScreen(meds: List<Medication>, schedules: List<Schedule>, today: 
     val inset = Modifier.padding(horizontal = LocalForest.current.gutter)
     val motion = animationsEnabled()
     val paper = LocalForest.current.paper
+    // Archived medicines live in the cabinet, so they are not counted here.
+    val listed = active.size + paused.size
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
     ForestList {
         item("list-header") {
-            if (paper) PaperCatalogHeader(meds.size, header, onAdd, onOrder.takeIf { meds.size > 1 },
-                alphabetical = active.size == meds.size && meds.all { it.sortOrder == null })
-            else CatalogHeader(stringResource(R.string.medications), meds.size, header, onAdd, onOrder.takeIf { meds.size > 1 })
+            if (paper) PaperCatalogHeader(listed, header, onAdd, onOrder.takeIf { listed > 1 },
+                alphabetical = active.size == listed && meds.all { it.sortOrder == null })
+            else CatalogHeader(stringResource(R.string.medications), listed, header, onAdd, onOrder.takeIf { listed > 1 })
         }
-        if (meds.isEmpty()) item("empty") {
+        if (listed == 0) item("empty") {
             if (paper) PaperEmpty(stringResource(R.string.empty_medications), stringResource(R.string.empty_medications_body))
             else GroupCard(inset) {
                 EmptyState(stringResource(R.string.empty_medications), stringResource(R.string.empty_medications_body),
@@ -126,7 +128,7 @@ private fun MedicationCard(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(med.name, style = MaterialTheme.typography.titleMedium)
                     if (med.stockEnabled) {
-                        val amount = displayAmount(med.form, med.stock)
+                        val amount = stockAmount(med.form, med.stock)
                         Text(stringResource(if (med.isLowStock) R.string.today_stock_low else R.string.stock_balance_value, amount),
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (med.isLowStock) warningInk() else forest.colors.onSurfaceVariant)

@@ -93,7 +93,6 @@ internal fun PaperMedicationCard(
                 .semantics { if (toggle != null) stateDescription = description }.padding(horizontal = 14.dp, vertical = 12.dp)) {
                 val time = if (toggle != null && schedule != null) scheduleTimes(schedule) else null
                 val compact = largeText() || maxWidth < 300.dp
-                val inline = !compact && schedule?.minutes?.size == 1
                 Row(Modifier.heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!compact) FormIcon(med.form, med.color, 46, iconShape = med.iconShape)
@@ -101,14 +100,16 @@ internal fun PaperMedicationCard(
                         Text(med.name, style = paper.textStyle(if (compact) 21 else 23, 500, FontFamily.Serif))
                         val balance = if (med.stockEnabled) stringResource(
                             if (med.isLowStock) R.string.today_stock_low else R.string.stock_balance_value,
-                            displayAmount(med.form, med.stock)) else stringResource(formLabel(med.form))
+                            stockAmount(med.form, med.stock)) else stringResource(formLabel(med.form))
                         Text(balance, color = if (med.isLowStock) warningInk() else colors.onSurfaceVariant)
-                        if (time != null && !inline) PaperTime(time)
                         if (toggle == null && schedule != null) Text(scheduleDose(schedule))
                         if (pausedUntil != null) PauseStatus(pausedUntil)
                         else if (status != null) Text(status, color = colors.primary)
                     }
-                    if (inline && time != null) PaperTime(time)
+                    // Every time keeps its column on the right, so a second time does not leave a hole.
+                    if (time != null) Column(horizontalAlignment = Alignment.End) {
+                        time.split(" · ").forEach { PaperTime(it) }
+                    }
                     if (refill != null && toggle == null) IconButton(refill) {
                         Icon(Icons.Default.Add, stringResource(R.string.stock_refill_named, med.name))
                     }
