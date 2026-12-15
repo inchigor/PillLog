@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.withTransaction
+import com.pilllog.app.DisplayStyle
 import com.pilllog.app.R
 import com.pilllog.app.Readability
 import com.pilllog.app.data.*
@@ -47,6 +48,11 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.util.UUID
 import kotlin.math.roundToInt
+
+private fun styleLabel(style: DisplayStyle) = when (style) {
+    DisplayStyle.FOREST -> R.string.display_forest
+    DisplayStyle.PAPER -> R.string.display_paper
+}
 
 private fun readabilityLabel(mode: Readability) = when (mode) {
     Readability.NORMAL -> R.string.readability_normal
@@ -71,6 +77,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val activity = LocalActivity.current as? FragmentActivity
     val lockEnabled by ui.app.appLock.enabled.collectAsStateWithLifecycle(null)
+    var chooseStyle by remember { mutableStateOf(false) }
     var theme by remember { mutableStateOf(false) }
     var readability by remember { mutableStateOf(false) }
     var chooseWeekStart by remember { mutableStateOf(false) }
@@ -87,11 +94,13 @@ fun SettingsScreen(
     SettingsColumn {
         SectionLabel(stringResource(R.string.appearance), Modifier.padding(start = 4.dp))
         GroupCard(shadowElevation = forest.elevation) {
-            if (!largeText()) Box(Modifier.fillMaxWidth().height(116.dp)) {
+            if (!forest.paper && !largeText()) Box(Modifier.fillMaxWidth().height(116.dp)) {
                 ForestBackdrop(Modifier.matchParentSize(), tall = false)
                 Text(stringResource(R.string.display_forest), Modifier.padding(16.dp),
                     style = MaterialTheme.typography.titleLarge, color = forest.colors.onBackground)
             }
+            SettingRow(stringResource(R.string.display_style), stringResource(styleLabel(options.style))) { chooseStyle = true }
+            RowDivider()
             SettingRow(stringResource(R.string.theme), stringResource(themeLabel(prefs.theme))) { theme = true }
             RowDivider()
             SettingRow(stringResource(R.string.week_start), stringResource(weekStartLabel(firstDay))) { chooseWeekStart = true }
@@ -166,6 +175,10 @@ fun SettingsScreen(
         title = { Text(stringResource(R.string.app_lock)) },
         text = { Text(stringResource(R.string.app_lock_unavailable)) },
         confirmButton = { TextButton(onClick = { lockUnavailable = false }) { Text(stringResource(R.string.close)) } },
+    )
+    if (chooseStyle) ChoiceDialog(
+        stringResource(R.string.display_style), DisplayStyle.entries, options.style, { stringResource(styleLabel(it)) },
+        onDismiss = { chooseStyle = false }, onSelect = { ui.update { ui.app.readability.setStyle(it) } },
     )
     if (chooseWeekStart) ChoiceDialog(
         stringResource(R.string.week_start), listOf(DayOfWeek.MONDAY, DayOfWeek.SUNDAY), firstDay,

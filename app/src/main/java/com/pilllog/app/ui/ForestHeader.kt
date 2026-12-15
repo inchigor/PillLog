@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -79,12 +80,16 @@ internal fun ForestTitle(
 ) {
     val forest = LocalForest.current
     val colors = MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 22.dp, end = 12.dp, top = 12.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 22.dp, end = 12.dp, top = if (forest.paper) 8.dp else 12.dp)) {
         val tight = largeText() || maxWidth < 345.dp || onToday != null && maxWidth < 380.dp
-        val style = if (tight) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge
+        val style = when {
+            forest.paper -> forest.textStyle(if (largeText()) 27 else 43, 500, FontFamily.Serif)
+            tight -> MaterialTheme.typography.headlineSmall
+            else -> MaterialTheme.typography.headlineLarge
+        }
         val buttons = forest.target * (if (onToday == null) 2 else 3)
         val arrow = if (onToggleMonth == null) 0.dp else 28.dp
-        val separate = textWidth(title, style) + arrow + buttons > maxWidth
+        val separate = textWidth(title, style) + arrow + buttons > maxWidth || forest.paper && largeText()
         val toggleLabel = stringResource(if (monthExpanded) R.string.calendar_collapse else R.string.calendar_expand)
         val heading: @Composable (Modifier) -> Unit = { modifier ->
             Row(modifier.then(if (onToggleMonth == null) Modifier else Modifier
@@ -98,7 +103,14 @@ internal fun ForestTitle(
         }
         Column {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (separate) Spacer(Modifier.weight(1f)) else heading(Modifier.weight(1f))
+                if (forest.paper) {
+                    Column(Modifier.weight(1f)) {
+                        val separator = if (largeText()) " / " else "   /   "
+                        Text(stringResource(R.string.app_name) + separator + "01", color = colors.primary,
+                            style = forest.textStyle(14, 600, FontFamily.Monospace))
+                        if (!separate) heading(Modifier.fillMaxWidth())
+                    }
+                } else if (separate) Spacer(Modifier.weight(1f)) else heading(Modifier.weight(1f))
                 if (onToday != null) IconButton(onToday, Modifier.size(forest.target)) {
                     Icon(Icons.Default.DateRange, stringResource(R.string.return_to_today), tint = colors.onBackground)
                 }
@@ -155,12 +167,13 @@ internal fun ForestNavigation(section: String, snow: Snowfall?, select: (String)
     )
     val colors = MaterialTheme.colorScheme
     val forest = LocalForest.current
-    BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().background(colors.surface).snowfall(snow)) {
+    val surface = if (forest.paper) colors.background else colors.surface
+    BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().background(surface).snowfall(snow)) {
         val label = MaterialTheme.typography.labelSmall
-        val compactLabel = label.copy(fontSize = 12.sp, lineHeight = (12 * 1.23f).sp)
+        val compactLabel = if (forest.paper) forest.textStyle(14, 500) else label.copy(fontSize = 12.sp, lineHeight = (12 * 1.23f).sp)
         val longest = tabs.map { textWidth(stringResource(it.second), compactLabel.copy(fontWeight = FontWeight.Bold)) }.max()
         val stacked = largeText() || maxWidth < 370.dp || (longest + 4.dp) * tabs.size > maxWidth - 8.dp
-        val labelStyle = if (stacked) label else compactLabel
+        val labelStyle = if (stacked && !forest.paper) label else compactLabel
         Column(Modifier.selectableGroup()) {
             HorizontalDivider(thickness = forest.stroke, color = colors.outlineVariant)
             Column(Modifier.padding(horizontal = 4.dp, vertical = if (stacked) 4.dp else 7.dp)) {
@@ -170,14 +183,14 @@ internal fun ForestNavigation(section: String, snow: Snowfall?, select: (String)
                             val active = section == target
                             val text = stringResource(resource)
                             val color = if (active) colors.primary else colors.onSurfaceVariant
-                            Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp))
+                            Column(Modifier.weight(1f).clip(RoundedCornerShape(if (forest.paper) forest.radius else 24.dp))
                                 .background(if (stacked && active) colors.primary else Color.Transparent)
                                 .selectable(active, role = Role.Tab) { select(target) }
                                 .heightIn(min = if (stacked) 56.dp else maxOf(forest.target, 54.dp))
                                 .padding(if (stacked) PaddingValues(4.dp) else PaddingValues(vertical = 5.dp)),
                                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                                 if (!stacked) Box(Modifier.size(50.dp, 27.dp)
-                                    .background(if (active) colors.primary.copy(.14f) else Color.Transparent, CircleShape),
+                                    .background(if (active && !forest.paper) colors.primary.copy(.14f) else Color.Transparent, CircleShape),
                                     contentAlignment = Alignment.Center) {
                                     when (target) {
                                         "today" -> Icon(Icons.Default.Home, null, Modifier.size(22.dp), color)

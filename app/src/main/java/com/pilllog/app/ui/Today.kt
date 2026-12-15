@@ -128,6 +128,7 @@ internal fun TodayScreen(
         val (pending, marked) = rows.partition { it.mark == null || it.event.id in playing }
         pending + marked
     }
+    val doneStart = ordered.indexOfFirst { it.mark != null && it.event.id !in playing }
     val showAdHoc = day <= today && meds.any { !it.archived }
     val loaded = day.toEpochDay() in days
     val allTaken = day == today && rows.isNotEmpty() && rows.all { it.mark?.kind == MarkKind.TAKEN }
@@ -147,8 +148,9 @@ internal fun TodayScreen(
         if (!loaded || request.group.day != day.toEpochDay()) return@LaunchedEffect
         val minute = request.group.minute
         if (minute in groups) {
-            // Calendar and schedule are the only items before the individual event rows.
-            val index = 2 + ordered.indexOfFirst { it.event.minute == minute }.coerceAtLeast(0)
+            // The calendar, schedule controls and (for settled events) completion divider precede the row.
+            val rowIndex = ordered.indexOfFirst { it.event.minute == minute }
+            val index = 2 + rowIndex + if (doneStart in 0..rowIndex) 1 else 0
             snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > index }
             listState.scrollToItem(index, -statusInset)
             highlighted = request
@@ -164,20 +166,23 @@ internal fun TodayScreen(
     val forest = LocalForest.current
     ForestList(state = listState, spacing = 0.dp) {
         item("calendar") {
-            val landscape = !monthExpanded && !largeText()
+            val landscape = !forest.paper && !monthExpanded && !largeText()
             Box(Modifier.fillMaxWidth()) {
                 if (landscape) ForestBackdrop(Modifier.matchParentSize(), tall = true, level = dayLevel)
                 Column(Modifier.snowfall(if (landscape) snow else null)) {
                     ForestTitle(if (day == today) stringResource(R.string.today) else compactDateLabel(day, today), header,
-                        if (day == today) fullDateLabel(day) else null,
+                        if (day == today && (!forest.paper || rows.isEmpty())) fullDateLabel(day) else null,
                         onToday = if (day == today) null else { { onDay(today) } },
                         monthExpanded = monthExpanded, onToggleMonth = { monthExpanded = !monthExpanded })
-                    Spacer(Modifier.height(16.dp))
+                    if (forest.paper && rows.isNotEmpty()) {
+                        val date = if (day == today) fullDateLabel(day) else calendarLabel(day, "EEEE")
+                        PaperDayProgress(date, takenCount, rows.size, dayLevel)
+                    } else Spacer(Modifier.height(16.dp))
                     CalendarCard(day, today, monthExpanded, clock, monthDays + days, onDay, start,
                         onExpand = { monthExpanded = it }, landscape = landscape)
-                    if (!landscape) Spacer(Modifier.height(12.dp))
+                    if (!landscape && !forest.paper) Spacer(Modifier.height(12.dp))
                     Box(Modifier.snowfall(if (landscape) snow else null, landscape = true)) {
-                        if (rows.isNotEmpty()) ForestDayProgress(takenCount, rows.size, dayLevel, landscape)
+                        if (!forest.paper && rows.isNotEmpty()) ForestDayProgress(takenCount, rows.size, dayLevel, landscape)
                         else if (landscape) Spacer(Modifier.fillMaxWidth().height(148.dp))
                     }
                 }
@@ -214,6 +219,7 @@ internal fun TodayScreen(
                     if (hasGroup) FilledTonalButton(
                         onClick = { confirm(confirmAllEvents) },
                         modifier = if (split) Modifier.weight(1f) else Modifier,
+                        shape = if (forest.paper) MaterialTheme.shapes.large else ButtonDefaults.filledTonalShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     ) { Text(markAll, textAlign = TextAlign.Center) }
                     if (showAdHoc) IconButton(onClick = { adHoc = true }) {
@@ -224,7 +230,7 @@ internal fun TodayScreen(
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(title, Modifier.weight(1f), style = type.titleLarge)
                         if (!split) actions()
-                        Text(count, Modifier.background(forest.colors.primary.copy(.10f), CircleShape)
+                        if (!forest.paper) Text(count, Modifier.background(forest.colors.primary.copy(.10f), CircleShape)
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                             style = type.labelMedium, color = forest.colors.primary)
                     }
@@ -232,11 +238,11 @@ internal fun TodayScreen(
                 }
             }
         }
-        val doneStart = ordered.indexOfFirst { it.mark != null && it.event.id !in playing }
         ordered.forEachIndexed { index, row ->
             if (index == doneStart) {
                 item("taken-label") {
-                    Text(stringResource(R.string.taken_today, ordered.size - doneStart),
+                    if (forest.paper) PaperCompleted(ordered.size - doneStart)
+                    else Text(stringResource(R.string.taken_today, ordered.size - doneStart),
                         Modifier.padding(start = 21.dp, end = 21.dp, top = 6.dp, bottom = 2.dp),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -325,6 +331,29 @@ private fun TodayEventRow(
     val colors = forest.colors
     val overdue = status == EventStatus.UNCONFIRMED
     val compact = row.mark != null && confirmation == null
+    val time = localTime(event.dateTime.toLocalTime())
+    val amount = displayAmount(event.form, event.quantity)
+    val actionLabel = stringResource(when {
+        !compact -> R.string.today_take
+        forest.paper && status == EventStatus.SKIPPED -> R.string.today_restore
+        else -> R.string.undo
+    })
+    val action: @Composable (Boolean) -> Unit = { inline ->
+        if (confirmation != null && status == EventStatus.TAKEN) {
+            Box(Modifier.size(forest.target), contentAlignment = Alignment.Center) {
+                ConfirmationMark(confirmation, Modifier.size(48.dp))
+            }
+        } else {
+            IntakeAction(event, status, enabled && (compact || event.canConfirmAt(clock, allowEarlyToday = true)),
+                label = actionLabel, inline = inline, action = if (compact) onUndo else onConfirm)
+        }
+    }
+    if (forest.paper) {
+        PaperEventRow(event, status, statusLabel, time, amount, compact, highlight, enabled, onClick, modifier) {
+            action(false)
+        }
+        return
+    }
     val focus = overdue || highlight
     // A settled intake recedes to the page tone instead of another white card.
     val base = if (compact) colors.background else colors.surface
@@ -334,9 +363,6 @@ private fun TodayEventRow(
         else -> base
     }
     val border = if (focus && !forest.clearBorders) BorderStroke(forest.stroke, colors.primary.copy(.42f)) else forest.border
-    val time = localTime(event.dateTime.toLocalTime())
-    val amount = displayAmount(event.form, event.quantity)
-    val actionLabel = stringResource(if (compact) R.string.undo else R.string.today_take)
     Surface(onClick = onClick, enabled = enabled, color = base, border = border,
         shape = MaterialTheme.shapes.large,
         modifier = modifier.fillMaxWidth().padding(horizontal = forest.gutter).padding(bottom = 10.dp)
@@ -349,16 +375,6 @@ private fun TodayEventRow(
             val type = MaterialTheme.typography
             val stacked = largeText() || maxWidth < 300.dp
             val actionWidth = maxOf(72.dp, textWidth(actionLabel, type.labelMedium) + 8.dp)
-            val action: @Composable () -> Unit = {
-                if (confirmation != null && status == EventStatus.TAKEN) {
-                    Box(Modifier.size(forest.target), contentAlignment = Alignment.Center) {
-                        ConfirmationMark(confirmation, Modifier.size(48.dp))
-                    }
-                } else {
-                    IntakeAction(event, status, enabled && (compact || event.canConfirmAt(clock, allowEarlyToday = true)),
-                        label = actionLabel, inline = stacked, action = if (compact) onUndo else onConfirm)
-                }
-            }
             val name: @Composable () -> Unit = {
                 Text(event.name, style = if (compact) type.bodyLarge else type.titleMedium)
             }
@@ -388,7 +404,7 @@ private fun TodayEventRow(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { details() }
-                        action()
+                        action(stacked)
                     }
                 }
             } else {
@@ -407,7 +423,7 @@ private fun TodayEventRow(
                             details()
                         }
                     }
-                    Box(Modifier.width(actionWidth), contentAlignment = Alignment.Center) { action() }
+                    Box(Modifier.width(actionWidth), contentAlignment = Alignment.Center) { action(stacked) }
                 }
             }
         }
@@ -425,6 +441,10 @@ private fun IntakeAction(
         EventStatus.SKIPPED -> R.string.undo_skip_named
         else -> R.string.confirm_named
     }, event.name)
+    if (LocalForest.current.paper) {
+        PaperIntakeAction(label, description, status, enabled, action)
+        return
+    }
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val motion = animationsEnabled()

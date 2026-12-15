@@ -43,10 +43,13 @@ private val historyKey = stringPreferencesKey("history_cards")
 
 enum class Readability { NORMAL, HIGH, SOFT }
 
+internal enum class DisplayStyle { FOREST, PAPER }
+
 internal data class DisplayOptions(
     val bold: Boolean = false,
     val borders: Boolean = false,
     val motion: Boolean = true,
+    val style: DisplayStyle = DisplayStyle.FOREST,
 )
 
 internal class ReadabilitySettings(private val store: DataStore<Preferences>) {
@@ -54,9 +57,17 @@ internal class ReadabilitySettings(private val store: DataStore<Preferences>) {
     private val bold = booleanPreferencesKey("bold_text")
     private val borders = booleanPreferencesKey("clear_borders")
     private val motion = booleanPreferencesKey("motion")
-    val options = store.data.map {
-        DisplayOptions(it[bold] ?: false, it[borders] ?: false, it[motion] ?: true)
+    private val style = stringPreferencesKey("display_style")
+    val options = store.data.map { prefs ->
+        DisplayOptions(
+            bold = prefs[bold] ?: false, borders = prefs[borders] ?: false, motion = prefs[motion] ?: true,
+            style = DisplayStyle.entries.firstOrNull { it.name == prefs[style] } ?: DisplayStyle.FOREST,
+        )
     }.catch { if (it is IOException) emit(DisplayOptions()) else throw it }
+
+    suspend fun setStyle(value: DisplayStyle) {
+        store.edit { it[style] = value.name }
+    }
 
     suspend fun setBold(value: Boolean) {
         store.edit { it[bold] = value }

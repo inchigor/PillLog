@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -138,7 +139,9 @@ internal fun WeekColumns(
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val density = LocalDensity.current
-        val minimum = maxOf(48.dp, with(density) { 27.sp.toDp() })
+        val forest = LocalForest.current
+        val minimum = if (forest.paper) maxOf(forest.target, with(density) { 31.sp.toDp() })
+            else maxOf(48.dp, with(density) { 27.sp.toDp() })
         // Use the side insets for dates before making a week scrollable.
         val inset = if (maxWidth >= minimum * 7) ((maxWidth - minimum * 7) / 2).coerceAtMost(5.dp) else 12.dp
         val available = (maxWidth - inset * 2).coerceAtLeast(0.dp)
@@ -188,13 +191,12 @@ fun CalendarCard(
     val locale = locale()
     val monthHeader = day.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale))
     val forest = LocalForest.current
-    val weekdayStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, lineHeight = (12 * 1.23f).sp)
-    val dayStyle = MaterialTheme.typography.titleSmall.copy(fontSize = 17.sp, lineHeight = (17 * 1.23f).sp)
-    GroupCard(
-        modifier = Modifier.padding(horizontal = if (forest.high) 2.dp else 12.dp),
-        cornerRadius = 22.dp,
-        color = if (landscape && !LocalForest.current.high) MaterialTheme.colorScheme.surface.copy(alpha = .95f) else null,
-    ) {
+    val weekdayStyle = if (forest.paper) forest.textStyle(14, 500)
+        else MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, lineHeight = (12 * 1.23f).sp)
+    val dayStyle = if (forest.paper) forest.textStyle(20, 550, FontFamily.Serif)
+        else MaterialTheme.typography.titleSmall.copy(fontSize = 17.sp, lineHeight = (17 * 1.23f).sp)
+    val shape = RoundedCornerShape(if (forest.paper) forest.radius else 17.dp)
+    CalendarFrame(landscape) {
         if (!compact) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { onDay(previous) }, enabled = previous.year >= 1900) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.previous))
@@ -234,6 +236,7 @@ fun CalendarCard(
                                 stringResource(R.string.calendar_today_description, statusDescription)
                             } else statusDescription
                             val foreground = when {
+                                forest.paper && active -> MaterialTheme.colorScheme.primary
                                 active -> MaterialTheme.colorScheme.onPrimary
                                 cell == today -> MaterialTheme.colorScheme.primary
                                 outside -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -241,10 +244,10 @@ fun CalendarCard(
                             }
                             Column(
                                 Modifier.weight(1f)
-                                    .clip(RoundedCornerShape(17.dp))
-                                    .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
-                                    .then(if (cell == today) {
-                                        Modifier.border(LocalForest.current.stroke, MaterialTheme.colorScheme.primary, RoundedCornerShape(17.dp))
+                                    .clip(shape)
+                                    .background(if (active && !forest.paper) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                    .then(if (cell == today && !(forest.paper && active)) {
+                                        Modifier.border(forest.stroke, forest.colors.primary, shape)
                                     } else Modifier)
                                     .selectable(active, role = Role.Button, enabled = cell.year in 1900..9999) { onDay(cell) }
                                     .semantics { contentDescription = description }
@@ -264,13 +267,29 @@ fun CalendarCard(
                                         forest.bold -> FontWeight.Bold
                                         else -> FontWeight(550)
                                     })
-                                StatusDots(counts.keys, active)
+                                if (forest.paper) {
+                                    Box(Modifier.size(24.dp, 3.dp).background(if (active) forest.colors.primary else Color.Transparent))
+                                }
+                                StatusDots(counts.keys, active && !forest.paper)
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CalendarFrame(landscape: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    val forest = LocalForest.current
+    val modifier = Modifier.padding(horizontal = if (forest.high) 2.dp else 12.dp)
+    if (forest.paper) {
+        Column(modifier, content = content)
+        HorizontalDivider(Modifier.padding(horizontal = forest.gutter), forest.stroke, forest.colors.onBackground)
+    } else {
+        GroupCard(modifier, cornerRadius = 22.dp, content = content,
+            color = if (landscape && !forest.high) forest.colors.surface.copy(alpha = .95f) else null)
     }
 }
 
@@ -309,16 +328,17 @@ internal fun weekdayLabel(day: DayOfWeek): String {
 
 @Composable
 fun compactDateLabel(day: LocalDate, today: LocalDate): String {
-    val locale = locale()
-    val skeleton = if (day.year == today.year) "EEEMMMd" else "yEEEMMMd"
-    val pattern = DateFormat.getBestDateTimePattern(locale, skeleton)
-    return day.format(DateTimeFormatter.ofPattern(pattern, locale)).replaceFirstChar { it.titlecase(locale) }
+    val pattern = if (LocalForest.current.paper) "MMMMd" else "EEEMMMd"
+    return calendarLabel(day, if (day.year == today.year) pattern else "y$pattern")
 }
 
 @Composable
-fun fullDateLabel(day: LocalDate): String {
+fun fullDateLabel(day: LocalDate): String = calendarLabel(day, "EEEEMMMMd")
+
+@Composable
+internal fun calendarLabel(day: LocalDate, skeleton: String): String {
     val locale = locale()
-    val pattern = DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd")
+    val pattern = DateFormat.getBestDateTimePattern(locale, skeleton)
     return day.format(DateTimeFormatter.ofPattern(pattern, locale))
         .replaceFirstChar { it.titlecase(locale) }
 }

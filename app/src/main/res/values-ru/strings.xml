@@ -3,6 +3,10 @@
     <string name="display_bold">Жирный текст</string>
     <string name="display_borders">Чёткие границы</string>
     <string name="display_motion">Движение</string>
+    <string name="display_style">Стиль оформления</string>
+    <string name="display_paper">Лист</string>
+    <string name="day_taken_caption">Принято за день</string>
+    <string name="today_restore">Вернуть</string>
     <string name="display_forest">Тихий лес</string>
     <string name="motion_hint">Анимация доступна в обычном режиме без жирного текста и чётких границ.</string>
     <string name="catalog_total">Всего %1$d</string>
@@ -63,7 +67,7 @@
     <string name="taken">Подтверждено</string>
     <string name="skipped">Отмечено как пропущенное</string>
     <string name="unconfirmed">Нет подтверждения</string>
-    <string name="completed_count">Подтверждено · %1$d</string>
+    <string name="completed_count">Завершено · %1$d</string>
     <string name="marked_missed">Отмеченные пропуски</string>
     <string name="confirm">Подтвердить приём</string>
     <string name="undo">Отменить</string>

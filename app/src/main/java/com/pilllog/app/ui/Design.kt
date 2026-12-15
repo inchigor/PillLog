@@ -43,12 +43,15 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pilllog.app.DisplayOptions
+import com.pilllog.app.DisplayStyle
 import com.pilllog.app.PillLogApplication
 import com.pilllog.app.R
 import com.pilllog.app.Readability
@@ -66,14 +69,15 @@ internal class ForestTokens(
     val dark: Boolean, val mode: Readability, val options: DisplayOptions = DisplayOptions(),
     val winter: Boolean = false,
 ) {
+    val paper = options.style == DisplayStyle.PAPER
     val high = mode == Readability.HIGH
     val bold = high || options.bold
     val clearBorders = high || options.borders
     val target = if (bold || clearBorders) 56.dp else 48.dp
     val stroke = if (clearBorders) 2.dp else 1.dp
-    val radius = 20.dp
-    val gutter = 15.dp
-    val elevation = 5.dp
+    val radius = if (paper) 4.dp else 20.dp
+    val gutter = if (paper) 20.dp else 15.dp
+    val elevation = if (paper) 0.dp else 5.dp
 
     fun tint(color: Color): Color {
         if (mode != Readability.SOFT) return color
@@ -82,16 +86,46 @@ internal class ForestTokens(
     }
 
     fun tone(day: Long, night: Long) = tint(Color(if (dark) night else day))
-    private val accent = if (high) tone(0xFF003F30, 0xFFA2FFDC) else tone(0xFF12604E, 0xFF99E5C5)
-    private val background = if (high) tone(0xFFFFFFFF, 0xFF070908) else tone(0xFFF2F6F2, 0xFF101E1B)
-    private val surface = if (high) tone(0xFFFFFFFF, 0xFF121514) else tone(0xFFFFFFFF, 0xFF1B302B)
-    private val ink = if (high) tone(0xFF080F13, 0xFFFFFFFF) else tone(0xFF10382F, 0xFFF1FFF8)
-    private val secondary = if (high) ink else tone(0xFF405852, 0xFFC1D6D0)
-    private val onAccent = tone(0xFFFFFFFF, 0xFF092C22)
-    private val selected = tone(0xFFD9EEE4, 0xFF24483D)
-    private val outline = if (high) ink else tone(0xFF647B73, 0xFFA3B9B1)
-    private val boundary = if (high) ink else tone(0xFFCEDCD6, 0xFF446159)
-    val border = BorderStroke(stroke, ink.copy(alpha = if (clearBorders) .75f else .065f))
+    private val accent = when {
+        paper && high -> tone(0xFF79210B, 0xFFFFB79F)
+        paper -> tone(0xFFA43721, 0xFFFFA087)
+        high -> tone(0xFF003F30, 0xFFA2FFDC)
+        else -> tone(0xFF12604E, 0xFF99E5C5)
+    }
+    private val background = when {
+        high -> tone(0xFFFFFFFF, 0xFF070908)
+        paper -> tone(0xFFFBF5E9, 0xFF211E1C)
+        else -> tone(0xFFF2F6F2, 0xFF101E1B)
+    }
+    private val surface = when {
+        high -> tone(0xFFFFFFFF, 0xFF121514)
+        paper -> tone(0xFFF3E9D9, 0xFF302B27)
+        else -> tone(0xFFFFFFFF, 0xFF1B302B)
+    }
+    private val ink = when {
+        high -> tone(0xFF080F13, 0xFFFFFFFF)
+        paper -> tone(0xFF2A2621, 0xFFFFF2DC)
+        else -> tone(0xFF10382F, 0xFFF1FFF8)
+    }
+    private val secondary = when {
+        high -> ink
+        paper -> tone(0xFF50443B, 0xFFE2D4C3)
+        else -> tone(0xFF405852, 0xFFC1D6D0)
+    }
+    private val onAccent = if (paper && dark) background else tone(0xFFFFFFFF, 0xFF092C22)
+    private val selected = if (paper) lerp(background, accent, if (high) .15f else .10f)
+        else tone(0xFFD9EEE4, 0xFF24483D)
+    private val outline = when {
+        high -> ink
+        paper -> tone(0xFF78695B, 0xFFBEAA98)
+        else -> tone(0xFF647B73, 0xFFA3B9B1)
+    }
+    private val boundary = when {
+        paper -> ink.copy(alpha = if (clearBorders) .75f else .32f)
+        high -> ink
+        else -> tone(0xFFCEDCD6, 0xFF446159)
+    }
+    val border = BorderStroke(stroke, if (paper) boundary else ink.copy(alpha = if (clearBorders) .75f else .065f))
     val shadow = tone(0xFF0D372E, 0xFF0A2B29)
     val trackStart = tone(0xFFAAE8BF, 0xFF9DECD3)
     val trackEnd = tone(0xFFFFE09E, 0xFFFFE1A3)
@@ -100,7 +134,7 @@ internal class ForestTokens(
     val overdue = tone(0xFF783D06, 0xFFFFD193)
     val skipped = tone(0xFF794033, 0xFFFFC1AA)
     val successSurface = tone(0xFFE5F4EC, 0xFF193A32)
-    val colors = (if (dark) darkColorScheme() else lightColorScheme()).copy(
+    private val base = (if (dark) darkColorScheme() else lightColorScheme()).copy(
         primary = accent, onPrimary = onAccent, surfaceTint = accent,
         primaryContainer = selected, onPrimaryContainer = ink,
         secondary = secondary, onSecondary = onAccent,
@@ -119,31 +153,45 @@ internal class ForestTokens(
         inverseSurface = ink, inverseOnSurface = background, inversePrimary = tone(0xFF99E5C5, 0xFF12604E),
         outline = outline, outlineVariant = boundary,
     )
+    val colors = if (!paper) base else base.copy(
+        surfaceVariant = surface, surfaceContainerLowest = background,
+        surfaceContainer = surface, surfaceContainerHigh = surface, surfaceContainerHighest = surface,
+        surfaceBright = tone(0xFFFFFBF4, 0xFF413934), surfaceDim = tone(0xFFE6DBCB, 0xFF1B1715),
+        inversePrimary = tone(0xFFFFA087, 0xFFA43721),
+    )
 }
 
 internal val LocalForest = staticCompositionLocalOf { ForestTokens(false, Readability.NORMAL) }
-private fun forestTypography(bold: Boolean): Typography {
-    fun style(size: Int, weight: Int) = androidx.compose.ui.text.TextStyle(
+
+internal fun ForestTokens.textStyle(size: Int, weight: Int, family: FontFamily? = null) =
+    TextStyle(
+        fontFamily = family, fontWeight = FontWeight(if (bold) 700 else weight),
         fontSize = size.sp, lineHeight = (size * 1.23f).sp,
-        fontWeight = FontWeight(if (bold) 700 else weight),
         letterSpacing = (if (size >= 27) -.75f else 0f).sp,
     )
+
+private fun ForestTokens.typography(): Typography {
+    val titleFont = if (paper) FontFamily.Serif else null
     return Typography(
-        displayLarge = style(34, 700), displayMedium = style(32, 700), displaySmall = style(30, 700),
-        headlineLarge = style(34, 700), headlineMedium = style(27, 700), headlineSmall = style(23, 700),
-        titleLarge = style(20, 650), titleMedium = style(19, 650), titleSmall = style(16, 600),
-        bodyLarge = style(16, 500), bodyMedium = style(15, 400), bodySmall = style(14, 400),
-        labelLarge = style(15, 600), labelMedium = style(13, 600), labelSmall = style(13, 500),
+        displayLarge = textStyle(34, 700), displayMedium = textStyle(32, 700), displaySmall = textStyle(30, 700),
+        headlineLarge = textStyle(34, 700), headlineMedium = textStyle(27, 700), headlineSmall = textStyle(23, 700, titleFont),
+        titleLarge = textStyle(20, if (paper) 500 else 650, titleFont),
+        titleMedium = textStyle(19, 650, titleFont), titleSmall = textStyle(16, 600),
+        bodyLarge = textStyle(16, 500), bodyMedium = textStyle(15, 400), bodySmall = textStyle(14, 400),
+        labelLarge = textStyle(15, 600), labelMedium = textStyle(13, 600), labelSmall = textStyle(13, 500),
     )
 }
 
 @Composable
-fun PillTheme(darkMode: Boolean, content: @Composable () -> Unit) {
+fun PillTheme(darkMode: Boolean, paperSupported: Boolean = false, content: @Composable () -> Unit) {
     val app = LocalContext.current.applicationContext as PillLogApplication
     val mode by app.readability.mode.collectAsStateWithLifecycle(Readability.NORMAL)
     val options by app.readability.options.collectAsStateWithLifecycle(DisplayOptions())
     val winter by app.seasonalSnow.enabled.collectAsStateWithLifecycle(false)
-    ForestTheme(darkMode, mode, options, winter, content)
+    // Keep the original theme on screens that have not yet been adapted to Leaf.
+    val active = if (paperSupported || options.style == DisplayStyle.FOREST) options
+        else options.copy(style = DisplayStyle.FOREST)
+    ForestTheme(darkMode, mode, active, winter, content)
 }
 
 @Composable
@@ -152,12 +200,14 @@ internal fun ForestTheme(
     winter: Boolean = false, content: @Composable () -> Unit,
 ) {
     val tokens = remember(darkMode, mode, options, winter) { ForestTokens(darkMode, mode, options, winter) }
-    val typography = remember(tokens.bold) { forestTypography(tokens.bold) }
+    val typography = remember(tokens.bold, tokens.paper) { tokens.typography() }
     val motion = options.motion && mode == Readability.NORMAL && !tokens.bold && !tokens.clearBorders && systemMotion()
     CompositionLocalProvider(LocalForest provides tokens, LocalMinimumInteractiveComponentSize provides tokens.target,
         LocalMotion provides motion) {
-        MaterialTheme(colorScheme = tokens.colors, typography = typography,
-            shapes = Shapes(large = RoundedCornerShape(tokens.radius)), content = content)
+        val shape = RoundedCornerShape(tokens.radius)
+        val shapes = if (tokens.paper) Shapes(small = shape, medium = shape, large = shape, extraLarge = shape)
+            else Shapes(large = shape)
+        MaterialTheme(colorScheme = tokens.colors, typography = typography, shapes = shapes, content = content)
     }
 }
 
@@ -266,6 +316,7 @@ internal fun medicationColorInk(color: Color): Color = if (color.luminance() > .
 fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, iconShape: IconShape? = null) {
     val isDark = LocalForest.current.dark
     val base = LocalForest.current.tint(medicationColor(index))
+    val showTile = !LocalForest.current.paper
     val tileTint = if (base == Color.White) Color(0xFF8A968E) else base
     val tile = tileTint.copy(alpha = if (isDark) .32f else .14f)
     val fill = if (base == Color.White) Color(0xFFC9D4CE) else base
@@ -285,7 +336,7 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
         fun p(x: Float, y: Float) = Offset(x * unit, y * unit)
         fun s(w: Float, h: Float) = Size(w * unit, h * unit)
         val line = 1.7f * unit
-        drawRoundRect(tile, cornerRadius = CornerRadius(cornerRadius.toPx()))
+        if (showTile) drawRoundRect(tile, cornerRadius = CornerRadius(cornerRadius.toPx()))
         when (iconShape ?: form.defaultIcon) {
             IconShape.CAPSULE -> rotate(-38f) {
                 val capsule = s(28f, 13.4f)

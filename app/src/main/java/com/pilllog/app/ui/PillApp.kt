@@ -273,7 +273,7 @@ fun PillApp(
     }
     BackHandler(enabled = !root, onBack = navigateBack)
 
-    PillTheme(dark) {
+    PillTheme(dark, paperSupported = section == "today" || section == "settings") {
         confirmation?.let { review ->
             IntakeConfirmationSheet(
                 review.events,

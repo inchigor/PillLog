@@ -3,6 +3,10 @@
     <string name="display_bold">Bold text</string>
     <string name="display_borders">Clear borders</string>
     <string name="display_motion">Motion</string>
+    <string name="display_style">Visual style</string>
+    <string name="display_paper">Leaf</string>
+    <string name="day_taken_caption">Taken for the day</string>
+    <string name="today_restore">Restore</string>
     <string name="display_forest">Quiet Forest</string>
     <string name="motion_hint">Motion is available in Standard mode without bold text or clear borders.</string>
     <string name="catalog_total">Total %1$d</string>
@@ -57,7 +61,7 @@
     <string name="taken">Confirmed</string>
     <string name="skipped">Marked missed</string>
     <string name="unconfirmed">Unconfirmed</string>
-    <string name="completed_count">Confirmed · %1$d</string>
+    <string name="completed_count">Completed · %1$d</string>
     <string name="marked_missed">Marked missed</string>
     <string name="confirm">Confirm intake</string>
     <string name="undo">Undo</string>
