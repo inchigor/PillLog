@@ -35,9 +35,9 @@ Free and open source, with no ads, accounts, subscriptions, or paid features.
 
 All screenshots use fictional data.
 
-| Today | History | Medications | Appearance |
+| Today · Quiet Forest | Today · Leaf | History | Medications |
 | --- | --- | --- | --- |
-| <img src="docs/screenshots/showcase-today-light.png" alt="Today" width="180"> | <img src="docs/screenshots/showcase-history-dark.png" alt="History" width="180"> | <img src="docs/screenshots/showcase-medications-light.png" alt="Medications" width="180"> | <img src="docs/screenshots/showcase-appearance-light.png" alt="Appearance" width="180"> |
+| <img src="docs/screenshots/forest-today-light.png" alt="Today in the Quiet Forest style" width="180"> | <img src="docs/screenshots/leaf-today-light.png" alt="Today in the Leaf style" width="180"> | <img src="docs/screenshots/forest-history-dark.png" alt="History" width="180"> | <img src="docs/screenshots/leaf-medications-light.png" alt="Medications" width="180"> |
 
 [View full screenshot gallery](docs/screenshots/README.md)
 
