@@ -166,7 +166,7 @@ private fun MedicationCard(
                     color = forest.colors.primary)
                 courseSummary(schedule)?.let { MedicationSummary(it) }
             }
-            forecast?.let { MedicationSummary(forecastLabel(it)) }
+            forecast?.let { MedicationSummary(forecastLabel(it, med.form)) }
         }
     }
 }
@@ -227,14 +227,19 @@ internal fun courseSummary(schedule: Schedule): String? {
 }
 
 @Composable
-internal fun forecastLabel(forecast: StockForecast): String {
+internal fun forecastLabel(forecast: StockForecast, form: Form? = null): String {
     if (forecast.coversCourse) return stringResource(R.string.stock_forecast_course)
     val date = forecast.date ?: return stringResource(R.string.stock_forecast_insufficient)
     val locale = locale()
     val skeleton = if (date.year == LocalDate.now().year) "MMMMd" else "yMMMMd"
     val pattern = DateFormat.getBestDateTimePattern(locale, skeleton)
     val lastDay = date.format(DateTimeFormatter.ofPattern(pattern, locale))
-    return pluralStringResource(R.plurals.stock_forecast, forecast.days.toInt(), forecast.days, lastDay)
+    // Drops, sprays and millilitres are counted by eye, so their coverage is only a guess.
+    val approximate = form == Form.DROPS || form == Form.SPRAY || form == Form.MILLILITER
+    return pluralStringResource(
+        if (approximate) R.plurals.stock_forecast_approx else R.plurals.stock_forecast,
+        forecast.days.toInt(), forecast.days, lastDay,
+    )
 }
 
 @Composable

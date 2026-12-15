@@ -431,6 +431,12 @@
         <item quantity="many">Хватит на %1$d дней · по %2$s</item>
         <item quantity="other">Хватит на %1$d дня · по %2$s</item>
     </plurals>
+    <plurals name="stock_forecast_approx">
+        <item quantity="one">Примерно хватит на %1$d день · по %2$s</item>
+        <item quantity="few">Примерно хватит на %1$d дня · по %2$s</item>
+        <item quantity="many">Примерно хватит на %1$d дней · по %2$s</item>
+        <item quantity="other">Примерно хватит на %1$d дня · по %2$s</item>
+    </plurals>
     <string name="about_app">О приложении</string>
     <string name="about_version">Версия %1$s (%2$d)</string>
     <string name="about_changelog">История изменений</string>

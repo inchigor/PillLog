@@ -128,7 +128,7 @@ internal fun PaperMedicationCard(
                     Text(scheduleDays(schedule), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     courseSummary(schedule)?.let { Text(it, color = colors.onSurfaceVariant) }
                 }
-                if (forecast != null) Text(forecastLabel(forecast), color = colors.onSurfaceVariant)
+                if (forecast != null) Text(forecastLabel(forecast, med.form), color = colors.onSurfaceVariant)
                 PaperButton(onOpen, primary = false) { Text(stringResource(R.string.medication_info)) }
                 if (refill != null) PaperButton(refill, primary = false) { Text(stringResource(R.string.stock_add)) }
             }
