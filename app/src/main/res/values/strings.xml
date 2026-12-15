@@ -224,7 +224,6 @@
     <string name="remove_mark">Remove mark</string>
     <string name="stock_low_warning">Low stock</string>
     <string name="group_unconfirmed">Unconfirmed</string>
-    <string name="taken_today">Taken today · %1$d</string>
     <string name="return_to_today">Return to today</string>
     <string name="all_taken_today">All done for today!</string>
     <string name="confirm_all_at">Mark all at %1$s</string>

@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -40,10 +42,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pilllog.app.R
 import com.pilllog.app.TodayRequest
@@ -51,7 +57,6 @@ import com.pilllog.app.data.*
 import com.pilllog.app.reminder.ReminderGroupRequest
 import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.YearMonth
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -61,6 +66,39 @@ import kotlinx.coroutines.launch
 // Stable sort preserves the user's medication order within the same minute.
 internal fun todayGroups(rows: List<DayEntry>) =
     rows.groupBy { it.event.minute }.toSortedMap()
+
+internal sealed interface TodayItem {
+    data class Group(val minute: Int, val rows: List<DayEntry>) : TodayItem {
+        fun available(clock: Long, working: Set<String>) = rows.mapNotNull { row ->
+            row.event.takeIf {
+                row.mark == null && it.id !in working && it.canConfirmAt(clock, allowEarlyToday = true)
+            }
+        }
+    }
+
+    data class Intake(val row: DayEntry, val grouped: Boolean = false) : TodayItem
+    data class Completed(val count: Int) : TodayItem
+}
+
+internal fun todayItems(rows: List<DayEntry>, playing: Set<String>): List<TodayItem> = buildList {
+    // Keep an intake in place until its confirmation animation finishes.
+    val (pending, completed) = rows.partition { it.mark == null || it.event.id in playing }
+    for ((minute, group) in todayGroups(pending)) {
+        val grouped = group.size > 1
+        if (grouped) add(TodayItem.Group(minute, group))
+        group.forEach { add(TodayItem.Intake(it, grouped)) }
+    }
+    if (completed.isNotEmpty()) add(TodayItem.Completed(completed.size))
+    completed.forEach { add(TodayItem.Intake(it)) }
+}
+
+internal fun List<TodayItem>.reminderIndex(minute: Int) = indexOfFirst {
+    when (it) {
+        is TodayItem.Group -> it.minute == minute
+        is TodayItem.Intake -> it.row.event.minute == minute
+        is TodayItem.Completed -> false
+    }
+}
 
 @Composable
 internal fun TodayScreen(
@@ -120,14 +158,8 @@ internal fun TodayScreen(
     val confirm: (List<Event>) -> Unit = { events ->
         ui.requestIntake(events, allowEarlyToday = true, onApproved = commitIntake)
     }
-    val groups = remember(rows) { todayGroups(rows) }
-    // Marked intakes sink below the ones still waiting, each part keeping its time order.
     val playing = if (motion) confirmations.toMap() else emptyMap()
-    val ordered = remember(rows, playing) {
-        val (pending, marked) = rows.partition { it.mark == null || it.event.id in playing }
-        pending + marked
-    }
-    val doneStart = ordered.indexOfFirst { it.mark != null && it.event.id !in playing }
+    val schedule = remember(rows, playing) { todayItems(rows, playing.keys) }
     val showAdHoc = day <= today && meds.any { !it.archived }
     val loaded = day.toEpochDay() in days
     val allTaken = day == today && rows.isNotEmpty() && rows.all { it.mark?.kind == MarkKind.TAKEN }
@@ -142,25 +174,19 @@ internal fun TodayScreen(
         }
     }
     val statusInset = WindowInsets.statusBars.getTop(LocalDensity.current)
-    LaunchedEffect(reminderRequest, day, loaded) {
+    LaunchedEffect(reminderRequest, day, loaded, schedule) {
         val request = reminderRequest ?: return@LaunchedEffect
         if (!loaded || request.group.day != day.toEpochDay()) return@LaunchedEffect
-        val minute = request.group.minute
-        if (minute in groups) {
-            // The calendar, schedule controls and (for settled events) completion divider precede the row.
-            val rowIndex = ordered.indexOfFirst { it.event.minute == minute }
-            val index = 2 + rowIndex + if (doneStart in 0..rowIndex) 1 else 0
+        val target = schedule.reminderIndex(request.group.minute)
+        if (target >= 0) {
+            // Keep the time heading visible above its first row. Calendar and schedule title come first.
+            val index = 2 + target
             snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > index }
             listState.scrollToItem(index, -statusInset)
             highlighted = request
         }
         onReminderRequestHandled(request)
     }
-
-    val confirmAllEvents = groups.entries.firstOrNull { (_, group) ->
-        val available = group.filter { it.mark == null && it.event.id !in working }
-        available.size > 1 && group.first().event.canConfirmAt(clock, allowEarlyToday = true)
-    }?.value?.filter { it.mark == null && it.event.id !in working }?.map { it.event }.orEmpty()
 
     val forest = LocalForest.current
     ForestList(state = listState, spacing = 0.dp) {
@@ -205,61 +231,44 @@ internal fun TodayScreen(
             }
         }
         if (rows.isNotEmpty()) item("schedule") {
-            val title = stringResource(R.string.schedule)
-            val count = rows.size.toString()
-            val markAll = stringResource(R.string.confirm_all_at,
-                localTime(LocalTime.ofSecondOfDay((confirmAllEvents.firstOrNull()?.minute ?: 0) * 60L)))
-            val type = MaterialTheme.typography
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (forest.paper) forest.gutter else 18.dp, vertical = 5.dp)) {
-                val hasGroup = confirmAllEvents.size > 1
-                val addWidth = if (showAdHoc) forest.target else 0.dp
-                val split = hasGroup && textWidth(title, type.titleLarge) + textWidth(count, type.labelMedium) +
-                    textWidth(markAll, type.labelLarge) + addWidth + 64.dp > maxWidth
-                val actions: @Composable RowScope.() -> Unit = {
-                    if (hasGroup) TextButton(
-                        onClick = { confirm(confirmAllEvents) },
-                        modifier = if (split) Modifier.weight(1f) else Modifier,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    ) { Text(markAll, textAlign = TextAlign.Center) }
-                    if (showAdHoc) IconButton(onClick = { adHoc = true }) {
-                        Icon(Icons.Default.Add, stringResource(R.string.adhoc_title), tint = forest.colors.primary)
-                    }
+            Row(Modifier.fillMaxWidth().padding(horizontal = if (forest.paper) forest.gutter else 18.dp, vertical = 5.dp)
+                .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.schedule), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                if (showAdHoc) IconButton(onClick = { adHoc = true }) {
+                    Icon(Icons.Default.Add, stringResource(R.string.adhoc_title), tint = forest.colors.primary)
                 }
-                Column {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(title, Modifier.weight(1f), style = type.titleLarge)
-                        if (!split) actions()
-                        if (!forest.paper) Text(count, Modifier.background(forest.colors.primary.copy(.10f), CircleShape)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                            style = type.labelMedium, color = forest.colors.primary)
-                    }
-                    if (split) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, content = actions)
-                }
+                if (!forest.paper) Text(rows.size.toString(), Modifier.background(forest.colors.primary.copy(.10f), CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelMedium, color = forest.colors.primary)
             }
         }
-        ordered.forEachIndexed { index, row ->
-            if (index == doneStart) {
-                item("taken-label") {
-                    if (forest.paper) PaperCompleted(ordered.size - doneStart)
-                    else Text(stringResource(R.string.taken_today, ordered.size - doneStart),
-                        Modifier.padding(start = 21.dp, end = 21.dp, top = 6.dp, bottom = 2.dp),
+        for (entry in schedule) {
+            when (entry) {
+                is TodayItem.Group -> item("time-${entry.minute}") {
+                    TimeGroupHeader(entry, clock, working, confirm)
+                }
+                is TodayItem.Completed -> item("taken-label") {
+                    if (forest.paper) PaperCompleted(entry.count)
+                    else Text(stringResource(R.string.completed_count, entry.count),
+                        Modifier.padding(start = 21.dp, end = 21.dp, top = 6.dp, bottom = 2.dp).semantics { heading() },
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            }
-            item(key = row.event.id) {
-                val id = row.event.id
-                TodayEventRow(row, clock, snow,
-                    modifier = if (motion) Modifier.animateItem() else Modifier,
-                    confirmation = playing[id],
-                    highlight = highlighted?.group?.minute == row.event.minute,
-                    enabled = id !in working, onClick = { detail = id },
-                    onConfirm = { confirm(listOf(row.event)) },
-                    onUndo = {
-                        working = working + id
-                        val job = ui.undo(listOf(id)) { haptic.performHapticFeedback(HapticFeedbackType.Confirm) }
-                        ui.scope.launchSafely(job) { working = working - id }
-                    })
+                is TodayItem.Intake -> item(key = entry.row.event.id) {
+                    val row = entry.row
+                    val id = row.event.id
+                    TodayEventRow(row, clock, snow, showTime = !entry.grouped,
+                        modifier = if (motion) Modifier.animateItem() else Modifier,
+                        confirmation = playing[id],
+                        highlight = highlighted?.group?.minute == row.event.minute,
+                        enabled = id !in working, onClick = { detail = id },
+                        onConfirm = { confirm(listOf(row.event)) },
+                        onUndo = {
+                            working = working + id
+                            val job = ui.undo(listOf(id)) { haptic.performHapticFeedback(HapticFeedbackType.Confirm) }
+                            ui.scope.launchSafely(job) { working = working - id }
+                        })
+                }
             }
         }
         if (allTaken) item("all-taken") {
@@ -313,8 +322,30 @@ private fun ForestDayProgress(taken: Int, total: Int, level: Float, landscape: B
 }
 
 @Composable
+private fun TimeGroupHeader(
+    group: TodayItem.Group, clock: Long, working: Set<String>, confirm: (List<Event>) -> Unit,
+) {
+    val forest = LocalForest.current
+    val time = localTime(group.rows.first().event.dateTime.toLocalTime())
+    val available = group.available(clock, working)
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = forest.gutter).heightIn(min = forest.target),
+        horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(time, Modifier.semantics { heading() },
+            style = if (forest.paper) forest.textStyle(18, 600, FontFamily.Monospace) else MaterialTheme.typography.titleMedium,
+            color = forest.colors.onBackground)
+        if (available.isNotEmpty()) TextButton(
+            onClick = { confirm(available) },
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        ) {
+            Text(stringResource(R.string.confirm_all_at, time), style = MaterialTheme.typography.labelLarge,
+                textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
 private fun TodayEventRow(
-    row: DayEntry, clock: Long, snow: Snowfall?, enabled: Boolean,
+    row: DayEntry, clock: Long, snow: Snowfall?, showTime: Boolean, enabled: Boolean,
     highlight: Boolean, onClick: () -> Unit, onConfirm: () -> Unit, onUndo: () -> Unit,
     modifier: Modifier, confirmation: Animatable<Float, AnimationVector1D>?,
 ) {
@@ -330,7 +361,7 @@ private fun TodayEventRow(
     val colors = forest.colors
     val overdue = status == EventStatus.UNCONFIRMED
     val compact = row.mark != null && confirmation == null
-    val time = localTime(event.dateTime.toLocalTime())
+    val time = if (showTime) localTime(event.dateTime.toLocalTime()) else null
     val amount = displayAmount(event.form, event.quantity)
     val actionLabel = stringResource(when {
         !compact -> R.string.today_take
@@ -375,23 +406,28 @@ private fun TodayEventRow(
             val stacked = largeText() || maxWidth < 300.dp
             val actionWidth = maxOf(72.dp, textWidth(actionLabel, type.labelMedium) + 8.dp)
             val name: @Composable () -> Unit = {
-                Text(event.name, style = if (compact) type.bodyLarge else type.titleMedium)
+                val style = if (compact) forest.textStyle(15, 500) else type.titleMedium
+                BasicText(event.name, style = style.copy(color = colors.onSurface), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(if (compact) 12.sp else 14.sp, style.fontSize, 1.sp))
             }
             val details: @Composable () -> Unit = {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp),
                     itemVerticalAlignment = Alignment.CenterVertically) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (overdue) Icon(Icons.Default.Warning, null, Modifier.size(16.dp), tint = forest.overdue)
-                        Text(time, style = type.labelLarge, color = if (overdue) forest.overdue else colors.onSurfaceVariant)
+                        Text(time ?: statusLabel, style = if (compact) forest.textStyle(11, 600) else type.labelLarge,
+                            color = if (time == null || overdue) statusColor(status) else colors.onSurfaceVariant)
                     }
-                    Text(amount, style = type.bodySmall, color = colors.onSurfaceVariant)
+                    Text(amount, style = if (compact) forest.textStyle(11, 400) else type.bodySmall,
+                        color = colors.onSurfaceVariant)
                 }
             }
             val icon: @Composable () -> Unit = {
                 when {
                     !compact -> FormIcon(event.form, event.color, if (stacked) 36 else 44, iconShape = event.iconShape)
-                    status == EventStatus.TAKEN -> ConfirmationMark(null, Modifier.size(26.dp))
-                    else -> Icon(Icons.Default.Close, null, Modifier.size(26.dp), tint = forest.skipped)
+                    status == EventStatus.TAKEN -> ConfirmationMark(null, Modifier.size(28.dp))
+                    else -> Icon(Icons.Default.Close, null, Modifier.size(28.dp), tint = forest.skipped)
                 }
             }
             if (stacked) {
@@ -400,10 +436,15 @@ private fun TodayEventRow(
                         icon()
                         name()
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { details() }
-                        action(stacked)
+                    if (!showTime && largeText()) {
+                        details()
+                        Box(Modifier.align(Alignment.End)) { action(stacked) }
+                    } else {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { details() }
+                            action(stacked)
+                        }
                     }
                 }
             } else {
@@ -458,7 +499,7 @@ private fun IntakeAction(
     val content: @Composable () -> Unit = {
         if (!undo) Box(Modifier.size(26.dp).border(if (LocalForest.current.clearBorders) 3.dp else 2.dp,
             if (enabled) tint else MaterialTheme.colorScheme.outline, CircleShape))
-        Text(label, style = MaterialTheme.typography.labelMedium,
+        Text(label, style = if (undo) LocalForest.current.textStyle(11, 600) else MaterialTheme.typography.labelMedium,
             color = if (enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center)
     }

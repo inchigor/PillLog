@@ -230,7 +230,6 @@
     <string name="remove_mark">Снять отметку</string>
     <string name="stock_low_warning">Мало в запасе</string>
     <string name="group_unconfirmed">Без отметки</string>
-    <string name="taken_today">Принятые сегодня · %1$d</string>
     <string name="return_to_today">Вернуться к сегодняшнему дню</string>
     <string name="all_taken_today">На сегодня всё!</string>
     <string name="confirm_all_at">Отметить все в %1$s</string>

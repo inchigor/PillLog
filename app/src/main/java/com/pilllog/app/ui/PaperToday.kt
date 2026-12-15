@@ -118,7 +118,7 @@ internal fun PaperCompleted(count: Int) {
 
 @Composable
 internal fun PaperEventRow(
-    event: Event, status: EventStatus, statusLabel: String, time: String, amount: String,
+    event: Event, status: EventStatus, statusLabel: String, time: String?, amount: String,
     compact: Boolean, highlight: Boolean, enabled: Boolean, onClick: () -> Unit,
     modifier: Modifier, action: @Composable () -> Unit,
 ) {
@@ -139,10 +139,12 @@ internal fun PaperEventRow(
             .semantics { stateDescription = statusLabel }
             .padding(vertical = if (compact) 6.dp else 9.dp)) {
             val iconSize = if (compact) 28 else 40
-            val timeWidth = maxOf(textWidth(time, timeStyle), textWidth(localTime(LocalTime.NOON), timeStyle))
+            val timeWidth = if (time == null) 0.dp
+                else maxOf(textWidth(time, timeStyle), textWidth(localTime(LocalTime.NOON), timeStyle))
+            val timeColumn = if (time == null) 0.dp else timeWidth + paper.stroke + 16.dp
             val stacked = largeText() || timeWidth + iconSize.dp + actionWidth + 150.dp > maxWidth
             val timeLabel: @Composable () -> Unit = {
-                Text(time, style = timeStyle, color = if (overdue) colors.primary else muted)
+                if (time != null) Text(time, style = timeStyle, color = if (overdue) colors.primary else muted)
             }
             val icon: @Composable () -> Unit = {
                 FormIcon(event.form, event.color, iconSize, iconShape = event.iconShape)
@@ -150,7 +152,7 @@ internal fun PaperEventRow(
             // A long name shrinks to stay on one line instead of breaking mid-word.
             val nameBase = if (compact) 15 else 22
             val nameRoom = if (stacked) maxWidth - iconSize.dp - 8.dp
-                else (maxWidth - timeWidth - paper.stroke - iconSize.dp - actionWidth - 32.dp)
+                else (maxWidth - timeColumn - iconSize.dp - actionWidth - 16.dp)
                     .coerceAtLeast(80.dp)
             val nameSize = run {
                 val measured = textWidth(event.name, paper.textStyle(nameBase, 500, FontFamily.Serif))
@@ -175,7 +177,7 @@ internal fun PaperEventRow(
                         icon()
                         Box(Modifier.weight(1f)) { details() }
                     }
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = if (time == null) Arrangement.End else Arrangement.SpaceBetween,
                         itemVerticalAlignment = Alignment.CenterVertically) {
                         timeLabel()
                         Box(Modifier.width(actionWidth), contentAlignment = Alignment.Center) { action() }
@@ -184,9 +186,11 @@ internal fun PaperEventRow(
             } else {
                 Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 68.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.width(timeWidth), contentAlignment = Alignment.CenterEnd) { timeLabel() }
-                    Box(Modifier.width(paper.stroke).height(if (compact) 26.dp else 38.dp)
-                        .background(if (overdue) colors.primary else colors.outlineVariant))
+                    if (time != null) {
+                        Box(Modifier.width(timeWidth), contentAlignment = Alignment.CenterEnd) { timeLabel() }
+                        Box(Modifier.width(paper.stroke).height(if (compact) 26.dp else 38.dp)
+                            .background(if (overdue) colors.primary else colors.outlineVariant))
+                    }
                     icon()
                     Box(Modifier.weight(1f)) { details() }
                     Box(Modifier.width(actionWidth), contentAlignment = Alignment.Center) { action() }

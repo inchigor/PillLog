@@ -5,7 +5,10 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pilllog.app.data.*
+import com.pilllog.app.ui.TodayItem
+import com.pilllog.app.ui.reminderIndex
 import com.pilllog.app.ui.todayGroups
+import com.pilllog.app.ui.todayItems
 import com.pilllog.app.widget.confirmWidgetIntake
 import com.pilllog.app.widget.WidgetTakenConfirmation
 import com.pilllog.app.widget.WidgetProgress
@@ -79,6 +82,41 @@ class RepositoryTest {
         verify()
         repo.undo(saved)
         verify()
+    }
+
+    @Test fun todayHeadersScopeActionsAndReminderPositionsToPendingIntakes() = runBlocking {
+        val date = day.toEpochDay()
+        create("Fictional A", listOf(480, 600, 720))
+        create("Fictional B", listOf(480, 720))
+        now = day.atTime(14, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val rows = repo.dayEntries(date)
+        val items = todayItems(rows, emptySet())
+        val groups = items.filterIsInstance<TodayItem.Group>()
+        assertEquals(listOf(480, 720), groups.map { it.minute })
+        assertEquals(listOf(true, true, false, true, true), items.filterIsInstance<TodayItem.Intake>().map { it.grouped })
+        assertEquals(0, items.reminderIndex(480))
+        assertEquals(3, items.reminderIndex(600))
+        assertEquals(4, items.reminderIndex(720))
+        assertEquals(-1, items.reminderIndex(900))
+        assertTrue(groups.last().available(now - 86_400_000, emptySet()).isEmpty())
+        assertEquals(listOf(rows[4].event), groups.last().available(now, setOf(rows[3].event.id)))
+
+        val saved = repo.markEvents(groups.last().available(now, emptySet()), MarkKind.TAKEN)
+        assertEquals(rows.takeLast(2).map { it.event.id }, saved)
+        val skipped = repo.markEvents(listOf(rows.first().event), MarkKind.SKIPPED)
+        val changed = repo.dayEntries(date)
+        val playing = todayItems(changed, saved.toSet())
+        assertTrue(playing.filterIsInstance<TodayItem.Group>().single().available(now, emptySet()).isEmpty())
+
+        val settled = todayItems(changed, emptySet())
+        assertEquals(listOf(1, 2, 0, 3, 4).map { TodayItem.Intake(changed[it]) },
+            settled.filterIsInstance<TodayItem.Intake>())
+        assertEquals(TodayItem.Completed(3), settled[2])
+        assertEquals(0, settled.reminderIndex(480))
+        assertEquals(4, settled.reminderIndex(720))
+        assertTrue(settled.none { it is TodayItem.Group })
+        repo.undo(saved + skipped)
+        assertEquals(items, todayItems(repo.dayEntries(date), emptySet()))
     }
 
     @Test fun nextIntakeKeepsDueRevisionThenUsesFutureScheduleAndPauses() = runBlocking {
