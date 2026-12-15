@@ -60,7 +60,7 @@ fun HistoryScreen(
     val forest = LocalForest.current
     val heading: @Composable () -> Unit = {
         if (forest.paper) Column {
-            ForestTitle(stringResource(R.string.history), header, onToday = onToday, page = "02")
+            ForestTitle(stringResource(R.string.history), header, onToday = onToday)
             Box(Modifier.padding(horizontal = forest.gutter).padding(top = 12.dp)) {
                 PaperTabs(listOf(R.string.history_cards, R.string.journal), if (journal) 1 else 0) { onJournal(it == 1) }
             }

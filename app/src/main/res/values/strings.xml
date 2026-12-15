@@ -227,7 +227,7 @@
     <string name="taken_today">Taken today · %1$d</string>
     <string name="return_to_today">Return to today</string>
     <string name="all_taken_today">All done for today!</string>
-    <string name="confirm_all">Mark all</string>
+    <string name="confirm_all_at">Mark all at %1$s</string>
     <string name="today_stock">Stock %1$s</string>
     <string name="today_stock_low">Low stock · %1$s</string>
     <string name="stock_unit_tablets">%1$s tab.</string>

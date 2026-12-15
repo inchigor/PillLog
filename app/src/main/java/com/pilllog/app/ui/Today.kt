@@ -51,6 +51,7 @@ import com.pilllog.app.data.*
 import com.pilllog.app.reminder.ReminderGroupRequest
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.YearMonth
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -206,7 +207,8 @@ internal fun TodayScreen(
         if (rows.isNotEmpty()) item("schedule") {
             val title = stringResource(R.string.schedule)
             val count = rows.size.toString()
-            val markAll = stringResource(R.string.confirm_all)
+            val markAll = stringResource(R.string.confirm_all_at,
+                localTime(LocalTime.ofSecondOfDay((confirmAllEvents.firstOrNull()?.minute ?: 0) * 60L)))
             val type = MaterialTheme.typography
             BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (forest.paper) forest.gutter else 18.dp, vertical = 5.dp)) {
                 val hasGroup = confirmAllEvents.size > 1
@@ -214,11 +216,10 @@ internal fun TodayScreen(
                 val split = hasGroup && textWidth(title, type.titleLarge) + textWidth(count, type.labelMedium) +
                     textWidth(markAll, type.labelLarge) + addWidth + 64.dp > maxWidth
                 val actions: @Composable RowScope.() -> Unit = {
-                    if (hasGroup) FilledTonalButton(
+                    if (hasGroup) TextButton(
                         onClick = { confirm(confirmAllEvents) },
                         modifier = if (split) Modifier.weight(1f) else Modifier,
-                        shape = if (forest.paper) MaterialTheme.shapes.large else ButtonDefaults.filledTonalShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     ) { Text(markAll, textAlign = TextAlign.Center) }
                     if (showAdHoc) IconButton(onClick = { adHoc = true }) {
                         Icon(Icons.Default.Add, stringResource(R.string.adhoc_title), tint = forest.colors.primary)

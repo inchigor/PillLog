@@ -33,8 +33,7 @@ internal fun PaperCatalogHeader(
     val paper = LocalForest.current
     val colors = paper.colors
     Column {
-        ForestTitle(stringResource(if (cabinet) R.string.cabinet else R.string.medications), actions,
-            page = if (cabinet) "04" else "03")
+        ForestTitle(stringResource(if (cabinet) R.string.cabinet else R.string.medications), actions)
         Column(Modifier.padding(horizontal = paper.gutter)) {
             HorizontalDivider(Modifier.padding(top = 13.dp), paper.stroke, colors.onBackground)
             if (count > 0 || !cabinet) {

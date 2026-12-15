@@ -233,7 +233,7 @@
     <string name="taken_today">Принятые сегодня · %1$d</string>
     <string name="return_to_today">Вернуться к сегодняшнему дню</string>
     <string name="all_taken_today">На сегодня всё!</string>
-    <string name="confirm_all">Отметить все</string>
+    <string name="confirm_all_at">Отметить все в %1$s</string>
     <string name="today_stock">Запас %1$s</string>
     <string name="today_stock_low">Мало в запасе · %1$s</string>
     <string name="stock_unit_tablets">%1$s табл.</string>
