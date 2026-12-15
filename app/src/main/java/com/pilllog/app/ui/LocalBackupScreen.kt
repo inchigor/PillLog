@@ -51,7 +51,7 @@ fun LocalBackupScreen(ui: UiActions) {
         Text(stringResource(R.string.backup_last, if (date == null) stringResource(R.string.backup_never)
             else "${localDate(date.toLocalDate())} · ${localTime(date.toLocalTime())}"),
             Modifier.padding(4.dp), style = MaterialTheme.typography.bodyMedium)
-        Button(enabled = ready && !busy, onClick = {
+        MainAction(enabled = ready && !busy, onClick = {
             busy = true
             ui.update(R.string.backup_exported) {
                 try { store.create() } finally { busy = false }
@@ -68,7 +68,7 @@ fun LocalBackupScreen(ui: UiActions) {
             { it.toString() }, { choice = null }) { value -> ui.update { store.configure { it.copy(retention = value) } } }
         "password" -> {
             val dismiss = { password = ""; confirmation = ""; choice = null }
-            AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(R.string.backup_password)) },
+            PillAlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(R.string.backup_password)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.backup_password_help))
@@ -76,12 +76,12 @@ fun LocalBackupScreen(ui: UiActions) {
                         PasswordField(confirmation, { confirmation = it }, R.string.backup_password_confirm)
                     }
                 }, confirmButton = {
-                    TextButton(enabled = password.length >= 8 && password == confirmation, onClick = {
+                    DialogAction(enabled = password.length >= 8 && password == confirmation, onClick = {
                         val entered = password
                         dismiss()
                         ui.update { store.setPassword(entered) }
                     }) { Text(stringResource(R.string.save)) }
-                }, dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } })
+                }, dismissButton = { DialogAction(primary = false, onClick = dismiss) { Text(stringResource(R.string.cancel)) } })
         }
     }
 }

@@ -57,13 +57,19 @@ fun HistoryScreen(
     val cards = prefs?.ordered(
         medications.filter { prefs.shows(it, schedules[it.id], today.toEpochDay()) }, activity, locale(),
     ).orEmpty()
+    val forest = LocalForest.current
     val heading: @Composable () -> Unit = {
-        Box(Modifier.fillMaxWidth()) {
+        if (forest.paper) Column {
+            ForestTitle(stringResource(R.string.history), header, onToday = onToday, page = "02")
+            Box(Modifier.padding(horizontal = forest.gutter).padding(top = 12.dp)) {
+                PaperTabs(listOf(R.string.history_cards, R.string.journal), if (journal) 1 else 0) { onJournal(it == 1) }
+            }
+        } else Box(Modifier.fillMaxWidth()) {
             if (!largeText()) ForestBackdrop(Modifier.matchParentSize(), tall = false)
             Column {
                 ForestTitle(stringResource(R.string.history), header, onToday = onToday)
                 Spacer(Modifier.height(if (largeText()) 12.dp else 82.dp))
-                GroupCard(Modifier.padding(horizontal = 15.dp).padding(bottom = 14.dp)) {
+                GroupCard(Modifier.padding(horizontal = forest.gutter).padding(bottom = 14.dp)) {
                     Row(Modifier.fillMaxWidth().padding(5.dp).selectableGroup(),
                         verticalAlignment = Alignment.CenterVertically) {
                         listOf(R.string.history_cards, R.string.journal).forEachIndexed { index, title ->
@@ -88,19 +94,22 @@ fun HistoryScreen(
         item("header") { heading() }
         if (days.isEmpty() || prefs == null) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         else {
-            item("week-summary") { WeekSummaryCard(entries) }
+            item("week-summary") {
+                if (forest.paper) PaperWeekSummary(entries, first, today, clock)
+                else WeekSummaryCard(entries)
+            }
             if (cards.isEmpty()) item("empty") {
-                GroupCard(Modifier.padding(horizontal = 15.dp)) { EmptyState(stringResource(R.string.history_no_cards)) }
+                GroupCard(Modifier.padding(horizontal = forest.gutter)) { EmptyState(stringResource(R.string.history_no_cards)) }
             }
             items(cards, key = { it.id }) { med ->
-                Box(Modifier.padding(horizontal = 15.dp)) {
+                Box(Modifier.padding(horizontal = forest.gutter)) {
                     MedicationWeek(med, schedules[med.id], prefs, first, today, clock, byMedication[med.id].orEmpty(),
                         onOpen = { onOpen(med, today) }, onDay = { onOpen(med, it) })
                 }
             }
         }
         item("settings") {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = forest.gutter), horizontalArrangement = Arrangement.End) {
                 TextButton(onSettings, enabled = prefs != null) { Text(stringResource(R.string.history_configure)) }
             }
         }
@@ -165,10 +174,11 @@ private fun HistoryJournal(
             (status?.let { selected -> it.status(clock) == selected } ?: (it.status(clock) != EventStatus.SCHEDULED))
     } }
     val title = monthLabel(day)
+    val forest = LocalForest.current
     ForestList {
         item("header") { heading() }
         item("filters") {
-            GroupCard(Modifier.padding(horizontal = 15.dp)) {
+            GroupCard(Modifier.padding(horizontal = forest.gutter)) {
                 SettingRow(meds.firstOrNull { it.id == filter }?.name ?: stringResource(R.string.all_medications),
                     enabled = meds.isNotEmpty()) { choosing = true }
                 RowDivider()
@@ -178,9 +188,9 @@ private fun HistoryJournal(
             }
         }
         item("period") {
-            GroupCard(Modifier.padding(horizontal = 15.dp)) { HistoryPeriod(title, day.minusMonths(1), day.plusMonths(1), onDay) }
+            GroupCard(Modifier.padding(horizontal = forest.gutter)) { HistoryPeriod(title, day.minusMonths(1), day.plusMonths(1), onDay) }
         }
-        journalItems(filtered, rows.isNotEmpty(), clock, Modifier.padding(horizontal = 15.dp)) { details = it }
+        journalItems(filtered, rows.isNotEmpty(), clock, Modifier.padding(horizontal = forest.gutter)) { details = it }
     }
     if (choosing) ChoiceDialog(stringResource(R.string.medications), listOf<String?>(null) + meds.map { it.id }, filter,
         { id -> meds.firstOrNull { it.id == id }?.name ?: stringResource(R.string.all_medications) },
@@ -225,7 +235,10 @@ private fun HistoryPeriod(title: String, previous: LocalDate, next: LocalDate, o
 
 @Composable
 private fun HistoryDateHeader(title: String) {
-    SectionLabel(title, Modifier.padding(start = 4.dp))
+    if (LocalForest.current.paper) Column {
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        HorizontalDivider(Modifier.padding(top = 6.dp), LocalForest.current.stroke, MaterialTheme.colorScheme.onBackground)
+    } else SectionLabel(title, Modifier.padding(start = 4.dp))
 }
 
 @Composable
@@ -291,6 +304,7 @@ private fun MedicationWeek(
     clock: Long, entries: List<DayEntry>, selected: LocalDate? = null, onOpen: (() -> Unit)? = null,
     onDay: (LocalDate) -> Unit,
 ) {
+    val forest = LocalForest.current
     val byDay = entries.groupBy { it.event.day }
     GroupCard {
         Row(Modifier.fillMaxWidth().then(if (onOpen == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onOpen))
@@ -304,9 +318,13 @@ private fun MedicationWeek(
                 if (prefs.notes && schedule != null && schedule.dosage.isNotBlank()) Text(schedule.dosage,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (forest.paper && schedule != null && schedule.minutes.size == 1 && !largeText()) {
+                PaperTime(scheduleTimes(schedule))
+            }
             if (onOpen != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (forest.paper) RowDivider()
         val index = ((selected ?: today).toEpochDay() - start.toEpochDay()).toInt()
         WeekColumns(index, Modifier.padding(bottom = 8.dp)) { weekLayout, _ ->
             Row(weekLayout) {
@@ -317,25 +335,27 @@ private fun MedicationWeek(
                     val label = stringResource(R.string.matrix_cell, "${med.name} · ${localDate(date).trimEnd('.')}",
                         counts[EventStatus.TAKEN] ?: 0, counts[EventStatus.SKIPPED] ?: 0,
                         counts[EventStatus.UNCONFIRMED] ?: 0, counts[EventStatus.SCHEDULED] ?: 0)
-                    val shape = RoundedCornerShape(10.dp)
+                    val shape = RoundedCornerShape(if (forest.paper) forest.radius else 10.dp)
                     Column(Modifier.weight(1f).heightIn(min = 66.dp).clip(shape)
                         .selectable(date == selected, enabled = date.year in 1900..9999, role = Role.Button) { onDay(date) }
                         .semantics { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                         Text(weekdayLabel(date.dayOfWeek),
-                            style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            style = if (forest.paper) forest.textStyle(14, 500) else MaterialTheme.typography.labelSmall, maxLines = 1)
                         Text(date.dayOfMonth.toString(),
                             modifier = Modifier.then(if (date == selected || date == today) {
                                 Modifier.background(if (date == selected) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.primaryContainer, CircleShape)
                             } else Modifier).padding(horizontal = 5.dp),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = if (forest.paper) forest.textStyle(16, 550) else MaterialTheme.typography.labelSmall,
                             color = when (date) {
                                 selected -> MaterialTheme.colorScheme.onPrimary
                                 today -> MaterialTheme.colorScheme.onPrimaryContainer
                                 else -> MaterialTheme.colorScheme.onSurface
                             })
-                        HistoryIndicator(statuses, Modifier.size(32.dp), weekly = true)
+                        if (forest.paper && statuses.isNotEmpty() && statuses.distinct().size == 1) {
+                            PaperMark(statuses.first())
+                        } else HistoryIndicator(statuses, Modifier.size(if (forest.paper) 22.dp else 32.dp), weekly = true)
                     }
                 }
             }
@@ -345,7 +365,17 @@ private fun MedicationWeek(
 
 @Composable
 private fun HistoryDayCard(rows: List<DayEntry>, clock: Long, open: (String) -> Unit) {
-    GroupCard {
+    if (LocalForest.current.paper) {
+        Column {
+            rows.forEach { row ->
+                val event = row.event
+                val planned = row.mark?.plannedAt?.let(::localDateTime) ?: event.dateTime
+                val actual = row.mark?.actualAt?.let(::localDateTime)
+                PaperJournalRow(event, row.status(clock), timeOnDay(planned, event.dateTime.toLocalDate()),
+                    actual?.let { timeOnDay(it, event.dateTime.toLocalDate()) }) { open(event.id) }
+            }
+        }
+    } else GroupCard {
         rows.forEachIndexed { index, row ->
             if (index > 0) RowDivider()
             HistoryEventRow(row, clock) { open(row.event.id) }

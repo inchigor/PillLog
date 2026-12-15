@@ -2,9 +2,7 @@ package com.pilllog.app.ui
 
 import android.content.res.Resources
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -75,7 +73,6 @@ fun StockBadge(med: Medication) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StockRefillSheet(med: Medication, ui: UiActions, onDismiss: () -> Unit) {
     var amount by rememberSaveable(med.id) { mutableStateOf(med.lastPackageSize?.toString().orEmpty()) }
@@ -83,56 +80,47 @@ fun StockRefillSheet(med: Medication, ui: UiActions, onDismiss: () -> Unit) {
     var saving by remember { mutableStateOf(false) }
     val increment = parseQuantity(amount)?.takeIf { it > 0 }
     val preview = increment?.let { runCatching { Math.addExact(med.stock, it) }.getOrNull() }
-    ModalBottomSheet(
-        onDismissRequest = { if (!saving) onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
-    ) {
-        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(stringResource(R.string.stock_add), style = MaterialTheme.typography.titleLarge)
-            GroupCard {
-                Row(Modifier.padding(14.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (!largeText()) FormIcon(med.form, med.color, 48, iconShape = med.iconShape)
-                    Column(Modifier.weight(1f)) {
-                        Text(med.name, style = MaterialTheme.typography.titleMedium)
-                        StockBadge(med)
-                    }
+    PillSheet(R.string.stock_add, { if (!saving) onDismiss() }, enabled = !saving, ime = true, bottom = 20.dp, spacing = 10.dp) {
+        GroupCard {
+            Row(Modifier.padding(14.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!largeText()) FormIcon(med.form, med.color, 48, iconShape = med.iconShape)
+                Column(Modifier.weight(1f)) {
+                    Text(med.name, style = MaterialTheme.typography.titleMedium)
+                    StockBadge(med)
                 }
             }
-            SectionLabel(stringResource(R.string.package_size))
-            FlowRowCompat {
-                PACKAGE_SIZES.forEach { size ->
-                    FilterChip(selected = selectedPackage == size, onClick = { selectedPackage = size; amount = size.toString() },
-                        label = { Text(stockAmount(med.form, requireNotNull(parseQuantity(size.toString())))) })
-                }
+        }
+        SectionLabel(stringResource(R.string.package_size))
+        FlowRowCompat {
+            PACKAGE_SIZES.forEach { size ->
+                FilterChip(selected = selectedPackage == size, onClick = { selectedPackage = size; amount = size.toString() },
+                    label = { Text(stockAmount(med.form, requireNotNull(parseQuantity(size.toString())))) })
             }
-            QuantityField(amount, { amount = it; selectedPackage = null }, R.string.refill_amount)
-            GroupCard(color = MaterialTheme.colorScheme.primaryContainer) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SectionLabel(stringResource(R.string.stock_after_refill))
-                    Text(preview?.let { stockAmount(med.form, it) } ?: "—", style = MaterialTheme.typography.titleMedium)
-                }
+        }
+        QuantityField(amount, { amount = it; selectedPackage = null }, R.string.refill_amount)
+        GroupCard(color = MaterialTheme.colorScheme.primaryContainer) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SectionLabel(stringResource(R.string.stock_after_refill))
+                Text(preview?.let { stockAmount(med.form, it) } ?: "—", style = MaterialTheme.typography.titleMedium)
             }
-            Button(
-                enabled = preview != null && !saving, modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    if (!saving && increment != null) {
-                        val packageSize = selectedPackage
-                        saving = true
-                        ui.update(R.string.saved) {
-                            try {
-                                ui.repo.changeStock(med.id, StockKind.ADD, increment, packageSize)
-                                onDismiss()
-                            } finally {
-                                saving = false
-                            }
+        }
+        MainAction(
+            enabled = preview != null && !saving, modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                if (!saving && increment != null) {
+                    val packageSize = selectedPackage
+                    saving = true
+                    ui.update(R.string.saved) {
+                        try {
+                            ui.repo.changeStock(med.id, StockKind.ADD, increment, packageSize)
+                            onDismiss()
+                        } finally {
+                            saving = false
                         }
                     }
-                },
-            ) { Text(stringResource(R.string.stock_add)) }
-        }
+                }
+            },
+        ) { Text(stringResource(R.string.stock_add)) }
     }
 }

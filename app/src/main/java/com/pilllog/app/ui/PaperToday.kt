@@ -69,7 +69,7 @@ internal fun PaperDayProgress(date: String, taken: Int, total: Int, level: Float
 }
 
 @Composable
-private fun Botanical(modifier: Modifier, progress: Float) {
+internal fun Botanical(modifier: Modifier, progress: Float) {
     val paper = LocalForest.current
     val copper = paper.tone(0xFFC55232, 0xFFF39771)
     val leaf = paper.tone(0xFF2D5143, 0xFF91C6A2)

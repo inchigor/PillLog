@@ -1,8 +1,6 @@
 package com.pilllog.app.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,7 +16,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdHocIntakeSheet(
     meds: List<Medication>,
@@ -44,6 +41,14 @@ fun AdHocIntakeSheet(
     val unit = selected?.let { formUnit(it.form, parsed ?: 1_000_000L) }
     val context = LocalContext.current
     val picker = pickerTheme()
+    val paper = LocalForest.current.paper
+    var choosingTime by rememberSaveable { mutableStateOf(false) }
+    val time = LocalTime.ofSecondOfDay(minute * 60L)
+    fun setTime(value: LocalTime) {
+        minute = value.hour * 60 + value.minute
+        error = null
+        choosingTime = false
+    }
 
     LaunchedEffect(selectedId, schedule?.id) {
         if (selectedId != null) {
@@ -53,81 +58,67 @@ fun AdHocIntakeSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = { if (!saving) onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
-    ) {
-        Column(
-            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
-        ) {
-            Text(stringResource(R.string.adhoc_title), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.adhoc_body), style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            GroupCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (selected != null && !largeText()) {
-                        Spacer(Modifier.width(14.dp))
-                        FormIcon(selected.form, selected.color, 44, iconShape = selected.iconShape)
-                    }
-                    SettingRow(selected?.name ?: stringResource(R.string.medications),
-                        stringResource(R.string.adhoc_choose)) { choosing = true }
+    PillSheet(R.string.adhoc_title, { if (!saving) onDismiss() }, enabled = !saving, ime = true) {
+        Text(stringResource(R.string.adhoc_body), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        GroupCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (selected != null && !largeText()) {
+                    Spacer(Modifier.width(14.dp))
+                    FormIcon(selected.form, selected.color, 44, iconShape = selected.iconShape)
                 }
-                RowDivider()
-                Row(Modifier.fillMaxWidth().heightIn(min = 55.dp).padding(horizontal = 15.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.adhoc_day), style = MaterialTheme.typography.bodyLarge)
-                        Text(localDate(day), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                RowDivider()
-                SettingRow(stringResource(R.string.adhoc_time),
-                    localTime(LocalTime.ofSecondOfDay(minute * 60L))) {
-                    timePicker(context, picker, LocalTime.ofSecondOfDay(minute * 60L)) { time ->
-                        minute = time.hour * 60 + time.minute
-                        error = null
-                    }
-                }
+                SettingRow(selected?.name ?: stringResource(R.string.medications),
+                    stringResource(R.string.adhoc_choose)) { choosing = true }
             }
-            if (selected != null) {
-                QuantityField(quantity, { quantity = it; error = null }, R.string.quantity, required = true,
-                    suffix = unit)
-                if (selected.stockEnabled) {
-                    Text(stringResource(R.string.stock_balance_value, stockAmount(selected.form, selected.stock)),
-                        style = MaterialTheme.typography.bodySmall,
+            RowDivider()
+            Row(Modifier.fillMaxWidth().heightIn(min = 55.dp).padding(horizontal = 15.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.adhoc_day), style = MaterialTheme.typography.bodyLarge)
+                    Text(localDate(day), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall) }
-            FlowRowCompat {
-                TextButton(enabled = !saving, onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-                Button(enabled = !saving && selected != null && parsed != null, onClick = {
-                    if (saving) return@Button
-                    val med = selected ?: return@Button
-                    val value = parsed ?: return@Button
-                    val at = day.atTime(LocalTime.ofSecondOfDay(minute * 60L))
-                        .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                    when {
-                        value < 1 -> error = R.string.invalid_quantity
-                        at > System.currentTimeMillis() -> error = R.string.actual_future
-                        else -> {
-                            saving = true
-                            error = null
-                            ui.recordAdHoc(med.id, value, at) { success ->
-                                saving = false
-                                if (success) onDismiss()
-                            }
-                        }
-                    }
-                }) { Text(stringResource(R.string.adhoc_save)) }
+            RowDivider()
+            SettingRow(stringResource(R.string.adhoc_time), localTime(time)) {
+                if (paper) choosingTime = true else timePicker(context, picker, time, ::setTime)
             }
         }
+        if (selected != null) {
+            QuantityField(quantity, { quantity = it; error = null }, R.string.quantity, required = true,
+                suffix = unit)
+            if (selected.stockEnabled) {
+                Text(stringResource(R.string.stock_balance_value, stockAmount(selected.form, selected.stock)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall) }
+        FlowRowCompat {
+            if (!LocalForest.current.paper) TextButton(enabled = !saving, onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            MainAction(enabled = !saving && selected != null && parsed != null, onClick = {
+                if (saving) return@MainAction
+                val med = selected ?: return@MainAction
+                val value = parsed ?: return@MainAction
+                val at = day.atTime(LocalTime.ofSecondOfDay(minute * 60L))
+                    .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                when {
+                    value < 1 -> error = R.string.invalid_quantity
+                    at > System.currentTimeMillis() -> error = R.string.actual_future
+                    else -> {
+                        saving = true
+                        error = null
+                        ui.recordAdHoc(med.id, value, at) { success ->
+                            saving = false
+                            if (success) onDismiss()
+                        }
+                    }
+                }
+            }) { Text(stringResource(R.string.adhoc_save)) }
+        }
     }
+    if (choosingTime) ScheduleTimePicker(time, { choosingTime = false }, ::setTime)
     if (choosing && active.isNotEmpty()) ChoiceDialog(stringResource(R.string.medications), active,
         selected ?: active.first(), { it.name }, { choosing = false }) { med -> selectedId = med.id; error = null }
 }

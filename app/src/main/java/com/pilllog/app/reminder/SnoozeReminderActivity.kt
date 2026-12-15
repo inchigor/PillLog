@@ -8,8 +8,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,6 +22,9 @@ import com.pilllog.app.data.SNOOZE_INTERVALS
 import com.pilllog.app.data.ThemeMode
 import com.pilllog.app.ui.AppLockGate
 import com.pilllog.app.ui.FlowRowCompat
+import com.pilllog.app.ui.LocalForest
+import com.pilllog.app.ui.MainAction
+import com.pilllog.app.ui.PillSheet
 import com.pilllog.app.ui.PillTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -61,7 +62,6 @@ class SnoozeReminderActivity : ReminderPanelActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SnoozeSheet(app: PillLogApplication, group: ReminderGroup, close: () -> Unit) {
     val prefs by app.repository.preferences.collectAsStateWithLifecycle(initialValue = Preferences())
@@ -78,43 +78,38 @@ private fun SnoozeSheet(app: PillLogApplication, group: ReminderGroup, close: ()
         ThemeMode.LIGHT -> false
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }) {
-        ModalBottomSheet(onDismissRequest = { if (!busy) close() },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        PillSheet(R.string.snooze_choose, { if (!busy) close() }, enabled = !busy,
             containerColor = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text(stringResource(R.string.snooze_choose), style = MaterialTheme.typography.titleLarge)
-                if (available == null) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                } else if (available == false) {
-                    Text(stringResource(R.string.reminder_intake_unavailable))
-                    TextButton(onClick = close) { Text(stringResource(R.string.cancel)) }
-                } else {
-                    FlowRowCompat {
-                        SNOOZE_INTERVALS.forEach { value ->
-                            FilterChip(selected = minutes == value, onClick = { selection = value }, enabled = !busy,
-                                label = { Text(stringResource(R.string.minutes_value, value)) })
-                        }
+            if (available == null) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else if (available == false) {
+                Text(stringResource(R.string.reminder_intake_unavailable))
+                if (!LocalForest.current.paper) TextButton(onClick = close) { Text(stringResource(R.string.cancel)) }
+            } else {
+                FlowRowCompat {
+                    SNOOZE_INTERVALS.forEach { value ->
+                        FilterChip(selected = minutes == value, onClick = { selection = value }, enabled = !busy,
+                            label = { Text(stringResource(R.string.minutes_value, value)) })
                     }
-                    FlowRowCompat {
-                        Button(enabled = !busy, onClick = {
-                            if (!busy) {
-                                busy = true
-                                scope.launch {
-                                    try {
-                                        if (app.reminders.snooze(group.tag, minutes)) close() else available = false
-                                    } catch (error: CancellationException) {
-                                        throw error
-                                    } catch (_: Exception) {
-                                        available = false
-                                    } finally {
-                                        busy = false
-                                    }
+                }
+                FlowRowCompat {
+                    MainAction(enabled = !busy, onClick = {
+                        if (!busy) {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    if (app.reminders.snooze(group.tag, minutes)) close() else available = false
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (_: Exception) {
+                                    available = false
+                                } finally {
+                                    busy = false
                                 }
                             }
-                        }) { Text(stringResource(R.string.snooze_action, minutes)) }
-                        TextButton(onClick = close, enabled = !busy) { Text(stringResource(R.string.cancel)) }
-                    }
+                        }
+                    }) { Text(stringResource(R.string.snooze_action, minutes)) }
+                    if (!LocalForest.current.paper) TextButton(onClick = close, enabled = !busy) { Text(stringResource(R.string.cancel)) }
                 }
             }
         }

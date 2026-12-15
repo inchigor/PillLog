@@ -1,11 +1,13 @@
 package com.pilllog.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -15,12 +17,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,16 +54,19 @@ fun CabinetScreen(
     onAdd: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
+    val paper = LocalForest.current.paper
     ForestList {
         item("cabinet-header") {
-            CatalogHeader(stringResource(R.string.cabinet), items.size, header, onAdd)
+            if (paper) PaperCatalogHeader(items.size, header, onAdd, cabinet = true)
+            else CatalogHeader(stringResource(R.string.cabinet), items.size, header, onAdd)
         }
-        item("cabinet-body") {
+        if (!paper) item("cabinet-body") {
             Text(stringResource(R.string.cabinet_body), Modifier.padding(horizontal = 20.dp),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (items.isEmpty()) item("cabinet-empty") {
-            GroupCard(Modifier.padding(horizontal = LocalForest.current.gutter)) {
+            if (paper) PaperEmpty(stringResource(R.string.cabinet_empty), stringResource(R.string.cabinet_empty_body))
+            else GroupCard(Modifier.padding(horizontal = LocalForest.current.gutter)) {
                 EmptyState(stringResource(R.string.cabinet_empty), stringResource(R.string.cabinet_empty_body),
                     stringResource(R.string.cabinet_add), onAdd)
             }
@@ -76,26 +79,29 @@ fun CabinetScreen(
 
 @Composable
 private fun CabinetCard(item: CabinetItem, today: LocalDate, onOpen: () -> Unit) {
+    val forest = LocalForest.current
+    val soon = forest.paper && item.expiresOn != null && item.expiresOn <= today.toEpochDay() + 30
     Surface(
         onClick = onOpen,
-        color = MaterialTheme.colorScheme.surface,
+        color = forest.cardColor,
         shape = MaterialTheme.shapes.large,
-        border = LocalForest.current.border,
+        border = if (soon) BorderStroke(forest.stroke, forest.colors.primary) else forest.border,
         modifier = Modifier.fillMaxWidth().padding(horizontal = LocalForest.current.gutter),
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!largeText()) FormIcon(item.form, item.color, 56, 16.dp)
+                if (!largeText()) FormIcon(item.form, item.color, if (forest.paper) 46 else 56, 16.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(item.name, style = MaterialTheme.typography.titleMedium)
+                    Text(item.name, style = if (forest.paper) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium)
                     if (item.dosage.isNotBlank()) {
                         Text(item.dosage, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(
-                        if (item.quantity > 0) displayAmount(item.form, item.quantity)
+                        if (item.quantity > 0 && forest.paper) stringResource(R.string.stock_balance_value, displayAmount(item.form, item.quantity))
+                        else if (item.quantity > 0) displayAmount(item.form, item.quantity)
                         else stringResource(R.string.cabinet_quantity_unknown),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = if (forest.paper) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -103,7 +109,13 @@ private fun CabinetCard(item: CabinetItem, today: LocalDate, onOpen: () -> Unit)
                     tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val (label, color) = expiryLabel(item.expiresOn, today)
-            Text(label, style = MaterialTheme.typography.labelMedium, color = color)
+            if (forest.paper) {
+                val date = item.expiresOn?.takeIf { soon && it >= today.toEpochDay() }
+                val suffix = if (date == null) "" else (if (largeText()) "\n" else " · ") + localDate(LocalDate.ofEpochDay(date))
+                HorizontalDivider(Modifier.padding(vertical = 4.dp), forest.stroke, forest.colors.outlineVariant)
+                Text(label + suffix, style = forest.textStyle(16, if (soon) 600 else 400),
+                    color = if (soon) forest.colors.primary else color)
+            } else Text(label, style = MaterialTheme.typography.labelMedium, color = color)
             if (item.notes.isNotBlank()) {
                 Text(item.notes, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -136,6 +148,8 @@ fun CabinetEditorScreen(
     var name by rememberSaveable(item?.id) { mutableStateOf(item?.name.orEmpty()) }
     var form by rememberSaveable(item?.id) { mutableStateOf(item?.form ?: Form.TABLET) }
     var color by rememberSaveable(item?.id) { mutableIntStateOf(item?.color ?: DEFAULT_MEDICATION_COLOR) }
+    val paper = LocalForest.current.paper
+    var choosingForm by rememberSaveable { mutableStateOf(false) }
     var appearance by rememberSaveable { mutableStateOf(false) }
     var quantity by rememberSaveable(item?.id) {
         mutableStateOf(item?.quantity?.takeIf { it > 0 }?.let(::quantityString).orEmpty())
@@ -182,7 +196,7 @@ fun CabinetEditorScreen(
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+        Modifier.fillMaxSize().then(if (paper) Modifier.imePadding() else Modifier).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         SectionLabel(stringResource(R.string.cabinet_main), Modifier.padding(start = 4.dp))
@@ -191,25 +205,33 @@ fun CabinetEditorScreen(
                 MedicationField(name, { name = it }, R.string.cabinet_name, required = true)
                 MedicationField(dosage, { dosage = it.take(120) }, R.string.cabinet_dosage,
                     helper = R.string.cabinet_dosage_help)
-                Text(stringResource(R.string.cabinet_form), style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRowCompat {
-                    Form.entries.forEach { candidate ->
-                        FilterChip(
-                            selected = form == candidate,
-                            onClick = { form = candidate },
-                            label = { Text(stringResource(formLabel(candidate))) },
-                        )
+                if (paper) {
+                    PaperPickerField(stringResource(R.string.cabinet_form), stringResource(formLabel(form)), form, color) {
+                        choosingForm = true
                     }
-                }
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { appearance = true },
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FormIcon(form, color, 36, cornerRadius = 11.dp, iconShape = form.defaultIcon)
-                    Text(stringResource(R.string.med_appearance), Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyLarge)
-                    Text(stringResource(medicationColorLabel(color)),
-                        style = MaterialTheme.typography.bodyMedium,
+                    PaperPickerField(stringResource(R.string.med_appearance), stringResource(medicationColorLabel(color)),
+                        form, color) { appearance = true }
+                } else {
+                    Text(stringResource(R.string.cabinet_form), style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRowCompat {
+                        Form.entries.forEach { candidate ->
+                            FilterChip(
+                                selected = form == candidate,
+                                onClick = { form = candidate },
+                                label = { Text(stringResource(formLabel(candidate))) },
+                            )
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { appearance = true },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FormIcon(form, color, 36, cornerRadius = 11.dp, iconShape = form.defaultIcon)
+                        Text(stringResource(R.string.med_appearance), Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(medicationColorLabel(color)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 MedicationField(
                     quantity,
@@ -250,11 +272,11 @@ fun CabinetEditorScreen(
             }
         }
 
-        Button(onClick = ::save, enabled = valid, modifier = Modifier.fillMaxWidth()) {
+        MainAction(onClick = ::save, enabled = valid, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.save))
         }
         if (item != null) {
-            OutlinedButton(onClick = { promoteDialog = true }, enabled = valid,
+            SecondaryAction(onClick = { promoteDialog = true }, enabled = valid,
                 modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.cabinet_promote))
             }
@@ -264,6 +286,8 @@ fun CabinetEditorScreen(
         }
     }
 
+    if (choosingForm) ChoiceDialog(stringResource(R.string.cabinet_form), Form.entries, form,
+        { stringResource(formLabel(it)) }, { choosingForm = false }) { form = it }
     if (pickingDate) {
         val initial = expiresOn?.let(LocalDate::ofEpochDay) ?: today
         ScheduleDatePicker(initial, onDismiss = { pickingDate = false }) {
@@ -274,33 +298,33 @@ fun CabinetEditorScreen(
     if (appearance) MedicationAppearanceSheet(name, form.defaultIcon, color, { appearance = false },
         onApply = { _, picked -> color = picked; appearance = false }, showShapes = false)
     if (deleteDialog && item != null) {
-        AlertDialog(
+        PillAlertDialog(
             onDismissRequest = { deleteDialog = false },
             title = { Text(stringResource(R.string.cabinet_delete_title)) },
             text = { Text(stringResource(R.string.cabinet_delete_body, item.name)) },
             confirmButton = {
-                TextButton(onClick = {
+                DialogAction(destructive = true, onClick = {
                     deleteDialog = false
                     ui.update(R.string.cabinet_deleted) {
                         ui.repo.deleteCabinetItem(item.id)
                         close()
                     }
-                }) { Text(stringResource(R.string.delete_medication_action), color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.delete_medication_action), color = if (LocalForest.current.paper) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { deleteDialog = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { DialogAction(primary = false, onClick = { deleteDialog = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
     if (promoteDialog && item != null) {
-        AlertDialog(
+        PillAlertDialog(
             onDismissRequest = { promoteDialog = false },
             title = { Text(stringResource(R.string.cabinet_promote_title)) },
             text = { Text(stringResource(R.string.cabinet_promote_body, item.name)) },
             confirmButton = {
-                TextButton(onClick = { promoteDialog = false; promote() }) {
+                DialogAction(onClick = { promoteDialog = false; promote() }) {
                     Text(stringResource(R.string.cabinet_promote_confirm))
                 }
             },
-            dismissButton = { TextButton(onClick = { promoteDialog = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { DialogAction(primary = false, onClick = { promoteDialog = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

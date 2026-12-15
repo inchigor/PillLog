@@ -13,11 +13,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -159,6 +158,7 @@ internal class ForestTokens(
         surfaceBright = tone(0xFFFFFBF4, 0xFF413934), surfaceDim = tone(0xFFE6DBCB, 0xFF1B1715),
         inversePrimary = tone(0xFFFFA087, 0xFFA43721),
     )
+    val cardColor = if (paper) lerp(colors.background, colors.surface, .46f) else colors.surface
 }
 
 internal val LocalForest = staticCompositionLocalOf { ForestTokens(false, Readability.NORMAL) }
@@ -183,15 +183,12 @@ private fun ForestTokens.typography(): Typography {
 }
 
 @Composable
-fun PillTheme(darkMode: Boolean, paperSupported: Boolean = false, content: @Composable () -> Unit) {
+fun PillTheme(darkMode: Boolean, content: @Composable () -> Unit) {
     val app = LocalContext.current.applicationContext as PillLogApplication
     val mode by app.readability.mode.collectAsStateWithLifecycle(Readability.NORMAL)
     val options by app.readability.options.collectAsStateWithLifecycle(DisplayOptions())
     val winter by app.seasonalSnow.enabled.collectAsStateWithLifecycle(false)
-    // Keep the original theme on screens that have not yet been adapted to Leaf.
-    val active = if (paperSupported || options.style == DisplayStyle.FOREST) options
-        else options.copy(style = DisplayStyle.FOREST)
-    ForestTheme(darkMode, mode, active, winter, content)
+    ForestTheme(darkMode, mode, options, winter, content)
 }
 
 @Composable
@@ -452,6 +449,21 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
 
 @Composable
 fun PillTopBar(title: String, onBack: () -> Unit) {
+    val forest = LocalForest.current
+    if (forest.paper) {
+        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = forest.gutter)) {
+            Row(Modifier.heightIn(min = forest.target), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back), tint = forest.colors.primary)
+                }
+                Text(title, Modifier.weight(1f).padding(vertical = 8.dp),
+                    style = forest.textStyle(if (largeText()) 22 else 30, 500, FontFamily.Serif))
+            }
+            HorizontalDivider(thickness = forest.stroke, color = forest.colors.onBackground)
+        }
+        return
+    }
     Surface(color = MaterialTheme.colorScheme.background) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(start = 5.dp, end = 10.dp).heightIn(min = 56.dp),
@@ -467,7 +479,8 @@ fun PillTopBar(title: String, onBack: () -> Unit) {
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
+    if (LocalForest.current.paper) PaperHeading(text, modifier)
+    else Text(text, modifier, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
 }
 
 @Composable
@@ -475,8 +488,9 @@ fun GroupCard(
     modifier: Modifier = Modifier, cornerRadius: Dp = LocalForest.current.radius, color: Color? = null,
     shadowElevation: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(cornerRadius),
-        color = color ?: MaterialTheme.colorScheme.surface, shadowElevation = shadowElevation,
+    val forest = LocalForest.current
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(if (forest.paper) forest.radius else cornerRadius),
+        color = color ?: forest.cardColor, shadowElevation = shadowElevation,
         border = LocalForest.current.border) {
         Column(content = content)
     }
@@ -494,7 +508,8 @@ fun SettingRow(title: String, value: String? = null, enabled: Boolean = true, on
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (value != null) Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+            tint = if (LocalForest.current.paper && enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -510,7 +525,12 @@ fun ToggleRow(title: String, checked: Boolean, subtitle: String? = null, onChang
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
-        Switch(checked, onCheckedChange = null, thumbContent = if (checked) {
+        val colors = MaterialTheme.colorScheme
+        if (LocalForest.current.paper) Switch(checked, onCheckedChange = null, colors = SwitchDefaults.colors(
+            checkedTrackColor = colors.primary, checkedThumbColor = colors.onPrimary,
+            uncheckedTrackColor = colors.surface, uncheckedThumbColor = colors.onSurfaceVariant,
+            uncheckedBorderColor = colors.onSurfaceVariant,
+        )) else Switch(checked, onCheckedChange = null, thumbContent = if (checked) {
             { Icon(Icons.Default.Check, null, Modifier.size(13.dp)) }
         } else null)
     }
@@ -539,19 +559,28 @@ fun EmptyState(title: String, body: String? = null, action: String? = null, onCl
 @Composable
 fun <T> ChoiceDialog(title: String, values: List<T>, current: T, label: @Composable (T) -> String,
                      onDismiss: () -> Unit, onSelect: (T) -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+    PillAlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
+        val forest = LocalForest.current
+        Column(Modifier.fillMaxWidth().dialogBodyScroll().selectableGroup()) {
             values.forEach { value ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).selectable(value == current, role = Role.RadioButton) {
+                val shape = RoundedCornerShape(if (forest.paper) forest.radius else 10.dp)
+                Row(Modifier.fillMaxWidth().clip(shape).selectable(value == current, role = Role.RadioButton) {
                     onSelect(value)
                     onDismiss()
                 }.heightIn(min = LocalForest.current.target), verticalAlignment = Alignment.CenterVertically) {
+                    if (forest.paper) {
+                        val active = value == current
+                        Text(label(value), Modifier.weight(1f).padding(vertical = 6.dp),
+                            color = if (active) forest.colors.primary else forest.colors.onSurface,
+                            style = forest.textStyle(16, if (active) 700 else 450))
+                    }
                     RadioButton(selected = value == current, onClick = null, modifier = Modifier.padding(horizontal = 12.dp))
-                    Text(label(value), Modifier.weight(1f).padding(end = 8.dp, top = 6.dp, bottom = 6.dp))
+                    if (!forest.paper) Text(label(value), Modifier.weight(1f).padding(end = 8.dp, top = 6.dp, bottom = 6.dp))
                 }
+                if (forest.paper) HorizontalDivider(thickness = forest.stroke, color = forest.colors.outlineVariant)
             }
         }
-    }, confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } })
+    }, confirmButton = { DialogAction(onDismiss, primary = false) { Text(stringResource(R.string.cancel)) } })
 }
 
 @Composable fun locale(): Locale = LocalConfiguration.current.locales[0]
@@ -568,7 +597,15 @@ internal fun formattedQuantity(value: Long, locale: Locale) =
     if (locale.language == "ru") quantityString(value).replace('.', ',') else quantityString(value)
 
 @Composable
-fun pickerTheme(): Int = if (LocalForest.current.dark) R.style.PickerDark else R.style.PickerLight
+fun pickerTheme(): Int {
+    val forest = LocalForest.current
+    return when {
+        forest.paper && forest.dark -> R.style.PaperPickerDark
+        forest.paper -> R.style.PaperPickerLight
+        forest.dark -> R.style.PickerDark
+        else -> R.style.PickerLight
+    }
+}
 
 fun datePicker(context: android.content.Context, theme: Int, date: LocalDate, onResult: (LocalDate) -> Unit) =
     DatePickerDialog(context, theme, { _, year, month, day -> onResult(LocalDate.of(year, month + 1, day)) },

@@ -617,4 +617,10 @@
     <string name="widget_preview">Пример с вымышленными данными</string>
     <string name="widget_preview_first">Лунара</string>
     <string name="widget_preview_next">Астра</string>
+    <string name="in_catalog">в каталоге</string>
+    <string name="in_cabinet">в аптечке</string>
+    <string name="by_expiry">По сроку годности</string>
+    <string name="history_fraction">%1$d из %2$d</string>
+    <string name="history_unmarked">Без отметки</string>
+    <string name="catalog_scheduled">По расписанию</string>
 </resources>

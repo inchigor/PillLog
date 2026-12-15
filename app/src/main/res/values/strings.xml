@@ -601,4 +601,10 @@
     <string name="widget_preview">Preview with sample data</string>
     <string name="widget_preview_first">Lunara</string>
     <string name="widget_preview_next">Astra</string>
+    <string name="in_catalog">in catalog</string>
+    <string name="in_cabinet">in cabinet</string>
+    <string name="by_expiry">By expiry date</string>
+    <string name="history_fraction">%1$d of %2$d</string>
+    <string name="history_unmarked">Unmarked</string>
+    <string name="catalog_scheduled">Scheduled</string>
 </resources>

@@ -76,7 +76,7 @@ internal fun ForestList(
 @Composable
 internal fun ForestTitle(
     title: String, actions: ForestActions, subtitle: String? = null, onToday: (() -> Unit)? = null,
-    monthExpanded: Boolean = false, onToggleMonth: (() -> Unit)? = null,
+    monthExpanded: Boolean = false, onToggleMonth: (() -> Unit)? = null, page: String = "01",
 ) {
     val forest = LocalForest.current
     val colors = MaterialTheme.colorScheme
@@ -106,7 +106,7 @@ internal fun ForestTitle(
                 if (forest.paper) {
                     Column(Modifier.weight(1f)) {
                         val separator = if (largeText()) " / " else "   /   "
-                        Text(stringResource(R.string.app_name) + separator + "01", color = colors.primary,
+                        Text(stringResource(R.string.app_name) + separator + page, color = colors.primary,
                             style = forest.textStyle(14, 600, FontFamily.Monospace))
                         if (!separate) heading(Modifier.fillMaxWidth())
                     }

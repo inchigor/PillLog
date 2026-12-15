@@ -117,7 +117,7 @@ fun MedicationOrderScreen(meds: List<Medication>, ui: UiActions, close: () -> Un
                 }
             }
         }
-        Button(enabled = dragging == null && !saving, modifier = Modifier.align(Alignment.End), onClick = {
+        MainAction(enabled = dragging == null && !saving, modifier = Modifier.align(Alignment.End), onClick = {
             saving = true
             ui.update {
                 try {

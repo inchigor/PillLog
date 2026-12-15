@@ -14,4 +14,12 @@
     <style name="PickerDark" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">#99E5C5</item>
     </style>
+    <style name="PaperPickerLight" parent="PickerLight">
+        <item name="android:colorAccent">#A43721</item>
+        <item name="android:colorBackground">#FBF5E9</item>
+    </style>
+    <style name="PaperPickerDark" parent="PickerDark">
+        <item name="android:colorAccent">#FFA087</item>
+        <item name="android:colorBackground">#211E1C</item>
+    </style>
 </resources>

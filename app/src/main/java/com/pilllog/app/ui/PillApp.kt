@@ -273,7 +273,7 @@ fun PillApp(
     }
     BackHandler(enabled = !root, onBack = navigateBack)
 
-    PillTheme(dark, paperSupported = section == "today" || section == "settings") {
+    PillTheme(dark) {
         confirmation?.let { review ->
             IntakeConfirmationSheet(
                 review.events,
@@ -287,13 +287,13 @@ fun PillApp(
             )
         }
         if (confirmDiscard && section == "edit") {
-            AlertDialog(onDismissRequest = { confirmDiscard = false },
+            PillAlertDialog(onDismissRequest = { confirmDiscard = false },
                 title = { Text(stringResource(R.string.unsaved_draft_title)) },
                 text = { Text(stringResource(R.string.unsaved_draft_body)) },
-                confirmButton = { TextButton(onClick = { confirmDiscard = false; back() }) {
+                confirmButton = { DialogAction(onClick = { confirmDiscard = false; back() }) {
                     Text(stringResource(R.string.discard_draft))
                 } },
-                dismissButton = { TextButton(onClick = { confirmDiscard = false }) {
+                dismissButton = { DialogAction(primary = false, onClick = { confirmDiscard = false }) {
                     Text(stringResource(R.string.continue_editing))
                 } })
         }

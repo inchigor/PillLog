@@ -16,10 +16,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -484,7 +482,7 @@ fun EventDialog(
     val mark = row.mark
     val actual = mark?.actualAt?.let(::localDateTime)
     val planned = mark?.plannedAt?.let(::localDateTime) ?: event.dateTime
-    AlertDialog(
+    PillAlertDialog(
         onDismissRequest = onClose,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.large,
@@ -495,7 +493,7 @@ fun EventDialog(
             }
         },
         text = {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(Modifier.fillMaxWidth().dialogBodyScroll(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(displayAmount(event.form, event.quantity), style = MaterialTheme.typography.titleSmall)
                 if (event.dosage.isNotBlank()) Text(event.dosage)
                 if (event.isAdHoc) Text(stringResource(R.string.adhoc_badge),
@@ -513,7 +511,7 @@ fun EventDialog(
                 if (actual != null) {
                     SectionLabel(stringResource(if (event.isAdHoc) R.string.adhoc_time else R.string.actual_time))
                     Text("${localDate(actual.toLocalDate())} · ${localTime(actual.toLocalTime())}")
-                    OutlinedButton(onClick = {
+                    SecondaryAction(onClick = {
                         datePicker(context, picker, actual.toLocalDate()) { date ->
                             timePicker(context, picker, actual.toLocalTime()) { time ->
                                 val at = date.atTime(time).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -524,20 +522,20 @@ fun EventDialog(
                     }) { Text(stringResource(R.string.edit_actual)) }
                 }
                 if (mark == null && event.timestamp() <= clock) {
-                    OutlinedButton(onClick = {
+                    SecondaryAction(onClick = {
                         ui.mark(listOf(event), MarkKind.SKIPPED)
                         onClose()
                     }) { Text(stringResource(R.string.mark_skipped)) }
                 }
                 if (mark != null) {
-                    OutlinedButton(onClick = { ui.undo(listOf(event.id), onUndo); onClose() }) {
+                    SecondaryAction(onClick = { ui.undo(listOf(event.id), onUndo); onClose() }) {
                         Text(stringResource(R.string.remove_mark))
                     }
                 }
             }
         },
         confirmButton = {
-            if (mark == null && event.canConfirmAt(clock, allowEarlyToday = onConfirm != null)) Button(onClick = {
+            if (mark == null && event.canConfirmAt(clock, allowEarlyToday = onConfirm != null)) MainAction(onClick = {
                 if (onConfirm != null) onConfirm()
                 else ui.requestIntake(listOf(event)) { approved, _ ->
                     ui.mark(approved, MarkKind.TAKEN) { haptic.performHapticFeedback(HapticFeedbackType.Confirm) }
@@ -545,6 +543,6 @@ fun EventDialog(
                 onClose()
             }) { Text(stringResource(R.string.confirm)) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
+        dismissButton = { DialogAction(primary = false, onClick = onClose) { Text(stringResource(R.string.close)) } },
     )
 }

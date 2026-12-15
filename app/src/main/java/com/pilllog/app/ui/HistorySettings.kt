@@ -168,7 +168,7 @@ fun HistorySettingsScreen(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Button(enabled = !saving && dragged == null, modifier = Modifier.align(Alignment.End).padding(vertical = 6.dp), onClick = {
+        MainAction(enabled = !saving && dragged == null, modifier = Modifier.align(Alignment.End).padding(vertical = 6.dp), onClick = {
             saving = true
             ui.update {
                 try {

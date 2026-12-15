@@ -62,7 +62,7 @@ fun ReminderDiagnostics(prefs: Preferences, ui: UiActions) {
             DiagnosticValue(R.string.next_alarm, if (alarm == null) stringResource(R.string.next_alarm_none)
                 else "${localDate(alarm.toLocalDate())} · ${localTime(alarm.toLocalTime())}")
         }
-        Button(onClick = {
+        MainAction(onClick = {
             val sent = reminders.test(prefs)
             update()
             ui.message(if (sent) R.string.test_sent else R.string.test_blocked)

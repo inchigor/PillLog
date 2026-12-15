@@ -87,7 +87,7 @@ fun HistoryExportScreen(ui: UiActions, meds: List<Medication>, today: LocalDate)
             RowDivider()
             SettingRow("CSV", if (!pdf) "✓" else null) { pdf = false }
         }
-        Button(enabled = !busy && selected.isNotEmpty() && last - first <= 3660, onClick = {
+        MainAction(enabled = !busy && selected.isNotEmpty() && last - first <= 3660, onClick = {
             if (pdf) launchPdf.launch("PillLog-history-$end.pdf") else launchCsv.launch("PillLog-history-$end.csv")
         }) { Text(stringResource(R.string.history_export)) }
         if (last - first > 3660) Text(stringResource(R.string.export_range_limit))

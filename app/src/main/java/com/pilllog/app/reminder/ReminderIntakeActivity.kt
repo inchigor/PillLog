@@ -10,9 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,6 +28,9 @@ import com.pilllog.app.ui.AppLockGate
 import com.pilllog.app.ui.FlowRowCompat
 import com.pilllog.app.ui.FormIcon
 import com.pilllog.app.ui.GroupCard
+import com.pilllog.app.ui.LocalForest
+import com.pilllog.app.ui.MainAction
+import com.pilllog.app.ui.PillSheet
 import com.pilllog.app.ui.PillTheme
 import com.pilllog.app.ui.RowDivider
 import com.pilllog.app.ui.localTime
@@ -95,7 +96,6 @@ class ReminderIntakeActivity : ReminderPanelActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReminderIntakeSheet(app: PillLogApplication, group: ReminderGroup, close: () -> Unit, snooze: () -> Unit) {
     val theme by app.repository.preferences.collectAsStateWithLifecycle(initialValue = null)
@@ -116,57 +116,49 @@ private fun ReminderIntakeSheet(app: PillLogApplication, group: ReminderGroup, c
         ThemeMode.LIGHT -> false
         else -> isSystemInDarkTheme()
     }) {
-        ModalBottomSheet(
-            onDismissRequest = { if (!busy) close() },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface,
-        ) {
-            Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+        PillSheet(R.string.intake_review_title, { if (!busy) close() }, enabled = !busy,
+            cancel = R.string.intake_review_no, spacing = 10.dp, containerColor = MaterialTheme.colorScheme.surface,
+            overline = {
                 Text(stringResource(R.string.reminder_group_title, localTime(group.time.toLocalTime())),
                     style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                Text(stringResource(R.string.intake_review_title), style = MaterialTheme.typography.titleLarge)
-                when {
-                    events == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    current.isEmpty() -> Text(stringResource(R.string.reminder_intake_unavailable))
-                    else -> {
-                        Text(stringResource(R.string.reminder_group_select), style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        GroupCard {
-                            current.forEachIndexed { index, event ->
-                                if (index > 0) RowDivider()
-                                ReminderIntakeRow(event, event.id in accepted, !busy) { checked ->
-                                    manuallySelected = ArrayList(if (checked) accepted + event.id else accepted - event.id)
-                                }
+            }) {
+            when {
+                events == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                current.isEmpty() -> Text(stringResource(R.string.reminder_intake_unavailable))
+                else -> {
+                    Text(stringResource(R.string.reminder_group_select), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    GroupCard {
+                        current.forEachIndexed { index, event ->
+                            if (index > 0) RowDivider()
+                            ReminderIntakeRow(event, event.id in accepted, !busy) { checked ->
+                                manuallySelected = ArrayList(if (checked) accepted + event.id else accepted - event.id)
                             }
                         }
-                        if (failed) Text(stringResource(R.string.error_generic), color = MaterialTheme.colorScheme.error)
-                        Button(enabled = !busy && accepted.isNotEmpty(), modifier = Modifier.fillMaxWidth(), onClick = {
-                            busy = true
-                            failed = false
-                            scope.launch {
-                                try {
-                                    app.reminders.confirm(group, accepted)
-                                    close()
-                                } catch (error: CancellationException) {
-                                    throw error
-                                } catch (_: Exception) {
-                                    failed = true
-                                } finally {
-                                    busy = false
-                                }
+                    }
+                    if (failed) Text(stringResource(R.string.error_generic), color = MaterialTheme.colorScheme.error)
+                    MainAction(enabled = !busy && accepted.isNotEmpty(), modifier = Modifier.fillMaxWidth(), onClick = {
+                        busy = true
+                        failed = false
+                        scope.launch {
+                            try {
+                                app.reminders.confirm(group, accepted)
+                                close()
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (_: Exception) {
+                                failed = true
+                            } finally {
+                                busy = false
                             }
-                        }) { Text(stringResource(R.string.reminder_group_confirm, accepted.size)) }
-                    }
+                        }
+                    }) { Text(stringResource(R.string.reminder_group_confirm, accepted.size)) }
                 }
-                FlowRowCompat {
-                    TextButton(enabled = !busy, onClick = close) { Text(stringResource(R.string.intake_review_no)) }
-                    if (current.isNotEmpty()) TextButton(enabled = !busy, onClick = snooze) {
-                        Text(stringResource(R.string.reminder_group_snooze))
-                    }
+            }
+            FlowRowCompat {
+                if (!LocalForest.current.paper) TextButton(enabled = !busy, onClick = close) { Text(stringResource(R.string.intake_review_no)) }
+                if (current.isNotEmpty()) TextButton(enabled = !busy, onClick = snooze) {
+                    Text(stringResource(R.string.reminder_group_snooze))
                 }
             }
         }

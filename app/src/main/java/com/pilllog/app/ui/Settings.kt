@@ -170,11 +170,11 @@ fun SettingsScreen(
         HelperText(R.string.app_lock_help)
         GroupCard { SettingRow(stringResource(R.string.about_app), onClick = onAbout) }
     }
-    if (lockUnavailable) AlertDialog(
+    if (lockUnavailable) PillAlertDialog(
         onDismissRequest = { lockUnavailable = false },
         title = { Text(stringResource(R.string.app_lock)) },
         text = { Text(stringResource(R.string.app_lock_unavailable)) },
-        confirmButton = { TextButton(onClick = { lockUnavailable = false }) { Text(stringResource(R.string.close)) } },
+        confirmButton = { DialogAction(onClick = { lockUnavailable = false }) { Text(stringResource(R.string.close)) } },
     )
     if (chooseStyle) ChoiceDialog(
         stringResource(R.string.display_style), DisplayStyle.entries, options.style, { stringResource(styleLabel(it)) },
@@ -193,19 +193,19 @@ fun SettingsScreen(
         stringResource(R.string.theme), ThemeMode.entries, prefs.theme, { stringResource(themeLabel(it)) },
         onDismiss = { theme = false }, onSelect = { mode -> ui.update { ui.repo.updatePreferences { it.copy(theme = mode) } } },
     )
-    if (demo) AlertDialog(
+    if (demo) PillAlertDialog(
         onDismissRequest = { demo = false },
         title = { Text(stringResource(R.string.demo_title)) },
         text = { Text(stringResource(R.string.demo_body)) },
         confirmButton = {
-            TextButton(onClick = {
+            DialogAction(onClick = {
                 demo = false
                 val names = listOf(R.string.demo_lumen, R.string.demo_orbit, R.string.demo_sable).map(context::getString)
                 val instructions = context.getString(R.string.demo_instructions)
                 ui.update(R.string.demo_saved) { seedDemo(ui.repo, names, instructions) }
             }) { Text(stringResource(R.string.demo)) }
         },
-        dismissButton = { TextButton(onClick = { demo = false }) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { DialogAction(primary = false, onClick = { demo = false }) { Text(stringResource(R.string.cancel)) } },
     )
 }
 

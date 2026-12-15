@@ -107,7 +107,7 @@ private fun LockScreen(app: PillLogApplication, activity: FragmentActivity?) {
                     style = MaterialTheme.typography.bodySmall)
             }
             Spacer(Modifier.height(22.dp))
-            Button(onClick = ::prompt, enabled = !prompting) { Text(stringResource(R.string.app_lock_unlock)) }
+            MainAction(onClick = ::prompt, enabled = !prompting) { Text(stringResource(R.string.app_lock_unlock)) }
             if (activity != null && !app.appLock.canAuthenticate(activity)) {
                 TextButton(onClick = { activity.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }) {
                     Text(stringResource(R.string.app_lock_open_settings))

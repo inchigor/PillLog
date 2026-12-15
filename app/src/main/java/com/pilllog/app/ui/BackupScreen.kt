@@ -4,9 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -96,10 +94,10 @@ fun BackupScreen(ui: UiActions, onAutomatic: () -> Unit, onRestored: () -> Unit)
         var protect by remember { mutableStateOf(true) }
         var first by remember { mutableStateOf("") }
         var second by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { exportDialog = false },
+        PillAlertDialog(onDismissRequest = { exportDialog = false },
             title = { Text(stringResource(R.string.backup_export)) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.dialogBodyScroll(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.backup_privacy))
                     ToggleRow(stringResource(R.string.backup_encrypt), protect, onChange = { protect = it })
                     if (protect) {
@@ -111,17 +109,17 @@ fun BackupScreen(ui: UiActions, onAutomatic: () -> Unit, onRestored: () -> Unit)
                 }
             },
             confirmButton = {
-                TextButton(enabled = !protect || (first.length >= 8 && first == second), onClick = {
+                DialogAction(enabled = !protect || (first.length >= 8 && first == second), onClick = {
                     exportRequest = ExportRequest(first.takeIf { protect })
                     exportDialog = false
                     exportFile.launch("PillLog-${LocalDate.now()}.json")
                 }) { Text(stringResource(R.string.backup_export)) }
-            }, dismissButton = { TextButton(onClick = { exportDialog = false }) { Text(stringResource(R.string.cancel)) } })
+            }, dismissButton = { DialogAction(primary = false, onClick = { exportDialog = false }) { Text(stringResource(R.string.cancel)) } })
     }
     encrypted?.let { bytes ->
         var password by remember { mutableStateOf("") }
         var failed by remember { mutableStateOf(false) }
-        AlertDialog(onDismissRequest = { if (!busy) encrypted = null },
+        PillAlertDialog(onDismissRequest = { if (!busy) encrypted = null },
             title = { Text(stringResource(R.string.backup_unlock)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -131,7 +129,7 @@ fun BackupScreen(ui: UiActions, onAutomatic: () -> Unit, onRestored: () -> Unit)
                 }
             },
             confirmButton = {
-                TextButton(enabled = password.isNotEmpty() && !busy, onClick = {
+                DialogAction(enabled = password.isNotEmpty() && !busy, onClick = {
                     work(R.string.backup_wrong_password) {
                         try {
                             verified = Backup.decode(bytes, password)
@@ -143,14 +141,14 @@ fun BackupScreen(ui: UiActions, onAutomatic: () -> Unit, onRestored: () -> Unit)
                         }
                     }
                 }) { Text(stringResource(R.string.backup_check)) }
-            }, dismissButton = { TextButton(enabled = !busy, onClick = { encrypted = null }) { Text(stringResource(R.string.cancel)) } })
+            }, dismissButton = { DialogAction(primary = false, enabled = !busy, onClick = { encrypted = null }) { Text(stringResource(R.string.cancel)) } })
     }
     verified?.let { snapshot ->
-        AlertDialog(onDismissRequest = { verified = null },
+        PillAlertDialog(onDismissRequest = { verified = null },
             title = { Text(stringResource(R.string.backup_validated)) },
             text = { Text(stringResource(R.string.backup_replace, snapshot.medications.size, snapshot.marks.size)) },
             confirmButton = {
-                TextButton(onClick = {
+                DialogAction(onClick = {
                     verified = null
                     work(R.string.backup_invalid) {
                         ui.repo.restore(snapshot)
@@ -160,7 +158,7 @@ fun BackupScreen(ui: UiActions, onAutomatic: () -> Unit, onRestored: () -> Unit)
                     }
                 }) { Text(stringResource(R.string.backup_import)) }
             },
-            dismissButton = { TextButton(onClick = { verified = null }) { Text(stringResource(R.string.cancel)) } })
+            dismissButton = { DialogAction(primary = false, onClick = { verified = null }) { Text(stringResource(R.string.cancel)) } })
     }
 }
 
