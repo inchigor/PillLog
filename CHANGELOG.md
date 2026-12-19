@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.5.0 · 2026-12-19
+
+- Add a Doctors section: a directory of doctors with specialty, clinic, phone, address and note, and visits planned with a doctor, date, time and note. Upcoming and past visits are listed separately.
+- Plan a visit without saving a doctor: choose "No doctor" and give the visit a title, for lab tests, vaccinations or one-off visits.
+- Get visit reminders the day before at the time you choose, a chosen time before the visit and at the visit itself; each of the three can be turned off for a visit.
+- Mark a visit as attended or missed after its time, and keep past visits in history.
+- Choose a separate notification sound for visit reminders; they follow the app's sound, vibration and privacy settings.
+- Add a scoop form for protein and creatine, with a measuring-scoop icon and plural units.
+- New launcher icon: a pine in a pill.
+- No internet access, as usual: everything stays on the device.
+
+### Русский
+
+- Новый раздел «Врачи»: справочник врачей со специальностью, клиникой, телефоном, адресом и заметкой, а также записи к ним с датой, временем и заметкой. Ближайшие и прошедшие визиты показаны отдельно.
+- Запись можно создать, не сохраняя врача: выбрать «Без врача» и дать записи название - для анализов, прививок и разовых визитов.
+- Напоминания о приёме: накануне в выбранное время, за выбранный интервал до приёма и в сам момент приёма; каждое из трёх можно отключить для отдельной записи.
+- После приёма можно отметить «Состоялся» или «Не состоялся», прошедшие записи остаются в истории.
+- Для напоминаний о приёме можно выбрать отдельный звук уведомления; действуют настройки звука, вибрации и приватности.
+- Добавлена форма «Скуп» для протеина и креатина: своя иконка мерной ложки и единицы с правильными склонениями.
+- Новая иконка приложения: сосна в капсуле.
+- Как обычно, без доступа в интернет: всё остаётся на устройстве.
+
 ## 1.4.0 · 2026-12-15
 
 - Add the Leaf visual style next to Quiet Forest: warm paper tones, serif headings, thin rules and small radii, switchable in settings.
