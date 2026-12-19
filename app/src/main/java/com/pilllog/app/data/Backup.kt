@@ -25,6 +25,8 @@ data class BackupData(
     val stock: List<StockChange>,
     val preferences: Preferences,
     val cabinet: List<CabinetItem> = emptyList(),
+    val doctors: List<Doctor> = emptyList(),
+    val appointments: List<Appointment> = emptyList(),
 )
 
 @Serializable
@@ -40,7 +42,7 @@ private data class Envelope(
 object Backup {
     const val MAX_BYTES = 64 * 1024 * 1024
     private const val FORMAT = "PillLog"
-    private const val VERSION = 2
+    private const val VERSION = 3
     private const val ITERATIONS = 310_000
     private val json = Json { encodeDefaults = true }
     private val random = SecureRandom()
@@ -215,8 +217,27 @@ object Backup {
             require(it.sortOrder == null || it.sortOrder >= 0)
         }
 
+        require(data.doctors.map { it.id }.toSet().size == data.doctors.size)
+        data.doctors.forEach {
+            require(uuid(it.id) && it.name.isNotBlank() && it.name.length <= 80)
+            require(it.specialty.length <= 120 && it.clinic.length <= 120 && it.address.length <= 200 &&
+                it.phone.length <= 40 && it.notes.length <= 2000)
+        }
+        val doctorIds = data.doctors.map { it.id }.toSet()
+        require(data.appointments.map { it.id }.toSet().size == data.appointments.size)
+        data.appointments.forEach {
+            require(uuid(it.id) && (it.doctorId == null || it.doctorId in doctorIds))
+            require(it.day in firstDay..lastDay && it.minute in 0..1439 && it.notes.length <= 2000)
+            require(it.title.length <= 80 && (it.doctorId != null || it.title.isNotBlank()))
+            require(it.dayNotifiedAt == null || it.dayNotifiedAt in timestamps)
+            require(it.soonNotifiedAt == null || it.soonNotifiedAt in timestamps)
+            require(it.visitNotifiedAt == null || it.visitNotifiedAt in timestamps)
+            require(it.dayNoticeMinute == null || it.dayNoticeMinute in 0..1439)
+            require(it.leadMinutes in APPOINTMENT_LEAD_MINUTES)
+        }
+
         val prefs = data.preferences
-        require(prefs.id == 0 && prefs.repeats in REPEAT_COUNTS && prefs.repeatMinutes in 5..60 && prefs.snoozeMinutes in 5..60 && validReminderSound(prefs.reminderSoundUri) && prefs.soundPlays in SOUND_PLAY_COUNTS)
+        require(prefs.id == 0 && prefs.repeats in REPEAT_COUNTS && prefs.repeatMinutes in 5..60 && prefs.snoozeMinutes in 5..60 && validReminderSound(prefs.reminderSoundUri) && validReminderSound(prefs.appointmentSoundUri) && prefs.soundPlays in SOUND_PLAY_COUNTS)
     }
 
     private fun validEventId(id: String?, med: String): Boolean {

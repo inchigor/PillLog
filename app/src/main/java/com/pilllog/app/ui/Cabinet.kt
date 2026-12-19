@@ -286,7 +286,7 @@ fun CabinetEditorScreen(
                     R.string.cabinet_quantity,
                     helper = R.string.cabinet_quantity_help,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    suffix = formUnit(form, 1_000_000L),
+                    suffix = formUnit(form, parsedQuantity?.takeIf { it > 0 } ?: 1_000_000L),
                 )
                 if (quantity.isNotBlank() && parsedQuantity == null) {
                     Text(stringResource(R.string.invalid_quantity), color = MaterialTheme.colorScheme.error,

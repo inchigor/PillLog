@@ -13,6 +13,8 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
     val medications = dao.observeMedications()
     val schedules = dao.observeLatestSchedules()
     val cabinet = dao.observeCabinet()
+    val doctors = dao.observeDoctors()
+    val appointments = dao.observeAppointments()
     val preferences = dao.observePreferences().map { it ?: Preferences() }
 
     fun days(first: LocalDate, last: LocalDate) = combine(
@@ -204,6 +206,34 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
         dao.deleteCabinetItem(id)
     }
 
+    suspend fun saveDoctor(value: Doctor) = database.withTransaction {
+        dao.saveDoctor(value)
+    }
+
+    /** Deletes the doctor together with every appointment of theirs, in one transaction. */
+    suspend fun deleteDoctor(id: String) = database.withTransaction {
+        dao.deleteAppointmentsForDoctor(id)
+        dao.deleteDoctor(id)
+    }
+
+    suspend fun saveAppointment(value: Appointment, rearmNotices: Boolean = false) = database.withTransaction {
+        // A visit without a doctor and without a title could not be restored from a backup.
+        require(value.doctorId != null || value.title.isNotBlank())
+        require(value.title.length <= 80)
+        // A reminder may mark the saved visit while its editor is still open; keep those marks
+        // unless the editor changed the time or the notice settings and wants them re-armed.
+        val current = dao.appointment(value.id)
+        dao.saveAppointment(if (!rearmNotices && current != null &&
+            current.day == value.day && current.minute == value.minute
+        ) value.copy(dayNotifiedAt = value.dayNotifiedAt ?: current.dayNotifiedAt,
+            soonNotifiedAt = value.soonNotifiedAt ?: current.soonNotifiedAt)
+        else value)
+    }
+
+    suspend fun deleteAppointment(id: String) = database.withTransaction {
+        dao.deleteAppointment(id)
+    }
+
     suspend fun markEvents(
         events: List<Event>, kind: MarkKind, actualAt: Long? = null, allowEarlyToday: Boolean = false,
         preserveDelivery: Boolean = false,
@@ -383,6 +413,8 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
             stock = dao.stock(),
             preferences = dao.preferences() ?: Preferences(),
             cabinet = dao.cabinetItems().map { it.copy(expiryNotifiedOn = null) },
+            doctors = dao.doctors(),
+            appointments = dao.appointments().map { it.copy(dayNotifiedAt = null, soonNotifiedAt = null) },
         )
     }
 
@@ -395,11 +427,16 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
             dao.clearStock()
             dao.clearMedications()
             dao.clearCabinet()
+            dao.clearAppointments()
+            dao.clearDoctors()
             dao.insertMedications(data.medications)
             dao.insertSchedules(data.schedules)
             dao.insertStock(data.stock)
             dao.insertMarks(data.marks)
             dao.insertCabinet(data.cabinet)
+            dao.insertDoctors(data.doctors)
+            // Notices are re-armed after a restore instead of trusting marks from another device.
+            dao.insertAppointments(data.appointments.map { it.copy(dayNotifiedAt = null, soonNotifiedAt = null) })
             dao.savePreferences(data.preferences)
         }
         normalizeLegacyTemporaryPauses()

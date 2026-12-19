@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
@@ -316,11 +317,34 @@ fun ReminderSettingsScreen(prefs: Preferences, access: ReminderAccess, ui: UiAct
         readSoundTitle()
         onPauseOrDispose {}
     }
+    val appointmentSoundUri = prefs.appointmentSoundUri?.let(Uri::parse)
+    val appointmentSoundTitle = remember(context, appointmentSoundUri) {
+        if (appointmentSoundUri == null) context.getString(R.string.appointment_sound_default)
+        else runCatching { RingtoneManager.getRingtone(context, appointmentSoundUri)?.getTitle(context) }.getOrNull()
+            ?: context.getString(R.string.sound_unavailable)
+    }
+    var pickingAppointmentSound by rememberSaveable { mutableStateOf(false) }
     val ringtonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
         if (result.resultCode == Activity.RESULT_OK && data?.hasExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI) == true) {
             val picked = IntentCompat.getParcelableExtra(data, RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)?.toString()
-            if (validReminderSound(picked)) update { it.copy(sound = picked != null, reminderSoundUri = picked ?: it.reminderSoundUri) }
+            if (validReminderSound(picked)) {
+                if (pickingAppointmentSound) update { it.copy(appointmentSoundUri = picked) }
+                else update { it.copy(sound = picked != null, reminderSoundUri = picked ?: it.reminderSoundUri) }
+            }
+        }
+    }
+    fun pickSound(appointment: Boolean) {
+        ui.update {
+            val current = if (appointment) appointmentSoundUri else ui.app.reminders.globalChannel(prefs).sound
+            val title = if (appointment) R.string.appointment_sound_setting else R.string.reminder_sound
+            pickingAppointmentSound = appointment
+            ringtonePicker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, context.getString(title))
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, current))
         }
     }
 
@@ -351,21 +375,18 @@ fun ReminderSettingsScreen(prefs: Preferences, access: ReminderAccess, ui: UiAct
             RowDivider()
             ToggleRow(stringResource(R.string.cabinet_expiry_setting), prefs.cabinetExpiryAlerts,
                 stringResource(R.string.cabinet_expiry_setting_help)) { value -> update { it.copy(cabinetExpiryAlerts = value) } }
+            RowDivider()
+            ToggleRow(stringResource(R.string.appointment_reminder_setting), prefs.appointmentAlerts,
+                stringResource(R.string.appointment_reminder_setting_help)) { value -> update { it.copy(appointmentAlerts = value) } }
         }
         SectionLabel(stringResource(R.string.reminder_audio), Modifier.padding(start = 4.dp))
         GroupCard {
             ToggleRow(stringResource(R.string.sound), prefs.sound) { value -> update { it.copy(sound = value) } }
             RowDivider()
-            SettingRow(stringResource(R.string.reminder_sound), soundTitle) {
-                ui.update {
-                    val current = ui.app.reminders.globalChannel(prefs).sound
-                    ringtonePicker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
-                        .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
-                        .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                        .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-                        .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, context.getString(R.string.reminder_sound))
-                        .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, current))
-                }
+            SettingRow(stringResource(R.string.reminder_sound), soundTitle) { pickSound(appointment = false) }
+            RowDivider()
+            SettingRow(stringResource(R.string.appointment_sound_setting), appointmentSoundTitle) {
+                pickSound(appointment = true)
             }
             RowDivider()
             SettingRow(stringResource(R.string.sound_play_count), prefs.soundPlays.toString()) { choice = "plays" }

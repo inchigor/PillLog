@@ -284,6 +284,7 @@ internal fun medicationColorInk(color: Color): Color = if (color.luminance() > .
     Form.MILLILITER -> R.string.unit_milliliters
     Form.SACHET -> R.string.unit_sachets
     Form.GRAM -> R.string.unit_grams
+    Form.SCOOP -> R.string.form_scoop
 }
 @StringRes fun alertLabel(mode: AlertMode) = when (mode) {
     AlertMode.DEFAULT -> R.string.alert_default
@@ -306,6 +307,7 @@ internal fun medicationColorInk(color: Color): Color = if (color.luminance() > .
     IconShape.POWDER -> R.string.icon_powder
     IconShape.SOLUTION -> R.string.icon_solution
     IconShape.BOTTLE -> R.string.icon_bottle
+    IconShape.SCOOP -> R.string.icon_scoop
     IconShape.OTHER -> R.string.form_other
 }
 
@@ -436,6 +438,23 @@ fun FormIcon(form: Form, index: Int, size: Int = 40, cornerRadius: Dp = 13.dp, i
                     s(18f, 22f), CornerRadius(4 * unit))
                 drawRect(highlight, p(11f, 18f), s(18f, 10f))
                 drawCircle(fill, 2.7f * unit, p(20f, 23f))
+            }
+            IconShape.SCOOP -> {
+                // A measuring scoop: cup with powder, rim and a handle.
+                val cup = Path().apply {
+                    moveTo(9 * unit, 18 * unit)
+                    lineTo(27 * unit, 18 * unit)
+                    quadraticTo(27 * unit, 31 * unit, 18 * unit, 31 * unit)
+                    quadraticTo(9 * unit, 31 * unit, 9 * unit, 18 * unit)
+                    close()
+                }
+                drawPath(cup, shapeBrush)
+                drawPath(cup, ink, style = Stroke(line))
+                drawOval(highlight, p(9.6f, 17.5f), s(16.8f, 2.4f))
+                drawLine(shade.copy(alpha = .45f), p(18f, 20f), p(18f, 29.5f), 1.1f * unit, StrokeCap.Round)
+                drawLine(ink, p(26.5f, 16.5f), p(33f, 9f), 2.4f * unit, StrokeCap.Round)
+                drawLine(glint, p(27f, 15.6f), p(31.5f, 10.1f), .9f * unit, StrokeCap.Round)
+                listOf(p(12.5f, 14f), p(17f, 10.5f), p(21.5f, 14f)).forEach { drawCircle(detail, 1.1f * unit, it) }
             }
             IconShape.OTHER -> {
                 drawRoundRect(shapeBrush, p(10f, 10f), s(20f, 20f), CornerRadius(6 * unit))

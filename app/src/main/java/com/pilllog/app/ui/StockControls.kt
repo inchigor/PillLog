@@ -49,6 +49,7 @@ internal fun Resources.stockAmount(form: Form, quantity: Long, longUnits: Boolea
         Form.MILLILITER -> getString(R.string.stock_unit_ml, value)
         Form.SACHET -> getString(R.string.stock_unit_sachet, value)
         Form.GRAM -> getString(R.string.stock_unit_gram, value)
+        Form.SCOOP -> getQuantityString(R.plurals.stock_unit_scoops, count, value)
         Form.OTHER -> value
     }
 }

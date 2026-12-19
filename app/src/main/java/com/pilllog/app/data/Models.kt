@@ -13,14 +13,14 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 
-enum class Form { CAPSULE, TABLET, DROPS, SPRAY, INJECTION, OTHER, MILLILITER, SACHET, GRAM }
+enum class Form { CAPSULE, TABLET, DROPS, SPRAY, INJECTION, OTHER, MILLILITER, SACHET, GRAM, SCOOP }
 
 private const val AD_HOC_SEGMENT = "ad-hoc"
 
 fun adHocEventId(medicationId: String): String =
     "$medicationId/$AD_HOC_SEGMENT/${java.util.UUID.randomUUID()}"
 enum class IconShape {
-    CAPSULE, ROUND, SCORED, OVAL, OBLONG, DRAGEE, DROPS, SPRAY, INJECTION, POWDER, SOLUTION, BOTTLE, OTHER
+    CAPSULE, ROUND, SCORED, OVAL, OBLONG, DRAGEE, DROPS, SPRAY, INJECTION, POWDER, SOLUTION, BOTTLE, SCOOP, OTHER
 }
 
 val Form.defaultIcon: IconShape get() = when (this) {
@@ -32,10 +32,13 @@ val Form.defaultIcon: IconShape get() = when (this) {
     Form.OTHER -> IconShape.OTHER
     Form.MILLILITER -> IconShape.SOLUTION
     Form.SACHET, Form.GRAM -> IconShape.POWDER
+    Form.SCOOP -> IconShape.SCOOP
 }
 
 const val MEDICATION_COLOR_COUNT = 40
 val PACKAGE_SIZES = listOf(10, 20, 30, 60)
+/** Lead times offered for a visit notice, in minutes; 0 turns the notice off. */
+val APPOINTMENT_LEAD_MINUTES = listOf(0, 15, 30, 60, 120, 180, 360, 720)
 
 fun courseEndDay(start: Long, days: Int): Long? {
     if (days <= 0) return null
@@ -222,6 +225,8 @@ data class Preferences(
     @ColumnInfo(defaultValue = "0") val lowStockAlerts: Boolean = false,
     @ColumnInfo(defaultValue = "0") val courseEndAlerts: Boolean = false,
     @ColumnInfo(defaultValue = "1") val cabinetExpiryAlerts: Boolean = true,
+    @ColumnInfo(defaultValue = "1") val appointmentAlerts: Boolean = true,
+    val appointmentSoundUri: String? = null,
 )
 
 @Entity
@@ -254,6 +259,53 @@ data class CabinetItem(
     val sortOrder: Int? = null,
     @ColumnInfo(defaultValue = "") val dosage: String = "",
 )
+
+/** A doctor or specialist the user visits. */
+@Serializable
+@Entity
+data class Doctor(
+    @PrimaryKey val id: String,
+    val name: String,
+    val specialty: String = "",
+    val clinic: String = "",
+    val phone: String = "",
+    val address: String = "",
+    val notes: String = "",
+)
+
+/** A planned visit to a doctor, marked afterwards as attended or missed. */
+@Serializable
+@Entity(
+    foreignKeys = [ForeignKey(
+        entity = Doctor::class,
+        parentColumns = ["id"],
+        childColumns = ["doctorId"],
+        onDelete = ForeignKey.CASCADE,
+    )],
+    indices = [Index("doctorId"), Index("day")],
+)
+data class Appointment(
+    @PrimaryKey val id: String,
+    val doctorId: String?,
+    val day: Long,
+    val minute: Int,
+    val notes: String = "",
+    val attended: Boolean? = null,
+    val dayNotifiedAt: Long? = null,
+    val soonNotifiedAt: Long? = null,
+    /** Minute of the day before for the first notice, null when it is off. */
+    val dayNoticeMinute: Int? = 540,
+    /** Minutes before the visit for the second notice, 0 when it is off. */
+    val leadMinutes: Int = 120,
+    /** What the visit is, for entries that are not tied to a saved doctor. */
+    val title: String = "",
+    /** Whether the visit itself is announced when its time comes. */
+    @ColumnInfo(defaultValue = "1") val visitNotice: Boolean = true,
+    val visitNotifiedAt: Long? = null,
+) {
+    val dateTime get() = LocalDate.ofEpochDay(day).atTime(LocalTime.ofSecondOfDay(minute * 60L))
+    fun timestamp(zone: ZoneId = ZoneId.systemDefault()) = dateTime.atZone(zone).toInstant().toEpochMilli()
+}
 
 data class DayEntry(val event: Event, val mark: EventMark?, val medication: Medication?)
 data class NextReminder(val entry: DayEntry, val at: Long)

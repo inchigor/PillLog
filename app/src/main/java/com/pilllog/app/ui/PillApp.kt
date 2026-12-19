@@ -140,12 +140,14 @@ fun PillApp(
     stockRequest: String? = null,
     medicationRequest: String? = null,
     cabinetRequest: Boolean = false,
+    doctorsRequest: Boolean = false,
     onStockRequestHandled: () -> Unit = {},
     todayRequest: TodayRequest? = null,
     onTodayRequestHandled: (TodayRequest) -> Unit = {},
     onReminderRequestHandled: (ReminderGroupRequest) -> Unit = {},
     onMedicationRequestHandled: () -> Unit = {},
     onCabinetRequestHandled: () -> Unit = {},
+    onDoctorsRequestHandled: () -> Unit = {},
 ) {
     val activity = LocalActivity.current
     val context = LocalContext.current
@@ -155,6 +157,10 @@ fun PillApp(
     val meds = medications.orEmpty()
     val schedules by repo.schedules.collectAsStateWithLifecycle(emptyList())
     val cabinet by repo.cabinet.collectAsStateWithLifecycle(emptyList())
+    val doctors by repo.doctors.collectAsStateWithLifecycle(emptyList())
+    // SQLite NOCASE does not fold Cyrillic, so every doctor list is ordered here.
+    val orderedDoctors = remember(doctors) { doctors.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }) }
+    val appointments by repo.appointments.collectAsStateWithLifecycle(emptyList())
     val lastMarks by remember { repo.dao.observeLastMarks() }.collectAsStateWithLifecycle(emptyList())
     val historyPrefs by app.historyPreferences.collectAsStateWithLifecycle(null)
     val schedulesById = remember(schedules) { schedules.associateBy { it.medicationId } }
@@ -215,6 +221,7 @@ fun PillApp(
     var day by rememberSaveable { mutableStateOf<Long?>(null) }
     var historyDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var historyJournal by rememberSaveable { mutableStateOf(false) }
+    var doctorsTab by rememberSaveable { mutableIntStateOf(0) }
     var historyMed by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(todayRequest) {
         if (todayRequest == null) return@LaunchedEffect
@@ -252,13 +259,21 @@ fun PillApp(
         routes = listOf("cabinet")
         onCabinetRequestHandled()
     }
+    LaunchedEffect(doctorsRequest) {
+        if (!doctorsRequest) return@LaunchedEffect
+        doctorsTab = 0
+        routes = listOf("doctors")
+        onDoctorsRequestHandled()
+    }
     val selectedDay = day?.let(LocalDate::ofEpochDay) ?: today
     val section = route.substringBefore('/')
     val id = route.substringAfter('/', "")
     val medication = meds.firstOrNull { it.id == id.substringBefore('/') }
     val schedule = schedulesById[medication?.id]
     val cabinetItem = cabinet.firstOrNull { it.id == id.substringBefore('/') }
-    val root = section in setOf("today", "history", "medications", "cabinet")
+    val doctor = doctors.firstOrNull { it.id == id }
+    val appointment = appointments.firstOrNull { it.id == id }
+    val root = section in setOf("today", "history", "medications", "cabinet", "doctors")
     val back = { if (routes.size > 1) routes = routes.dropLast(1) }
     val go: (String) -> Unit = { dest -> if (dest != route) routes = routes + dest }
     var draftDirty by remember(route) { mutableStateOf(false) }
@@ -317,6 +332,8 @@ fun PillApp(
                         "cabinetEdit" -> if (id.isEmpty()) R.string.cabinet_add else R.string.cabinet_edit
                         "med" -> R.string.medication_info
                         "edit" -> if (id.isEmpty()) R.string.new_medication else R.string.edit_medication
+                        "doctorEdit" -> if (id.isEmpty()) R.string.doctor_new else R.string.appointment_doctor
+                        "appointmentEdit" -> if (id.isEmpty()) R.string.appointment_new else R.string.appointment_title
                         "stock" -> R.string.stock
                         "order" -> R.string.medication_order
                         "medAlerts", "alerts" -> R.string.reminders
@@ -386,6 +403,19 @@ fun PillApp(
                             "cabinetEdit" -> if (id.isEmpty() || cabinetItem != null) {
                                 CabinetEditorScreen(cabinetItem, today, ui, close = back,
                                     onPromoted = { routes = listOf("medications") })
+                            }
+                            "doctors" -> DoctorsScreen(orderedDoctors, appointments, clock, header,
+                                tab = doctorsTab, onTab = { doctorsTab = it },
+                                onAddDoctor = { go("doctorEdit") },
+                                onOpenDoctor = { go("doctorEdit/$it") },
+                                onAddAppointment = { go("appointmentEdit") },
+                                onOpenAppointment = { go("appointmentEdit/$it") })
+                            "doctorEdit" -> if (id.isEmpty() || doctor != null) {
+                                DoctorEditorScreen(doctor, ui, close = back)
+                            }
+                            "appointmentEdit" -> if (id.isEmpty() || appointment != null) {
+                                AppointmentEditorScreen(appointment, orderedDoctors, clock, ui, close = back,
+                                    onAddDoctor = { go("doctorEdit") })
                             }
                             "med" -> medication?.let { med ->
                                 MedicationScreen(med, schedule, clock, ui,
