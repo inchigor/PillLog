@@ -138,6 +138,9 @@ class ReadabilityTest {
         assertEquals("12 капсул", label("ru", Form.CAPSULE, 12_000_000))
         assertEquals("0,125 таблетки", label("ru", Form.TABLET, 125_000))
         assertEquals("1 capsule", label("en", Form.CAPSULE, 1_000_000))
+        assertEquals("2 скупа", label("ru", Form.SCOOP, 2_000_000))
+        assertEquals("5 скупов", label("ru", Form.SCOOP, 5_000_000))
+        assertEquals("2 scoops", label("en", Form.SCOOP, 2_000_000))
         assertEquals("1.125 tablets", label("en", Form.TABLET, 1_125_000))
     }
 

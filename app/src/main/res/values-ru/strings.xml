@@ -196,7 +196,7 @@
     <string name="alert_vibration">Только вибрация</string>
     <string name="alert_silent">Без звука и вибрации</string>
     <string name="backup">Резервная копия</string>
-    <string name="backup_summary">Экспорт и восстановление лекарств, истории, остатков и настроек.</string>
+    <string name="backup_summary">Экспорт и восстановление лекарств, истории, остатков, врачей и настроек.</string>
     <string name="backup_privacy">В файле содержатся личные медицинские данные. Выберите надёжное место хранения.</string>
     <string name="backup_export">Экспортировать копию</string>
     <string name="backup_import">Восстановить копию</string>
@@ -313,6 +313,14 @@
     <string name="unit_sachets">Пакетики</string>
     <string name="stock_unit_ml">%1$s мл</string>
     <string name="stock_unit_gram">%1$s г</string>
+    <string name="form_scoop">Скуп</string>
+    <string name="icon_scoop">Мерная ложка</string>
+    <plurals name="stock_unit_scoops">
+        <item quantity="one">%1$s скуп</item>
+        <item quantity="few">%1$s скупа</item>
+        <item quantity="many">%1$s скупов</item>
+        <item quantity="other">%1$s скупа</item>
+    </plurals>
     <string name="stock_unit_sachet">%1$s пак.</string>
     <string name="intake_optional_note">Примечание к приёму (необязательно)</string>
     <string name="course_duration">Продолжительность курса</string>

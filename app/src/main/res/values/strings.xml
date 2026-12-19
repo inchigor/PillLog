@@ -190,7 +190,7 @@
     <string name="alert_vibration">Vibration only</string>
     <string name="alert_silent">Silent</string>
     <string name="backup">Backup</string>
-    <string name="backup_summary">Export or restore medications, history, stock, and preferences.</string>
+    <string name="backup_summary">Export or restore medications, history, stock, doctors, and preferences.</string>
     <string name="backup_privacy">The file contains private health data. Choose a storage location you trust.</string>
     <string name="backup_export">Export backup</string>
     <string name="backup_import">Restore backup</string>
@@ -303,6 +303,12 @@
     <string name="unit_sachets">Sachets</string>
     <string name="stock_unit_ml">%1$s mL</string>
     <string name="stock_unit_gram">%1$s g</string>
+    <string name="form_scoop">Scoop</string>
+    <string name="icon_scoop">Measuring scoop</string>
+    <plurals name="stock_unit_scoops">
+        <item quantity="one">%1$s scoop</item>
+        <item quantity="other">%1$s scoops</item>
+    </plurals>
     <string name="stock_unit_sachet">%1$s pkt.</string>
     <string name="intake_optional_note">Intake note (optional)</string>
     <string name="course_duration">Course duration</string>

@@ -117,7 +117,7 @@ internal fun PaperPickerField(title: String, value: String, form: Form, color: I
 private val selectableShapes = listOf(
     IconShape.CAPSULE, IconShape.SCORED, IconShape.OVAL, IconShape.DRAGEE,
     IconShape.DROPS, IconShape.SPRAY, IconShape.INJECTION, IconShape.POWDER,
-    IconShape.SOLUTION, IconShape.BOTTLE, IconShape.OTHER,
+    IconShape.SOLUTION, IconShape.BOTTLE, IconShape.SCOOP, IconShape.OTHER,
 )
 
 @Composable

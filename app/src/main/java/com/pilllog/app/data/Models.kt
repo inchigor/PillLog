@@ -13,14 +13,14 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 
-enum class Form { CAPSULE, TABLET, DROPS, SPRAY, INJECTION, OTHER, MILLILITER, SACHET, GRAM }
+enum class Form { CAPSULE, TABLET, DROPS, SPRAY, INJECTION, OTHER, MILLILITER, SACHET, GRAM, SCOOP }
 
 private const val AD_HOC_SEGMENT = "ad-hoc"
 
 fun adHocEventId(medicationId: String): String =
     "$medicationId/$AD_HOC_SEGMENT/${java.util.UUID.randomUUID()}"
 enum class IconShape {
-    CAPSULE, ROUND, SCORED, OVAL, OBLONG, DRAGEE, DROPS, SPRAY, INJECTION, POWDER, SOLUTION, BOTTLE, OTHER
+    CAPSULE, ROUND, SCORED, OVAL, OBLONG, DRAGEE, DROPS, SPRAY, INJECTION, POWDER, SOLUTION, BOTTLE, SCOOP, OTHER
 }
 
 val Form.defaultIcon: IconShape get() = when (this) {
@@ -32,10 +32,13 @@ val Form.defaultIcon: IconShape get() = when (this) {
     Form.OTHER -> IconShape.OTHER
     Form.MILLILITER -> IconShape.SOLUTION
     Form.SACHET, Form.GRAM -> IconShape.POWDER
+    Form.SCOOP -> IconShape.SCOOP
 }
 
 const val MEDICATION_COLOR_COUNT = 40
 val PACKAGE_SIZES = listOf(10, 20, 30, 60)
+/** Lead times offered for a visit notice, in minutes; 0 turns the notice off. */
+val APPOINTMENT_LEAD_MINUTES = listOf(0, 15, 30, 60, 120, 180, 360, 720)
 
 fun courseEndDay(start: Long, days: Int): Long? {
     if (days <= 0) return null
