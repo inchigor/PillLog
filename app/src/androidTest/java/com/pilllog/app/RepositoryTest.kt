@@ -735,4 +735,66 @@ class RepositoryTest {
         assertEquals(item.copy(expiryNotifiedOn = null), repo.dao.cabinetItem(item.id))
     }
 
+    @Test fun doctorsAndAppointmentsRoundTripThroughBackupAndDeleteTogether() = runBlocking {
+        val doctor = Doctor(
+            id = UUID.randomUUID().toString(),
+            name = "Fictional doctor",
+            specialty = "Therapist",
+            clinic = "Fictional clinic",
+            phone = "+10000000000",
+            address = "Fictional address",
+            notes = "Fictional note",
+        )
+        repo.saveDoctor(doctor)
+        assertEquals(doctor, repo.dao.doctor(doctor.id))
+        val appointment = Appointment(
+            id = UUID.randomUUID().toString(),
+            doctorId = doctor.id,
+            day = day.toEpochDay(),
+            minute = 600,
+            notes = "Fictional visit",
+            dayNotifiedAt = now,
+            soonNotifiedAt = now + 1,
+            dayNoticeMinute = 480,
+            leadMinutes = 60,
+        )
+        repo.saveAppointment(appointment)
+        assertEquals(appointment, repo.dao.appointment(appointment.id))
+        assertEquals(listOf(appointment), repo.dao.appointmentsForDoctor(doctor.id))
+        // A stale editor copy cannot erase a mark written by the reminder in the meantime.
+        repo.saveAppointment(appointment.copy(dayNotifiedAt = null, soonNotifiedAt = null, notes = "Edited"))
+        assertEquals("Edited", repo.dao.appointment(appointment.id)?.notes)
+        assertEquals(appointment.dayNotifiedAt, repo.dao.appointment(appointment.id)?.dayNotifiedAt)
+        assertEquals(appointment.soonNotifiedAt, repo.dao.appointment(appointment.id)?.soonNotifiedAt)
+        // An explicit re-arm after a notice setting change clears them.
+        repo.saveAppointment(appointment.copy(dayNotifiedAt = null, soonNotifiedAt = null), rearmNotices = true)
+        assertNull(repo.dao.appointment(appointment.id)?.dayNotifiedAt)
+        assertNull(repo.dao.appointment(appointment.id)?.soonNotifiedAt)
+        repo.saveAppointment(appointment)
+        // Moving the visit re-arms both notices.
+        repo.saveAppointment(appointment.copy(day = appointment.day + 1, notes = "Edited",
+            dayNotifiedAt = null, soonNotifiedAt = null))
+        assertNull(repo.dao.appointment(appointment.id)?.dayNotifiedAt)
+        assertNull(repo.dao.appointment(appointment.id)?.soonNotifiedAt)
+        repo.saveAppointment(appointment)
+
+        val snapshot = repo.snapshot()
+        assertEquals(doctor, snapshot.doctors.single())
+        assertEquals(appointment.copy(dayNotifiedAt = null, soonNotifiedAt = null), snapshot.appointments.single())
+        val output = ByteArrayOutputStream()
+        Backup.write(snapshot, output, null)
+        assertEquals(snapshot, Backup.decode(output.toByteArray(), null))
+
+        val orphan = snapshot.copy(appointments = listOf(appointment.copy(doctorId = UUID.randomUUID().toString())))
+        val bad = ByteArrayOutputStream().also { Backup.write(orphan, it, null) }.toByteArray()
+        assertTrue(runCatching { Backup.decode(bad, null) }.isFailure)
+
+        repo.deleteDoctor(doctor.id)
+        assertNull(repo.dao.doctor(doctor.id))
+        assertNull(repo.dao.appointment(appointment.id))
+        repo.restore(snapshot)
+        assertEquals(doctor, repo.dao.doctor(doctor.id))
+        assertEquals(appointment.copy(dayNotifiedAt = null, soonNotifiedAt = null), repo.dao.appointment(appointment.id))
+    }
+
 }

@@ -73,6 +73,10 @@ class Reminders(
     private val sound = ReminderSound(context, notifications)
     private val courseAlerts = CourseEndAlerts(context, repo, now)
     private val cabinetAlerts = CabinetExpiryAlerts(context, repo, now)
+    // Reuses the reminder channels, so the sound and vibration settings apply to visits too.
+    private val appointmentAlerts = AppointmentAlerts(context, repo, now) { prefs ->
+        ensureChannel(mode(prefs, null), prefs)
+    }
     private val nextAlarm = MutableStateFlow<Long?>(null)
     val nextScheduled = nextAlarm.asStateFlow()
 
@@ -206,6 +210,8 @@ class Reminders(
     }
 
     private suspend fun reconcile(republish: Set<ReminderGroup> = emptySet(), systemReplay: Boolean = false) {
+        // Every path that reschedules alarms also settles due visit notices first.
+        appointmentAlerts.refresh()
         val pending = PendingIntent.getBroadcast(
             context, 0, Intent(context, ReminderReceiver::class.java).setAction(ALARM),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -225,13 +231,14 @@ class Reminders(
         }
         val courseAt = courseAlerts.nextCheckAt()
         val cabinetAt = cabinetAlerts.nextCheckAt()
+        val appointmentAt = appointmentAlerts.nextCheckAt()
         if (!prefs.reminders) {
             alarm.cancel(pending)
             alarm.cancel(fallback)
             nextAlarm.value = null
             sound.stopAll()
             cancelReminders()
-            listOfNotNull(courseAt, cabinetAt).minOrNull()?.let { scheduleAlarm(it, pending, fallback) }
+            listOfNotNull(courseAt, cabinetAt, appointmentAt).minOrNull()?.let { scheduleAlarm(it, pending, fallback) }
             return
         }
         val now = now()
@@ -332,7 +339,7 @@ class Reminders(
             futureRetries.minOrNull() to reminderRetries.minOrNull()
         }
         val initialAt = repo.nextEvents(now, remindersOnly = true).minOfOrNull { it.at }
-        val next = listOfNotNull(initialAt, retryAt, courseAt, cabinetAt).minOrNull()
+        val next = listOfNotNull(initialAt, retryAt, courseAt, cabinetAt, appointmentAt).minOrNull()
         if (next == null) {
             nextAlarm.value = null
             alarm.cancel(pending)
@@ -340,7 +347,7 @@ class Reminders(
             return
         }
         scheduleAlarm(next, pending, fallback)
-        nextAlarm.value = listOfNotNull(initialAt, reminderRetryAt).minOrNull()
+        nextAlarm.value = listOfNotNull(initialAt, reminderRetryAt, appointmentAt).minOrNull()
     }
 
     private fun scheduleAlarm(next: Long, pending: PendingIntent, fallback: PendingIntent) {

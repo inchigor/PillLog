@@ -7,6 +7,7 @@ import com.pilllog.app.data.MIGRATION_7_8
 import com.pilllog.app.data.MIGRATION_8_9
 import com.pilllog.app.data.MIGRATION_9_10
 import com.pilllog.app.data.MIGRATION_10_11
+import com.pilllog.app.data.MIGRATION_11_12
 import com.pilllog.app.data.PillDatabase
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -89,6 +90,30 @@ class MigrationTest {
                 assertEquals(true, cursor.moveToFirst())
                 assertEquals("Fictional", cursor.getString(0))
                 assertEquals("", cursor.getString(1))
+            }
+        }
+    }
+
+    @Test fun migrate11To12AddsDoctorsAndAppointments() {
+        val name = "migration-11-12.db"
+        helper.createDatabase(name, 11).apply {
+            execSQL("""INSERT INTO Preferences
+                (id,theme,reminders,sound,vibration,privateNotifications,repeats,repeatMinutes,snoozeMinutes)
+                VALUES (0,'SYSTEM',1,1,1,1,1,10,10)""")
+            close()
+        }
+        helper.runMigrationsAndValidate(name, 12, true, MIGRATION_11_12).use { db ->
+            db.query("SELECT appointmentAlerts FROM Preferences WHERE id = 0").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+            }
+            db.execSQL("""INSERT INTO Doctor (id,name,specialty,clinic,phone,address,notes)
+                VALUES ('doctor-1','Fictional doctor','Therapist','Fictional clinic','','','')""")
+            db.execSQL("""INSERT INTO Appointment (id,doctorId,day,minute,notes,attended,dayNotifiedAt,soonNotifiedAt,dayNoticeMinute,leadMinutes)
+                VALUES ('appointment-1','doctor-1',20325,600,'',NULL,NULL,NULL,NULL,120)""")
+            db.query("SELECT COUNT(*) FROM Appointment WHERE doctorId = 'doctor-1'").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
             }
         }
     }

@@ -127,7 +127,10 @@ internal fun ForestTitle(
 }
 
 @Composable
-internal fun CatalogHeader(title: String, count: Int, actions: ForestActions, onAdd: () -> Unit, onOrder: (() -> Unit)? = null) {
+internal fun CatalogHeader(
+    title: String, count: Int, actions: ForestActions, onAdd: () -> Unit,
+    onOrder: (() -> Unit)? = null, countPlural: Int = R.plurals.catalog_count,
+) {
     val forest = LocalForest.current
     Box(Modifier.fillMaxWidth()) {
         if (!largeText()) ForestBackdrop(Modifier.matchParentSize(), tall = false)
@@ -138,7 +141,7 @@ internal fun CatalogHeader(title: String, count: Int, actions: ForestActions, on
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BoxWithConstraints(Modifier.weight(1f)) {
-                        val label = pluralStringResource(R.plurals.catalog_count, count, count)
+                        val label = pluralStringResource(countPlural, count, count)
                         val fits = textWidth(label, MaterialTheme.typography.titleSmall) + 30.dp <= maxWidth
                         Text(if (fits) label else stringResource(R.string.catalog_total, count),
                             Modifier.background(forest.shadow.copy(.94f), RoundedCornerShape(22.dp))
@@ -162,6 +165,7 @@ internal fun ForestNavigation(section: String, snow: Snowfall?, select: (String)
     val tabs = listOf(
         "today" to R.string.today, "history" to R.string.history,
         "medications" to R.string.medications, "cabinet" to R.string.cabinet,
+        "doctors" to R.string.doctors,
     )
     val colors = MaterialTheme.colorScheme
     val forest = LocalForest.current
@@ -175,7 +179,8 @@ internal fun ForestNavigation(section: String, snow: Snowfall?, select: (String)
         Column(Modifier.selectableGroup()) {
             HorizontalDivider(thickness = forest.stroke, color = colors.outlineVariant)
             Column(Modifier.padding(horizontal = 4.dp, vertical = if (stacked) 4.dp else 7.dp)) {
-                tabs.chunked(if (stacked) 2 else 4).forEach { group ->
+                // One row holds every tab that the width check above found to fit.
+                tabs.chunked(if (stacked) 2 else tabs.size).forEach { group ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         group.forEach { (target, resource) ->
                             val active = section == target
@@ -193,6 +198,7 @@ internal fun ForestNavigation(section: String, snow: Snowfall?, select: (String)
                                     when (target) {
                                         "today" -> Icon(Icons.Default.Home, null, Modifier.size(22.dp), color)
                                         "history" -> Icon(Icons.Default.DateRange, null, Modifier.size(22.dp), color)
+                                        "doctors" -> Icon(Icons.Default.Person, null, Modifier.size(22.dp), color)
                                         else -> Icon(painterResource(if (target == "cabinet") R.drawable.ic_cabinet else R.drawable.ic_capsule),
                                             null, Modifier.size(22.dp), color)
                                     }

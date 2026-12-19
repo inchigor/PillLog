@@ -351,6 +351,9 @@ fun ReminderSettingsScreen(prefs: Preferences, access: ReminderAccess, ui: UiAct
             RowDivider()
             ToggleRow(stringResource(R.string.cabinet_expiry_setting), prefs.cabinetExpiryAlerts,
                 stringResource(R.string.cabinet_expiry_setting_help)) { value -> update { it.copy(cabinetExpiryAlerts = value) } }
+            RowDivider()
+            ToggleRow(stringResource(R.string.appointment_reminder_setting), prefs.appointmentAlerts,
+                stringResource(R.string.appointment_reminder_setting_help)) { value -> update { it.copy(appointmentAlerts = value) } }
         }
         SectionLabel(stringResource(R.string.reminder_audio), Modifier.padding(start = 4.dp))
         GroupCard {

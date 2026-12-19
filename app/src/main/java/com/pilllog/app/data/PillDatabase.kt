@@ -111,12 +111,30 @@ interface PillDao {
     @Query("DELETE FROM CabinetItem") suspend fun clearCabinet()
     @Query("UPDATE CabinetItem SET expiryNotifiedOn = :day WHERE id IN (:ids)")
     suspend fun markCabinetNotified(ids: List<String>, day: Long)
+
+    @Query("SELECT * FROM Doctor ORDER BY name COLLATE NOCASE, id") fun observeDoctors(): Flow<List<Doctor>>
+    @Query("SELECT * FROM Doctor") suspend fun doctors(): List<Doctor>
+    @Query("SELECT * FROM Doctor WHERE id = :id") suspend fun doctor(id: String): Doctor?
+    @Upsert suspend fun saveDoctor(value: Doctor)
+    @Insert suspend fun insertDoctors(values: List<Doctor>)
+    @Query("DELETE FROM Doctor WHERE id = :id") suspend fun deleteDoctor(id: String)
+    @Query("DELETE FROM Doctor") suspend fun clearDoctors()
+
+    @Query("SELECT * FROM Appointment ORDER BY day, minute, id") fun observeAppointments(): Flow<List<Appointment>>
+    @Query("SELECT * FROM Appointment") suspend fun appointments(): List<Appointment>
+    @Query("SELECT * FROM Appointment WHERE id = :id") suspend fun appointment(id: String): Appointment?
+    @Query("SELECT * FROM Appointment WHERE doctorId = :id") suspend fun appointmentsForDoctor(id: String): List<Appointment>
+    @Upsert suspend fun saveAppointment(value: Appointment)
+    @Insert suspend fun insertAppointments(values: List<Appointment>)
+    @Query("DELETE FROM Appointment WHERE id = :id") suspend fun deleteAppointment(id: String)
+    @Query("DELETE FROM Appointment WHERE doctorId = :id") suspend fun deleteAppointmentsForDoctor(id: String)
+    @Query("DELETE FROM Appointment") suspend fun clearAppointments()
 }
 
 @Database(
     entities = [Medication::class, Schedule::class, EventMark::class, StockChange::class, Preferences::class,
-        Delivery::class, CourseNotice::class, CabinetItem::class],
-    version = 11,
+        Delivery::class, CourseNotice::class, CabinetItem::class, Doctor::class, Appointment::class],
+    version = 12,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -210,5 +228,37 @@ val MIGRATION_9_10 = object : Migration(9, 10) {
 val MIGRATION_10_11 = object : Migration(10, 11) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE CabinetItem ADD COLUMN dosage TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS `Doctor` (
+            `id` TEXT NOT NULL,
+            `name` TEXT NOT NULL,
+            `specialty` TEXT NOT NULL,
+            `clinic` TEXT NOT NULL,
+            `phone` TEXT NOT NULL,
+            `address` TEXT NOT NULL,
+            `notes` TEXT NOT NULL,
+            PRIMARY KEY(`id`)
+        )""")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS `Appointment` (
+            `id` TEXT NOT NULL,
+            `doctorId` TEXT NOT NULL,
+            `day` INTEGER NOT NULL,
+            `minute` INTEGER NOT NULL,
+            `notes` TEXT NOT NULL,
+            `attended` INTEGER,
+            `dayNotifiedAt` INTEGER,
+            `soonNotifiedAt` INTEGER,
+            `dayNoticeMinute` INTEGER,
+            `leadMinutes` INTEGER NOT NULL,
+            PRIMARY KEY(`id`),
+            FOREIGN KEY(`doctorId`) REFERENCES `Doctor`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+        )""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_Appointment_doctorId` ON `Appointment` (`doctorId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_Appointment_day` ON `Appointment` (`day`)")
+        db.execSQL("ALTER TABLE Preferences ADD COLUMN appointmentAlerts INTEGER NOT NULL DEFAULT 1")
     }
 }

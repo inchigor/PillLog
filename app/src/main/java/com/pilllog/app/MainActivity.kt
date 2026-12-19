@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.pilllog.app.reminder.OPEN_CABINET
+import com.pilllog.app.reminder.OPEN_DOCTORS
 import com.pilllog.app.reminder.OPEN_MEDICATION
 import com.pilllog.app.reminder.OPEN_REMINDER_GROUP
 import com.pilllog.app.reminder.OPEN_STOCK
@@ -33,6 +34,8 @@ class MainActivity : FragmentActivity() {
 
     private var cabinetRequest by mutableStateOf(false)
 
+    private var doctorsRequest by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readRequests(intent)
@@ -40,7 +43,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             AppLockGate(application as PillLogApplication) {
                 PillApp(application as PillLogApplication, reminderRequest = reminderRequest, stockRequest = stockRequest,
-                    medicationRequest = medicationRequest, cabinetRequest = cabinetRequest,
+                    medicationRequest = medicationRequest, cabinetRequest = cabinetRequest, doctorsRequest = doctorsRequest,
                     todayRequest = todayRequest,
                     onTodayRequestHandled = { request ->
                         if (todayRequest == request) {
@@ -66,6 +69,10 @@ class MainActivity : FragmentActivity() {
                         cabinetRequest = false
                         if (intent.action == OPEN_CABINET) setIntent(Intent(this, MainActivity::class.java))
                     },
+                    onDoctorsRequestHandled = {
+                        doctorsRequest = false
+                        if (intent.action == OPEN_DOCTORS) setIntent(Intent(this, MainActivity::class.java))
+                    },
                 )
             }
         }
@@ -81,6 +88,7 @@ class MainActivity : FragmentActivity() {
         todayRequest = TodayRequest.entries.firstOrNull { it.action == intent.action }
         stockRequest = intent.stockRequest()
         cabinetRequest = intent.action == OPEN_CABINET
+        doctorsRequest = intent.action == OPEN_DOCTORS
         medicationRequest = intent.data?.takeIf {
             intent.action == OPEN_MEDICATION && it.scheme == "pilllog" && it.authority == "medication"
         }?.pathSegments?.singleOrNull()
