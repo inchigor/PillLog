@@ -53,7 +53,7 @@ Yes. No internet permission, no trackers, no analytics. Your data stays on your 
 
 **Is PillLog free and open source?**
 
-Yes. All features are free, without ads or subscriptions. The source is available under GPL-3.0-only.
+Yes. All features are free, without ads or subscriptions. The source is available under GPL-3.0-only with [attribution terms](ATTRIBUTION.md).
 
 **Which Android versions are supported?**
 
@@ -79,4 +79,4 @@ On Android 13 and newer, choose the app language in **Settings → App language*
 
 ## Source and license
 
-Build from source with the [Gradle instructions](docs/build.md). PillLog is licensed under [GPL-3.0-only](LICENSE). Bundled libraries retain their own [licenses and notices](licenses/NOTICE.md). Report security issues through the private channel described in [SECURITY.md](SECURITY.md).
+Build from source with the [Gradle instructions](docs/build.md). PillLog is licensed under [GPL-3.0-only](LICENSE) with [attribution terms](ATTRIBUTION.md). Bundled libraries retain their own [licenses and notices](licenses/NOTICE.md). Report security issues through the private channel described in [SECURITY.md](SECURITY.md).
