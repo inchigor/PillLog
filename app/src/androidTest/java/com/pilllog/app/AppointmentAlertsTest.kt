@@ -66,7 +66,7 @@ class AppointmentAlertsTest {
     private suspend fun posted(appointment: Appointment): Notification = withTimeout(3_000) {
         while (true) {
             val current = notifications.activeNotifications
-                .firstOrNull { it.id in setOf(34, 35) && it.tag == appointment.id }?.notification
+                .firstOrNull { it.id in setOf(34, 35, 36) && it.tag == appointment.id }?.notification
             if (current != null) return@withTimeout current
             delay(25)
         }
@@ -102,7 +102,8 @@ class AppointmentAlertsTest {
             posted(appointment).extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
         // The two-hours card replaces the day-before card instead of silently updating it.
         assertEquals(listOf(35), notifications.activeNotifications.filter { it.tag == appointment.id }.map { it.id })
-        assertNull(alerts.nextCheckAt())
+        // The visit itself is still announced at its time.
+        assertEquals(timestamp, alerts.nextCheckAt())
 
         repo.saveAppointment(soon.copy(attended = true))
         assertNull(alerts.nextCheckAt())
@@ -127,7 +128,7 @@ class AppointmentAlertsTest {
         assertEquals(clock, repo.dao.appointment(appointment.id)?.soonNotifiedAt)
         assertEquals(context.getString(R.string.appointment_reminder_soon_title),
             posted(appointment).extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
-        assertNull(alerts.nextCheckAt())
+        assertEquals(timestamp, alerts.nextCheckAt())
     }
 
     @Test fun leadNoticeDoesNotRetireALaterDayNotice() = runBlocking {
@@ -154,6 +155,35 @@ class AppointmentAlertsTest {
         repo.saveAppointment(appointment.copy(dayNoticeMinute = null, leadMinutes = 0), rearmNotices = true)
         alerts.refresh()
         assertTrue(notifications.activeNotifications.none { it.tag == appointment.id })
+    }
+
+    @Test fun visitTimeNoticeIsPostedAtTheVisit() = runBlocking {
+        assumeTrue("Grant POST_NOTIFICATIONS before running this test", notifications.areNotificationsEnabled())
+        repo.updatePreferences { it.copy(appointmentAlerts = true) }
+        val (_, base) = create()
+        val appointment = base.copy(dayNoticeMinute = null, leadMinutes = 0)
+        repo.saveAppointment(appointment, rearmNotices = true)
+        val timestamp = appointment.timestamp()
+        assertEquals(timestamp, alerts.nextCheckAt())
+        clock = timestamp
+        alerts.refresh()
+        assertEquals(clock, repo.dao.appointment(appointment.id)?.visitNotifiedAt)
+        assertEquals(context.getString(R.string.appointment_reminder_time_title),
+            posted(appointment).extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertNull(alerts.nextCheckAt())
+    }
+
+    @Test fun freeAppointmentIsRemindedByItsTitle() = runBlocking {
+        assumeTrue("Grant POST_NOTIFICATIONS before running this test", notifications.areNotificationsEnabled())
+        repo.updatePreferences { it.copy(appointmentAlerts = true, privateNotifications = false) }
+        val free = Appointment(UUID.randomUUID().toString(), null, day.plusDays(3).toEpochDay(), 600,
+            title = "Fictional lab")
+        repo.saveAppointment(free)
+        clock = at(day.plusDays(2).atTime(9, 0))
+        alerts.refresh()
+        val text = posted(free).extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+        assertTrue(text.contains("Fictional lab"))
+        assertEquals(clock, repo.dao.appointment(free.id)?.dayNotifiedAt)
     }
 
     @Test fun publicNoticeNamesTheDoctorAndAttendedVisitsAreNotScheduled() = runBlocking {

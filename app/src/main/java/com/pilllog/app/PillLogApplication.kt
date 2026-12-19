@@ -20,6 +20,8 @@ import com.pilllog.app.data.MIGRATION_8_9
 import com.pilllog.app.data.MIGRATION_9_10
 import com.pilllog.app.data.MIGRATION_10_11
 import com.pilllog.app.data.MIGRATION_11_12
+import com.pilllog.app.data.MIGRATION_12_13
+import com.pilllog.app.data.MIGRATION_13_14
 import com.pilllog.app.data.LocalBackups
 import com.pilllog.app.data.HistoryPreferences
 import com.pilllog.app.data.PillDatabase
@@ -116,7 +118,7 @@ class PillLogApplication : Application() {
     val repository by lazy {
         PillRepository(Room.databaseBuilder(this, PillDatabase::class.java, "pilllog.db")
             .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
-                MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+                MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
             .build())
     }
     val reminders by lazy { Reminders(this, repository) }

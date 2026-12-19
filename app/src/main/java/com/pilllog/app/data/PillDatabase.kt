@@ -134,7 +134,7 @@ interface PillDao {
 @Database(
     entities = [Medication::class, Schedule::class, EventMark::class, StockChange::class, Preferences::class,
         Delivery::class, CourseNotice::class, CabinetItem::class, Doctor::class, Appointment::class],
-    version = 12,
+    version = 14,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -260,5 +260,42 @@ val MIGRATION_11_12 = object : Migration(11, 12) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_Appointment_doctorId` ON `Appointment` (`doctorId`)")
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_Appointment_day` ON `Appointment` (`day`)")
         db.execSQL("ALTER TABLE Preferences ADD COLUMN appointmentAlerts INTEGER NOT NULL DEFAULT 1")
+    }
+}
+
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // A visit may belong to no saved doctor, and then carries its own title.
+        db.execSQL("""CREATE TABLE IF NOT EXISTS `Appointment_new` (
+            `id` TEXT NOT NULL,
+            `doctorId` TEXT,
+            `day` INTEGER NOT NULL,
+            `minute` INTEGER NOT NULL,
+            `notes` TEXT NOT NULL,
+            `attended` INTEGER,
+            `dayNotifiedAt` INTEGER,
+            `soonNotifiedAt` INTEGER,
+            `dayNoticeMinute` INTEGER,
+            `leadMinutes` INTEGER NOT NULL,
+            `title` TEXT NOT NULL,
+            PRIMARY KEY(`id`),
+            FOREIGN KEY(`doctorId`) REFERENCES `Doctor`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+        )""")
+        db.execSQL("""INSERT INTO `Appointment_new`
+            (id,doctorId,day,minute,notes,attended,dayNotifiedAt,soonNotifiedAt,dayNoticeMinute,leadMinutes,title)
+            SELECT id,doctorId,day,minute,notes,attended,dayNotifiedAt,soonNotifiedAt,dayNoticeMinute,leadMinutes,''
+            FROM `Appointment`""")
+        db.execSQL("DROP TABLE `Appointment`")
+        db.execSQL("ALTER TABLE `Appointment_new` RENAME TO `Appointment`")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_Appointment_doctorId` ON `Appointment` (`doctorId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_Appointment_day` ON `Appointment` (`day`)")
+    }
+}
+
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Appointment ADD COLUMN visitNotice INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE Appointment ADD COLUMN visitNotifiedAt INTEGER")
+        db.execSQL("ALTER TABLE Preferences ADD COLUMN appointmentSoundUri TEXT")
     }
 }

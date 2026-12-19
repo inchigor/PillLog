@@ -221,6 +221,7 @@ fun PillApp(
     var day by rememberSaveable { mutableStateOf<Long?>(null) }
     var historyDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var historyJournal by rememberSaveable { mutableStateOf(false) }
+    var doctorsTab by rememberSaveable { mutableIntStateOf(0) }
     var historyMed by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(todayRequest) {
         if (todayRequest == null) return@LaunchedEffect
@@ -260,6 +261,7 @@ fun PillApp(
     }
     LaunchedEffect(doctorsRequest) {
         if (!doctorsRequest) return@LaunchedEffect
+        doctorsTab = 0
         routes = listOf("doctors")
         onDoctorsRequestHandled()
     }
@@ -403,6 +405,7 @@ fun PillApp(
                                     onPromoted = { routes = listOf("medications") })
                             }
                             "doctors" -> DoctorsScreen(orderedDoctors, appointments, clock, header,
+                                tab = doctorsTab, onTab = { doctorsTab = it },
                                 onAddDoctor = { go("doctorEdit") },
                                 onOpenDoctor = { go("doctorEdit/$it") },
                                 onAddAppointment = { go("appointmentEdit") },

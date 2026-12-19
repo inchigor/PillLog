@@ -226,16 +226,18 @@ object Backup {
         val doctorIds = data.doctors.map { it.id }.toSet()
         require(data.appointments.map { it.id }.toSet().size == data.appointments.size)
         data.appointments.forEach {
-            require(uuid(it.id) && it.doctorId in doctorIds)
+            require(uuid(it.id) && (it.doctorId == null || it.doctorId in doctorIds))
             require(it.day in firstDay..lastDay && it.minute in 0..1439 && it.notes.length <= 2000)
+            require(it.title.length <= 80 && (it.doctorId != null || it.title.isNotBlank()))
             require(it.dayNotifiedAt == null || it.dayNotifiedAt in timestamps)
             require(it.soonNotifiedAt == null || it.soonNotifiedAt in timestamps)
+            require(it.visitNotifiedAt == null || it.visitNotifiedAt in timestamps)
             require(it.dayNoticeMinute == null || it.dayNoticeMinute in 0..1439)
             require(it.leadMinutes in APPOINTMENT_LEAD_MINUTES)
         }
 
         val prefs = data.preferences
-        require(prefs.id == 0 && prefs.repeats in REPEAT_COUNTS && prefs.repeatMinutes in 5..60 && prefs.snoozeMinutes in 5..60 && validReminderSound(prefs.reminderSoundUri) && prefs.soundPlays in SOUND_PLAY_COUNTS)
+        require(prefs.id == 0 && prefs.repeats in REPEAT_COUNTS && prefs.repeatMinutes in 5..60 && prefs.snoozeMinutes in 5..60 && validReminderSound(prefs.reminderSoundUri) && validReminderSound(prefs.appointmentSoundUri) && prefs.soundPlays in SOUND_PLAY_COUNTS)
     }
 
     private fun validEventId(id: String?, med: String): Boolean {

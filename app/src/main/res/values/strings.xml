@@ -324,6 +324,8 @@
     <string name="repeat_unlimited">Unlimited until midnight</string>
     <string name="repeat_none">No repeats</string>
     <string name="reminder_sound">Reminder sound</string>
+    <string name="appointment_sound_setting">Appointment sound</string>
+    <string name="appointment_sound_default">Default</string>
     <string name="sound_unavailable">Sound unavailable</string>
     <string name="all_statuses">All statuses</string>
     <string name="history_status">Event status</string>
@@ -612,11 +614,13 @@
     </plurals>
     <string name="appointments_empty">No appointments yet</string>
     <string name="appointments_empty_body">Plan a visit and get a reminder the day before and 2 hours ahead.</string>
-    <string name="appointments_need_doctor">Add a doctor first: every appointment belongs to one.</string>
+    <string name="appointments_need_doctor">Add a doctor, or save the visit without one by giving it a title.</string>
     <string name="appointments_upcoming">Upcoming</string>
     <string name="appointments_past">Past</string>
     <string name="appointment_when">When</string>
     <string name="appointment_doctor">Doctor</string>
+    <string name="appointment_no_doctor">No doctor</string>
+    <string name="appointment_title_field">Appointment title</string>
     <string name="appointment_choose_doctor">Choose a doctor</string>
     <string name="appointment_date">Date</string>
     <string name="appointment_time">Time</string>
@@ -635,12 +639,14 @@
     <string name="appointment_reminder_setting_help">A day and 2 hours before a visit.</string>
     <string name="appointment_channel">Appointment reminders</string>
     <string name="appointment_reminder_title">Doctor appointment</string>
+    <string name="appointment_reminder_time_title">Appointment time</string>
     <string name="appointment_reminder_soon_title">Appointment soon</string>
     <string name="appointment_reminder_today">Today at %1$s</string>
     <string name="appointment_reminder_at">%1$s at %2$s</string>
     <string name="appointment_reminder_doctor">%1$s · %2$s</string>
     <string name="appointment_notice_day">The day before</string>
     <string name="appointment_notice_lead">Before the visit</string>
+    <string name="appointment_notice_visit">At the visit time</string>
     <string name="appointment_notice_off">Off</string>
     <string name="appointment_notice_clear">No day-before notice</string>
     <string name="appointment_lead_minutes">%1$d minutes before</string>

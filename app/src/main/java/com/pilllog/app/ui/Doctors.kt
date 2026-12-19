@@ -57,12 +57,13 @@ fun DoctorsScreen(
     appointments: List<Appointment>,
     clock: Long,
     header: ForestActions,
+    tab: Int,
+    onTab: (Int) -> Unit,
     onAddDoctor: () -> Unit,
     onOpenDoctor: (String) -> Unit,
     onAddAppointment: () -> Unit,
     onOpenAppointment: (String) -> Unit,
 ) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
     val paper = LocalForest.current.paper
     val byId = remember(doctors) { doctors.associateBy { it.id } }
     val upcoming = remember(appointments, clock) {
@@ -71,11 +72,7 @@ fun DoctorsScreen(
     val past = remember(appointments, clock) {
         appointments.filter { it.attended != null || it.timestamp() <= clock }.sortedByDescending { it.timestamp() }
     }
-    val add = when {
-        tab == 1 -> onAddDoctor
-        doctors.isEmpty() -> onAddDoctor
-        else -> onAddAppointment
-    }
+    val add = if (tab == 1) onAddDoctor else onAddAppointment
     ForestList {
         item("doctors-header") {
             if (paper) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -91,20 +88,15 @@ fun DoctorsScreen(
         }
         item("doctors-tabs") {
             val titles = listOf(R.string.appointments, R.string.doctors)
-            if (paper) PaperTabs(titles, tab) { tab = it }
+            if (paper) PaperTabs(titles, tab, onTab)
             else PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
                 titles.forEachIndexed { index, label ->
-                    Tab(selected = tab == index, onClick = { tab = index }, text = { Text(stringResource(label)) })
+                    Tab(selected = tab == index, onClick = { onTab(index) }, text = { Text(stringResource(label)) })
                 }
             }
         }
         if (tab == 0) {
             when {
-                doctors.isEmpty() -> item("appointments-need-doctor") {
-                    if (paper) PaperEmpty(stringResource(R.string.appointments_empty), stringResource(R.string.appointments_need_doctor))
-                    else EmptyState(stringResource(R.string.appointments_empty),
-                        stringResource(R.string.appointments_need_doctor), stringResource(R.string.doctor_add), onAddDoctor)
-                }
                 appointments.isEmpty() -> item("appointments-empty") {
                     if (paper) PaperEmpty(stringResource(R.string.appointments_empty), stringResource(R.string.appointments_empty_body))
                     else EmptyState(stringResource(R.string.appointments_empty),
@@ -116,7 +108,7 @@ fun DoctorsScreen(
                             SectionLabel(stringResource(R.string.appointments_upcoming), Modifier.listLabel())
                         }
                         items(upcoming, key = { "upcoming-${it.id}" }) { appointment ->
-                            AppointmentCard(appointment, byId[appointment.doctorId], clock) { onOpenAppointment(appointment.id) }
+                            AppointmentCard(appointment, appointment.doctorId?.let(byId::get), clock) { onOpenAppointment(appointment.id) }
                         }
                     }
                     if (past.isNotEmpty()) {
@@ -124,7 +116,7 @@ fun DoctorsScreen(
                             SectionLabel(stringResource(R.string.appointments_past), Modifier.listLabel())
                         }
                         items(past, key = { "past-${it.id}" }) { appointment ->
-                            AppointmentCard(appointment, byId[appointment.doctorId], clock) { onOpenAppointment(appointment.id) }
+                            AppointmentCard(appointment, appointment.doctorId?.let(byId::get), clock) { onOpenAppointment(appointment.id) }
                         }
                     }
                 }
@@ -158,8 +150,8 @@ private fun AppointmentCard(appointment: Appointment, doctor: Doctor?, clock: Lo
                     color = if (past) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                 AppointmentStatus(appointment.attended, past)
             }
-            if (doctor != null) Text(doctor.name, style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(doctor?.name ?: appointment.title.ifBlank { stringResource(R.string.appointment_no_doctor) },
+                style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val detail = listOf(doctor?.specialty.orEmpty(), doctor?.clinic.orEmpty()).filter { it.isNotBlank() }
             if (detail.isNotEmpty()) Text(detail.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -320,14 +312,14 @@ fun AppointmentEditorScreen(
 ) {
     val newId = rememberSaveable(appointment?.id) { UUID.randomUUID().toString() }
     val today = localDateTime(clock).toLocalDate()
-    var doctorId by rememberSaveable(appointment?.id) {
-        mutableStateOf(appointment?.doctorId ?: doctors.firstOrNull()?.id)
-    }
+    var doctorId by rememberSaveable(appointment?.id) { mutableStateOf(appointment?.doctorId) }
     var day by rememberSaveable(appointment?.id) {
         mutableLongStateOf(appointment?.day ?: today.toEpochDay())
     }
     var minute by rememberSaveable(appointment?.id) { mutableIntStateOf(appointment?.minute ?: 540) }
     var notes by rememberSaveable(appointment?.id) { mutableStateOf(appointment?.notes.orEmpty()) }
+    var title by rememberSaveable(appointment?.id) { mutableStateOf(appointment?.title.orEmpty()) }
+    var free by rememberSaveable(appointment?.id) { mutableStateOf(appointment?.doctorId == null && appointment != null) }
     var mark by rememberSaveable(appointment?.id) {
         mutableIntStateOf(when (appointment?.attended) { true -> 1; false -> 2; null -> 0 })
     }
@@ -337,6 +329,7 @@ fun AppointmentEditorScreen(
     var leadMinutes by rememberSaveable(appointment?.id) {
         mutableIntStateOf(appointment?.leadMinutes ?: 120)
     }
+    var visitNotice by rememberSaveable(appointment?.id) { mutableStateOf(appointment?.visitNotice ?: true) }
     var choosingDoctor by rememberSaveable { mutableStateOf(false) }
     var choosingMark by rememberSaveable { mutableStateOf(false) }
     var choosingLead by rememberSaveable { mutableStateOf(false) }
@@ -348,7 +341,7 @@ fun AppointmentEditorScreen(
     val doctor = doctors.firstOrNull { it.id == doctorId }
     val date = LocalDate.ofEpochDay(day)
     val time = LocalTime.ofSecondOfDay(minute * 60L)
-    val valid = doctorId != null && doctor != null
+    val valid = doctor != null || (doctorId == null && title.isNotBlank())
     val future = LocalDateTime.of(date, time).isAfter(localDateTime(clock))
     val dayNotice = dayNoticeMinute.takeIf { it >= 0 }
     val markLabel: @Composable (Int) -> String = { value ->
@@ -360,20 +353,26 @@ fun AppointmentEditorScreen(
     }
 
     fun save() {
-        val id = doctorId ?: return
-        // A clock change can make a marked visit look future; an unrelated edit must not erase it.
-        val attended = if (future && appointment?.attended != null) appointment.attended
-        else if (future) null else when (mark) { 1 -> true; 2 -> false; else -> null }
-        // A moved visit or a changed notice re-arms both reminders.
-        val moved = appointment == null || appointment.day != day || appointment.minute != minute ||
-            appointment.dayNoticeMinute != dayNotice || appointment.leadMinutes != leadMinutes
+        val movedTime = appointment != null && (appointment.day != day || appointment.minute != minute)
+        // A clock change can make a marked visit look future; an unrelated edit must not erase it,
+        // but an explicit move to the future drops a mark that would hide its reminders.
+        val attended = when {
+            future -> appointment?.attended.takeIf { !movedTime }
+            else -> when (mark) { 1 -> true; 2 -> false; else -> null }
+        }
+        // A moved visit or a changed notice re-arms all reminders.
+        val moved = appointment == null || movedTime ||
+            appointment.dayNoticeMinute != dayNotice || appointment.leadMinutes != leadMinutes ||
+            appointment.visitNotice != visitNotice
         val value = appointment?.copy(
-            doctorId = id, day = day, minute = minute, notes = notes.trim(), attended = attended,
-            dayNoticeMinute = dayNotice, leadMinutes = leadMinutes,
+            doctorId = doctorId, day = day, minute = minute, notes = notes.trim(), attended = attended,
+            title = title.trim(), dayNoticeMinute = dayNotice, leadMinutes = leadMinutes,
+            visitNotice = visitNotice,
             dayNotifiedAt = if (moved) null else appointment.dayNotifiedAt,
             soonNotifiedAt = if (moved) null else appointment.soonNotifiedAt,
-        ) ?: Appointment(newId, id, day, minute, notes.trim(), attended, dayNoticeMinute = dayNotice,
-            leadMinutes = leadMinutes)
+            visitNotifiedAt = if (moved) null else appointment.visitNotifiedAt,
+        ) ?: Appointment(newId, doctorId, day, minute, notes.trim(), attended, dayNoticeMinute = dayNotice,
+            leadMinutes = leadMinutes, title = title.trim(), visitNotice = visitNotice)
         ui.update(R.string.appointment_saved) {
             ui.repo.saveAppointment(value, rearmNotices = moved)
             ui.refreshReminders()
@@ -387,7 +386,8 @@ fun AppointmentEditorScreen(
         SectionLabel(stringResource(R.string.appointment_when), Modifier.padding(start = 4.dp))
         GroupCard {
             SettingRow(stringResource(R.string.appointment_doctor),
-                doctor?.name ?: stringResource(R.string.appointment_choose_doctor)) {
+                doctor?.name ?: stringResource(if (free) R.string.appointment_no_doctor
+                    else R.string.appointment_choose_doctor)) {
                 if (doctors.isEmpty()) onAddDoctor() else choosingDoctor = true
             }
             RowDivider()
@@ -406,10 +406,17 @@ fun AppointmentEditorScreen(
             }
             RowDivider()
             SettingRow(stringResource(R.string.appointment_notice_lead), leadLabel(leadMinutes)) { choosingLead = true }
+            RowDivider()
+            ToggleRow(stringResource(R.string.appointment_notice_visit), visitNotice) { visitNotice = it }
         }
         if (doctors.isEmpty()) Text(stringResource(R.string.appointments_need_doctor),
             Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (doctorId == null) GroupCard {
+            Column(Modifier.padding(15.dp)) {
+                MedicationField(title, { title = it.take(80) }, R.string.appointment_title_field, required = true)
+            }
+        }
         if (future) Text(stringResource(R.string.appointment_mark_future), Modifier.padding(horizontal = 4.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         else {
@@ -434,9 +441,11 @@ fun AppointmentEditorScreen(
         }
     }
 
-    LaunchedEffect(doctors, doctorId) { if (doctorId == null) doctorId = doctors.firstOrNull()?.id }
-    if (choosingDoctor && doctors.isNotEmpty()) ChoiceDialog(stringResource(R.string.appointment_doctor), doctors,
-        doctor ?: doctors.first(), { it.name }, { choosingDoctor = false }) { doctorId = it.id }
+    if (choosingDoctor) ChoiceDialog(stringResource(R.string.appointment_doctor), listOf<Doctor?>(null) + doctors,
+        doctor, { it?.name ?: stringResource(R.string.appointment_no_doctor) }, { choosingDoctor = false }) {
+        doctorId = it?.id
+        free = it == null
+    }
     if (choosingMark) ChoiceDialog(stringResource(R.string.appointment_mark), listOf(0, 1, 2), mark,
         markLabel, { choosingMark = false }) { mark = it }
     if (choosingLead) ChoiceDialog(stringResource(R.string.appointment_notice_lead), APPOINTMENT_LEAD_MINUTES,

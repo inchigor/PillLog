@@ -8,6 +8,8 @@ import com.pilllog.app.data.MIGRATION_8_9
 import com.pilllog.app.data.MIGRATION_9_10
 import com.pilllog.app.data.MIGRATION_10_11
 import com.pilllog.app.data.MIGRATION_11_12
+import com.pilllog.app.data.MIGRATION_12_13
+import com.pilllog.app.data.MIGRATION_13_14
 import com.pilllog.app.data.PillDatabase
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -90,6 +92,67 @@ class MigrationTest {
                 assertEquals(true, cursor.moveToFirst())
                 assertEquals("Fictional", cursor.getString(0))
                 assertEquals("", cursor.getString(1))
+            }
+        }
+    }
+
+    @Test fun migrate13To14AddsVisitNoticeAndAppointmentSound() {
+        val name = "migration-13-14.db"
+        helper.createDatabase(name, 13).apply {
+            execSQL("""INSERT INTO Preferences
+                (id,theme,reminders,sound,vibration,privateNotifications,repeats,repeatMinutes,snoozeMinutes)
+                VALUES (0,'SYSTEM',1,1,1,1,1,10,10)""")
+            execSQL("""INSERT INTO Doctor (id,name,specialty,clinic,phone,address,notes)
+                VALUES ('doc-1','Fictional','','','','','')""")
+            execSQL("""INSERT INTO Appointment
+                (id,doctorId,day,minute,notes,attended,dayNotifiedAt,soonNotifiedAt,dayNoticeMinute,leadMinutes,title)
+                VALUES ('app-1','doc-1',20325,600,'',NULL,NULL,NULL,540,120,'Fictional lab')""")
+            close()
+        }
+        helper.runMigrationsAndValidate(name, 14, true, MIGRATION_13_14).use { db ->
+            db.query("SELECT visitNotice, visitNotifiedAt, title FROM Appointment WHERE id = 'app-1'").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+                assertEquals(true, cursor.isNull(1))
+                assertEquals("Fictional lab", cursor.getString(2))
+            }
+            db.query("SELECT appointmentSoundUri FROM Preferences WHERE id = 0").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals(true, cursor.isNull(0))
+            }
+        }
+    }
+
+    @Test fun migrate12To13AllowsVisitsWithoutDoctor() {
+        val name = "migration-12-13.db"
+        val doctor = "11111111-1111-1111-1111-111111111111"
+        helper.createDatabase(name, 12).apply {
+            execSQL("""INSERT INTO Doctor (id,name,specialty,clinic,phone,address,notes)
+                VALUES ('$doctor','Fictional','','','','','')""")
+            execSQL("""INSERT INTO Appointment
+                (id,doctorId,day,minute,notes,attended,dayNotifiedAt,soonNotifiedAt,dayNoticeMinute,leadMinutes)
+                VALUES ('old-1','$doctor',20325,600,'note',1,123,456,540,120)""")
+            close()
+        }
+        helper.runMigrationsAndValidate(name, 13, true, MIGRATION_12_13).use { db ->
+            db.query("""SELECT doctorId, notes, attended, dayNotifiedAt, soonNotifiedAt, dayNoticeMinute,
+                leadMinutes, title FROM Appointment WHERE id = 'old-1'""").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals(doctor, cursor.getString(0))
+                assertEquals("note", cursor.getString(1))
+                assertEquals(1, cursor.getInt(2))
+                assertEquals(123L, cursor.getLong(3))
+                assertEquals(456L, cursor.getLong(4))
+                assertEquals(540, cursor.getInt(5))
+                assertEquals(120, cursor.getInt(6))
+                assertEquals("", cursor.getString(7))
+            }
+            db.execSQL("""INSERT INTO Appointment
+                (id,doctorId,day,minute,notes,attended,dayNotifiedAt,soonNotifiedAt,dayNoticeMinute,leadMinutes,title)
+                VALUES ('free-1',NULL,20325,600,'',NULL,NULL,NULL,540,120,'Fictional lab')""")
+            db.query("SELECT COUNT(*) FROM Appointment WHERE doctorId IS NULL").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
             }
         }
     }

@@ -336,6 +336,8 @@
     <string name="repeat_unlimited">Без ограничения до полуночи</string>
     <string name="repeat_none">Без повторов</string>
     <string name="reminder_sound">Звук напоминания</string>
+    <string name="appointment_sound_setting">Звук для записей к врачам</string>
+    <string name="appointment_sound_default">По умолчанию</string>
     <string name="sound_unavailable">Звук недоступен</string>
     <string name="all_statuses">Все статусы</string>
     <string name="history_status">Статус события</string>
@@ -634,11 +636,13 @@
     </plurals>
     <string name="appointments_empty">Пока нет записей</string>
     <string name="appointments_empty_body">Запишите визит к врачу, и придёт напоминание за день и за 2 часа.</string>
-    <string name="appointments_need_doctor">Сначала добавьте врача: каждая запись относится к одному врачу.</string>
+    <string name="appointments_need_doctor">Добавьте врача или сохраните запись без него, указав название.</string>
     <string name="appointments_upcoming">Ближайшие</string>
     <string name="appointments_past">Прошедшие</string>
     <string name="appointment_when">Когда</string>
     <string name="appointment_doctor">Врач</string>
+    <string name="appointment_no_doctor">Без врача</string>
+    <string name="appointment_title_field">Название записи</string>
     <string name="appointment_choose_doctor">Выберите врача</string>
     <string name="appointment_date">Дата</string>
     <string name="appointment_time">Время</string>
@@ -657,12 +661,14 @@
     <string name="appointment_reminder_setting_help">За день и за 2 часа до визита.</string>
     <string name="appointment_channel">Напоминания о приёме</string>
     <string name="appointment_reminder_title">Приём у врача</string>
+    <string name="appointment_reminder_time_title">Время приёма</string>
     <string name="appointment_reminder_soon_title">Скоро приём у врача</string>
     <string name="appointment_reminder_today">Сегодня в %1$s</string>
     <string name="appointment_reminder_at">%1$s в %2$s</string>
     <string name="appointment_reminder_doctor">%1$s · %2$s</string>
     <string name="appointment_notice_day">Накануне</string>
     <string name="appointment_notice_lead">Перед приёмом</string>
+    <string name="appointment_notice_visit">В момент приёма</string>
     <string name="appointment_notice_off">Выключено</string>
     <string name="appointment_notice_clear">Не напоминать накануне</string>
     <string name="appointment_lead_minutes">За %1$d минут</string>

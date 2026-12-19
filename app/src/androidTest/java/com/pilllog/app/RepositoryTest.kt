@@ -735,6 +735,25 @@ class RepositoryTest {
         assertEquals(item.copy(expiryNotifiedOn = null), repo.dao.cabinetItem(item.id))
     }
 
+    @Test fun freeAppointmentsRoundTripThroughBackupWithoutADoctor() = runBlocking {
+        val free = Appointment(UUID.randomUUID().toString(), null, day.toEpochDay(), 600,
+            "Fictional note", title = "Fictional lab")
+        repo.saveAppointment(free)
+        assertEquals(free, repo.dao.appointment(free.id))
+        val snapshot = repo.snapshot()
+        assertEquals(free, snapshot.appointments.single())
+        val output = ByteArrayOutputStream()
+        Backup.write(snapshot, output, null)
+        assertEquals(snapshot, Backup.decode(output.toByteArray(), null))
+        val anonymous = snapshot.copy(appointments = listOf(free.copy(title = "")))
+        val bad = ByteArrayOutputStream().also { Backup.write(anonymous, it, null) }.toByteArray()
+        assertTrue(runCatching { Backup.decode(bad, null) }.isFailure)
+        repo.deleteAppointment(free.id)
+        assertNull(repo.dao.appointment(free.id))
+        repo.restore(snapshot)
+        assertEquals(free, repo.dao.appointment(free.id))
+    }
+
     @Test fun doctorsAndAppointmentsRoundTripThroughBackupAndDeleteTogether() = runBlocking {
         val doctor = Doctor(
             id = UUID.randomUUID().toString(),

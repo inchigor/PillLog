@@ -217,6 +217,9 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
     }
 
     suspend fun saveAppointment(value: Appointment, rearmNotices: Boolean = false) = database.withTransaction {
+        // A visit without a doctor and without a title could not be restored from a backup.
+        require(value.doctorId != null || value.title.isNotBlank())
+        require(value.title.length <= 80)
         // A reminder may mark the saved visit while its editor is still open; keep those marks
         // unless the editor changed the time or the notice settings and wants them re-armed.
         val current = dao.appointment(value.id)

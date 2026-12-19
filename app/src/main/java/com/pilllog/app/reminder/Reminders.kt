@@ -73,10 +73,7 @@ class Reminders(
     private val sound = ReminderSound(context, notifications)
     private val courseAlerts = CourseEndAlerts(context, repo, now)
     private val cabinetAlerts = CabinetExpiryAlerts(context, repo, now)
-    // Reuses the reminder channels, so the sound and vibration settings apply to visits too.
-    private val appointmentAlerts = AppointmentAlerts(context, repo, now) { prefs ->
-        ensureChannel(mode(prefs, null), prefs)
-    }
+    private val appointmentAlerts = AppointmentAlerts(context, repo, now)
     private val nextAlarm = MutableStateFlow<Long?>(null)
     val nextScheduled = nextAlarm.asStateFlow()
 

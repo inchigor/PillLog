@@ -226,6 +226,7 @@ data class Preferences(
     @ColumnInfo(defaultValue = "0") val courseEndAlerts: Boolean = false,
     @ColumnInfo(defaultValue = "1") val cabinetExpiryAlerts: Boolean = true,
     @ColumnInfo(defaultValue = "1") val appointmentAlerts: Boolean = true,
+    val appointmentSoundUri: String? = null,
 )
 
 @Entity
@@ -285,7 +286,7 @@ data class Doctor(
 )
 data class Appointment(
     @PrimaryKey val id: String,
-    val doctorId: String,
+    val doctorId: String?,
     val day: Long,
     val minute: Int,
     val notes: String = "",
@@ -296,6 +297,11 @@ data class Appointment(
     val dayNoticeMinute: Int? = 540,
     /** Minutes before the visit for the second notice, 0 when it is off. */
     val leadMinutes: Int = 120,
+    /** What the visit is, for entries that are not tied to a saved doctor. */
+    val title: String = "",
+    /** Whether the visit itself is announced when its time comes. */
+    @ColumnInfo(defaultValue = "1") val visitNotice: Boolean = true,
+    val visitNotifiedAt: Long? = null,
 ) {
     val dateTime get() = LocalDate.ofEpochDay(day).atTime(LocalTime.ofSecondOfDay(minute * 60L))
     fun timestamp(zone: ZoneId = ZoneId.systemDefault()) = dateTime.atZone(zone).toInstant().toEpochMilli()
