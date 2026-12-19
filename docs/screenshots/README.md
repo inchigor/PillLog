@@ -4,9 +4,9 @@
 
 All data is fictional. Screenshots were captured on an emulator.
 
-PillLog 1.4.0 has two visual styles: **Quiet Forest** (the default forest
+PillLog 1.5.0 has two visual styles: **Quiet Forest** (the default forest
 look) and **Leaf** (warm paper tones, serif headings, thin rules and small
-radii). Both are switchable in settings. The sets below are from 1.4.0.
+radii). Both are switchable in settings. The sets below are from 1.5.0.
 
 ## Quiet Forest
 
@@ -26,6 +26,10 @@ radii). Both are switchable in settings. The sets below are from 1.4.0.
 | --- | --- | --- |
 | <img src="forest-cabinet-light.png" alt="Cabinet, Quiet Forest" width="220"> | <img src="forest-settings-light.png" alt="Settings, Quiet Forest, light" width="220"> | <img src="forest-settings-dark.png" alt="Settings, Quiet Forest, dark" width="220"> |
 
+| Doctors: appointments | Doctors | Appointment editor | Doctor editor |
+| --- | --- | --- | --- |
+| <img src="forest-appointments-light.png" alt="Doctor appointments, Quiet Forest" width="220"> | <img src="forest-doctors-light.png" alt="Doctors list, Quiet Forest" width="220"> | <img src="forest-appointment-editor-light.png" alt="Appointment editor, Quiet Forest" width="220"> | <img src="forest-doctor-editor-light.png" alt="Doctor editor, Quiet Forest" width="220"> |
+
 ## Leaf
 
 | Today · light | Today · dark |
@@ -40,9 +44,13 @@ radii). Both are switchable in settings. The sets below are from 1.4.0.
 | --- | --- |
 | <img src="leaf-medications-light.png" alt="Medications, Leaf, light" width="220"> | <img src="leaf-medications-dark.png" alt="Medications, Leaf, dark" width="220"> |
 
-| Cabinet · dark | Settings · dark |
-| --- | --- |
-| <img src="leaf-cabinet-dark.png" alt="Cabinet, Leaf, dark" width="220"> | <img src="leaf-settings-dark.png" alt="Settings, Leaf, dark" width="220"> |
+| Cabinet · light | Cabinet · dark | Settings · dark |
+| --- | --- | --- |
+| <img src="leaf-cabinet-light.png" alt="Cabinet, Leaf, light" width="220"> | <img src="leaf-cabinet-dark.png" alt="Cabinet, Leaf, dark" width="220"> | <img src="leaf-settings-dark.png" alt="Settings, Leaf, dark" width="220"> |
+
+| Doctors: appointments | Doctors | Appointment editor | Doctor editor |
+| --- | --- | --- | --- |
+| <img src="leaf-appointments-light.png" alt="Doctor appointments, Leaf" width="220"> | <img src="leaf-doctors-light.png" alt="Doctors list, Leaf" width="220"> | <img src="leaf-appointment-editor-light.png" alt="Appointment editor, Leaf" width="220"> | <img src="leaf-doctor-editor-light.png" alt="Doctor editor, Leaf" width="220"> |
 
 ## Feature details
 
