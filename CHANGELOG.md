@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.1 · 2026-12-21
+
+- Keep backups restorable: the cabinet editor, repository and backup validator share the same field limits; manual and scheduled exports validate the snapshot before writing; existing oversized cabinet items are flagged for editing instead of being truncated silently.
+- Keep fractional cabinet quantities exact while typing, including intermediate separators such as `1.` and `1,`.
+- Make visit reminders reliable: keep the three delivery timestamps independent when one notice changes or the visit moves, cancel stale cards, re-arm a future card after a backward clock change, and request notification access when saving a visit with reminders enabled or show a warning with a settings shortcut.
+- Persist Silent and Default appointment sounds separately.
+- Preserve the visit draft after adding the first doctor and require an explicit doctor or No doctor choice once doctors exist.
+- Normalize legacy temporary pauses atomically during restore, update active course-end cards when lock-screen privacy changes, show doctors and visits in restore summaries and documentation, and fix the Leaf Add appointment label and daylight-saving visit status.
+- Refresh the duplicated doctor-directory screenshots and document 12 shapes.
+
 ## 1.5.0 · 2026-12-19
 
 - Add a Doctors section: a directory of doctors with specialty, clinic, phone, address and note, and visits planned with a doctor, date, time and note. Upcoming and past visits are listed separately.
@@ -10,17 +20,6 @@
 - Add a scoop form for protein and creatine, with a measuring-scoop icon and plural units.
 - New launcher icon: a pine in a pill.
 - No internet access, as usual: everything stays on the device.
-
-### Русский
-
-- Новый раздел «Врачи»: справочник врачей со специальностью, клиникой, телефоном, адресом и заметкой, а также записи к ним с датой, временем и заметкой. Ближайшие и прошедшие визиты показаны отдельно.
-- Запись можно создать, не сохраняя врача: выбрать «Без врача» и дать записи название - для анализов, прививок и разовых визитов.
-- Напоминания о приёме: накануне в выбранное время, за выбранный интервал до приёма и в сам момент приёма; каждое из трёх можно отключить для отдельной записи.
-- После приёма можно отметить «Состоялся» или «Не состоялся», прошедшие записи остаются в истории.
-- Для напоминаний о приёме можно выбрать отдельный звук уведомления; действуют настройки звука, вибрации и приватности.
-- Добавлена форма «Скуп» для протеина и креатина: своя иконка мерной ложки и единицы с правильными склонениями.
-- Новая иконка приложения: сосна в капсуле.
-- Как обычно, без доступа в интернет: всё остаётся на устройстве.
 
 ## 1.4.0 · 2026-12-15
 
@@ -34,29 +33,11 @@
 - Pick a colour for a cabinet item, say "about" for the coverage of drops and sprays, and use short unit labels so stock lines do not wrap.
 - Bring the home widget to the Leaf style.
 
-### Русский
-
-- Добавлено оформление «Лист» рядом с «Тихим лесом»: тёплые бумажные тона, антиква в заголовках, тонкие линии и малые радиусы, переключается в настройках.
-- «Лист» сохраняет крупные подписи и элементы и следует системному размеру шрифта до 200% - комфортно при слабом зрении. Оба оформления поддерживают режимы повышенного контраста и мягкий.
-- Метки статусов различаются не только цветом, но и формой - понятны при дальтонизме; для палитры «Листа» добавлен отдельный тест контраста.
-- Архив объединён с аптечкой: завершённые лекарства хранят историю, показывают последний приём и возвращаются в приём одним нажатием.
-- «Сегодня» упрощён: в карточке только лекарство, время, количество и действие; принятые уходят вниз, мельче, под заголовок «Принято сегодня».
-- Приёмы с одинаковым временем сгруппированы, «Отметить все» действует на свою группу.
-- Показывается полная календарная неделя, начало недели - понедельник или воскресенье.
-- Можно выбрать цвет записи аптечки, для капель и спреев прогноз запаса - «примерно», короткие единицы больше не ломают строку.
-- Виджет приведён к оформлению «Лист».
-
 ## 1.3.1 · 2026-12-14
 
 - Compact the intake cards and align the calendar and navigation type with the design.
 - Soften the shading of the medicine icons.
 - Choose a colour for a cabinet item in its editor; the colour is kept when the item becomes a medication.
-
-### Русский
-
-- Карточки приёма стали компактнее, типографика календаря и навигации приведена к дизайну.
-- Мягче объём и блики иконок лекарств.
-- В редакторе аптечки можно выбрать цвет записи, он сохраняется при переносе в лекарства.
 
 ## 1.3.0 · 2026-12-14
 
@@ -69,17 +50,6 @@
 - Differentiate status marks by shape as well as colour, including on the selected calendar day, and check the palette against a deuteranopia simulation.
 - Bring the widget to the same palette, including the high-contrast and soft modes, and match its progress segments to the number of intakes.
 
-### Русский
-
-- Все экраны переведены на дизайн «Тихий лес»: шапка с пейзажем на всю ширину, сегментированный прогресс дня, компактная навигация, единые карточки и типографика.
-- Добавлен домашний виджет в компактном и списочном размерах: прогресс дня, ближайший приём, подтверждение и отмена с домашнего экрана, со своими настройками оформления.
-- При максимальном системном шрифте в карточках приёма сохраняются иконка лекарства и подписанное действие, исправлены переносы на основных экранах.
-- Добавлен снег на весь экран: при встряхивании метель закручивается как в снежном шаре, снег собирается у краёв и медленно оседает, есть тактильная отдача. Сезонный снег также включает зимнюю палитру пейзажа.
-- В настройках появились режимы читаемости, жирный текст, чёткие границы и переключатель движения.
-- Остаток показывается с явной подписью «Остаток», статусы календаря на выбранной дате снова различаются, исправлено количество по умолчанию для внепланового приёма.
-- Метки статусов различаются не только цветом, но и формой, в том числе на выбранной дате, палитра проверена симуляцией дейтеранопии.
-- Виджет оформлен в той же палитре, включая режимы высокого контраста и мягкий, а сегменты прогресса соответствуют числу приёмов.
-
 ## 1.2.0 · 2026-12-09
 
 - Add a home cabinet for medicines you keep at home but are not taking right now, with name, form, quantity, an optional expiry date, and a note. Cabinet items do not create schedules and do not appear on Today.
@@ -87,14 +57,6 @@
 - Add an "Add to medications" action that creates an active medication from a cabinet item and moves its quantity into stock.
 - Add "Star on GitHub" and "Support development" links to the About screen.
 - Update the Room schema to version 10 and include the home cabinet in backups. Backups created by 1.2.0 are not backwards compatible with 1.1.0; 1.2.0 restores backups made by 1.1.0 and earlier.
-
-### Русский
-
-- Добавлена домашняя аптечка для лекарств, которые есть дома, но сейчас не принимаются: название, форма, количество, необязательный срок годности и заметка. Записи аптечки не создают расписаний и не попадают в «Сегодня».
-- Для аптечки показываются статусы срока годности, а если срок истекает в течение 30 дней, приходит тихое уведомление не чаще раза в неделю. Уведомление отключается в настройках напоминаний.
-- Добавлено действие «Добавить в лекарства»: из записи аптечки создаётся активное лекарство, а количество переносится в запас.
-- В экран «О приложении» добавлены ссылки «Поставить звезду на GitHub» и «Поддержать разработку».
-- Схема Room обновлена до версии 10, домашняя аптечка включена в резервные копии. Копии, созданные в 1.2.0, несовместимы с 1.1.0; 1.2.0 восстанавливает копии, созданные в 1.1.0 и более ранних версиях.
 
 ## 1.1.0 · 2026-12-05
 
@@ -106,27 +68,11 @@
 - Improve stock coverage estimates for interval schedules and per-time quantities.
 - Update the Room schema to version 9 and extend the backup model. Backups created by 1.1.0 are not backwards compatible with 1.0.x; 1.1.0 can restore backups made by 1.0.x.
 
-### Русский
-
-- Добавлена запись внепланового приёма, не связанная с расписанием и не создающая напоминание.
-- Добавлены гибкие расписания: по дням недели или каждые N дней, отдельное количество для каждого времени и режим без расписания.
-- Добавлена временная пауза напоминаний до выбранной даты. Плановые приёмы, история и остатки сохраняются, приёмы можно подтверждать вручную.
-- Добавлена блокировка приложения по биометрии или блокировке устройства. PillLog снова блокируется через 30 секунд в фоне; сама база данных не шифруется.
-- Добавлено необязательное уведомление о последнем дне курса.
-- Улучшен расчёт обеспеченности запасом для расписаний с интервалом и разным количеством по времени.
-- Схема Room обновлена до версии 9, модель резервной копии расширена. Копии, созданные в 1.1.0, несовместимы с 1.0.x; 1.1.0 восстанавливает копии, созданные в 1.0.x.
-
 ## 1.0.5 · 2026-12-01
 
 - Fix sequential reminder sound playback, including background playback on Android 17.
 - Clear outstanding reminders when archiving a medication.
 - Allow permanent deletion of a medication and its related records after confirmation.
-
-### Русский
-
-- Исправлено последовательное воспроизведение звука напоминаний, в том числе в фоне на Android 17.
-- При архивировании лекарства отменяются предстоящие напоминания.
-- Добавлено полное удаление лекарства и связанных записей после подтверждения.
 
 ## 1.0.4 · 2026-11-30
 
