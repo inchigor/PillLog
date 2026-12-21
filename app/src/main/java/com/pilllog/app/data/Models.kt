@@ -304,8 +304,16 @@ data class Appointment(
     val visitNotifiedAt: Long? = null,
 ) {
     val dateTime get() = LocalDate.ofEpochDay(day).atTime(LocalTime.ofSecondOfDay(minute * 60L))
-    fun timestamp(zone: ZoneId = ZoneId.systemDefault()) = dateTime.atZone(zone).toInstant().toEpochMilli()
+    fun timestamp(zone: ZoneId = ZoneId.systemDefault()) = appointmentTimestamp(day, minute, zone)
+    /** Clears every delivery mark when the schedule becomes due again. */
+    fun withClearedNotices() = copy(dayNotifiedAt = null, soonNotifiedAt = null, visitNotifiedAt = null)
 }
+
+internal fun appointmentTimestamp(day: Long, minute: Int, zone: ZoneId = ZoneId.systemDefault()): Long =
+    LocalDate.ofEpochDay(day).atTime(LocalTime.ofSecondOfDay(minute * 60L))
+        .atZone(zone).toInstant().toEpochMilli()
+
+enum class AppointmentNotice { DAY, LEAD, VISIT }
 
 data class DayEntry(val event: Event, val mark: EventMark?, val medication: Medication?)
 data class NextReminder(val entry: DayEntry, val at: Long)
@@ -316,6 +324,11 @@ fun localDateTime(epochMillis: Long): LocalDateTime =
     Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).toLocalDateTime()
 
 const val MAX_QUANTITY = 999_999_999_999_999L
+private val QUANTITY_INPUT = Regex("[0-9]{0,9}([.,][0-9]{0,6})?")
+
+/** Keeps intermediate fractional input such as "1." or "1," while editing. */
+fun validQuantityInput(text: String): Boolean = text.isEmpty() || text.matches(QUANTITY_INPUT)
+
 fun parseQuantity(text: String): Long? {
     val cleaned = text.trim().replace(',', '.')
     if (!cleaned.matches(Regex("[0-9]{1,9}(\\.[0-9]{1,6})?"))) return null

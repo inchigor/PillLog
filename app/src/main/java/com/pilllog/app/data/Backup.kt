@@ -10,7 +10,6 @@ import java.io.OutputStream
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.LocalDate
-import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
@@ -46,9 +45,9 @@ object Backup {
     private const val ITERATIONS = 310_000
     private val json = Json { encodeDefaults = true }
     private val random = SecureRandom()
-    private val firstDay = LocalDate.of(1900, 1, 1).toEpochDay()
-    private val lastDay = LocalDate.of(9999, 12, 31).toEpochDay()
-    private val timestamps = -2_209_075_200_000L..253_402_300_799_999L
+    private val firstDay = RECORD_FIRST_DAY
+    private val lastDay = RECORD_LAST_DAY
+    private val timestamps = RECORD_TIMESTAMPS
 
     suspend fun write(data: BackupData, output: OutputStream, password: String?) = withContext(Dispatchers.IO) {
         val plain = json.encodeToString(data).encodeToByteArray()
@@ -121,21 +120,21 @@ object Backup {
     private fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
     private fun encode(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
     private fun decodeText(text: String): ByteArray = Base64.decode(text, Base64.NO_WRAP)
-    private fun uuid(id: String) = UUID.fromString(id).toString() == id
+    private fun uuid(id: String) = validRecordUuid(id)
 
     private fun identity(name: String, color: Int) {
-        require(name.isNotBlank() && name.length <= 80 && color in 0 until MEDICATION_COLOR_COUNT)
+        require(name.isNotBlank() && name.length <= MAX_NAME_LENGTH && color in 0 until MEDICATION_COLOR_COUNT)
     }
 
     private fun prescription(dosage: String, quantity: Long) {
-        require(dosage.length <= 120 && quantity in 1..MAX_QUANTITY)
+        require(dosage.length <= MAX_DOSAGE_LENGTH && quantity in 1..MAX_QUANTITY)
     }
 
-    private fun validate(data: BackupData) {
+    fun validate(data: BackupData) {
         val meds = data.medications.associateBy { it.id }
         require(meds.size == data.medications.size)
         meds.values.forEach {
-            require(uuid(it.id) && it.notes.length <= 2000)
+            require(uuid(it.id) && it.notes.length <= MAX_NOTES_LENGTH)
             identity(it.name, it.color)
             require(it.sortOrder == null || it.sortOrder >= 0)
             require(it.lastPackageSize == null || it.lastPackageSize in PACKAGE_SIZES)
@@ -207,28 +206,16 @@ object Backup {
             }
         }
         require(data.cabinet.map { it.id }.toSet().size == data.cabinet.size)
-        data.cabinet.forEach {
-            require(uuid(it.id) && it.notes.length <= 2000 && it.dosage.length <= 120)
-            identity(it.name, it.color)
-            require(it.quantity in 0..MAX_QUANTITY)
-            require(it.expiresOn == null || it.expiresOn in firstDay..lastDay)
-            require(it.createdAt in timestamps)
-            require(it.expiryNotifiedOn == null || it.expiryNotifiedOn in firstDay..lastDay)
-            require(it.sortOrder == null || it.sortOrder >= 0)
-        }
+        data.cabinet.forEach { require(validCabinetItem(it)) }
 
         require(data.doctors.map { it.id }.toSet().size == data.doctors.size)
-        data.doctors.forEach {
-            require(uuid(it.id) && it.name.isNotBlank() && it.name.length <= 80)
-            require(it.specialty.length <= 120 && it.clinic.length <= 120 && it.address.length <= 200 &&
-                it.phone.length <= 40 && it.notes.length <= 2000)
-        }
+        data.doctors.forEach { require(validDoctorItem(it)) }
         val doctorIds = data.doctors.map { it.id }.toSet()
         require(data.appointments.map { it.id }.toSet().size == data.appointments.size)
         data.appointments.forEach {
             require(uuid(it.id) && (it.doctorId == null || it.doctorId in doctorIds))
-            require(it.day in firstDay..lastDay && it.minute in 0..1439 && it.notes.length <= 2000)
-            require(it.title.length <= 80 && (it.doctorId != null || it.title.isNotBlank()))
+            require(it.day in firstDay..lastDay && it.minute in 0..1439 && it.notes.length <= MAX_NOTES_LENGTH)
+            require(it.title.length <= MAX_TITLE_LENGTH && (it.doctorId != null || it.title.isNotBlank()))
             require(it.dayNotifiedAt == null || it.dayNotifiedAt in timestamps)
             require(it.soonNotifiedAt == null || it.soonNotifiedAt in timestamps)
             require(it.visitNotifiedAt == null || it.visitNotifiedAt in timestamps)
@@ -237,7 +224,7 @@ object Backup {
         }
 
         val prefs = data.preferences
-        require(prefs.id == 0 && prefs.repeats in REPEAT_COUNTS && prefs.repeatMinutes in 5..60 && prefs.snoozeMinutes in 5..60 && validReminderSound(prefs.reminderSoundUri) && validReminderSound(prefs.appointmentSoundUri) && prefs.soundPlays in SOUND_PLAY_COUNTS)
+        require(prefs.id == 0 && prefs.repeats in REPEAT_COUNTS && prefs.repeatMinutes in 5..60 && prefs.snoozeMinutes in 5..60 && validReminderSound(prefs.reminderSoundUri) && validAppointmentSound(prefs.appointmentSoundUri) && prefs.soundPlays in SOUND_PLAY_COUNTS)
     }
 
     private fun validEventId(id: String?, med: String): Boolean {

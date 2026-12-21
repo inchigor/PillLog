@@ -118,4 +118,38 @@ class CourseEndAlertsTest {
         assertTrue(bigText.contains(context.getString(R.string.course_end_text)))
         notifications.cancel(med.id, 32)
     }
+
+    @Test fun privacyChangeReconcilesExistingCourseEndCardAndDisablingCancelsIt() = runBlocking {
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        assumeTrue("Grant POST_NOTIFICATIONS before running this test", notifications.areNotificationsEnabled())
+        val med = Medication(UUID.randomUUID().toString(), "Fictional private course", Form.TABLET, 5)
+        val plan = Schedule("", med.id, med.name, med.form, med.color, "",
+            125_000, day.toEpochDay(), day.toEpochDay(), 127, listOf(480), 0)
+        repo.saveMedication(med, plan)
+        repo.updatePreferences { it.copy(courseEndAlerts = true, privateNotifications = false) }
+        clock = day.atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        alerts.refresh()
+        suspend fun card(): android.service.notification.StatusBarNotification = withTimeout(3_000) {
+            while (true) {
+                val current = notifications.activeNotifications.firstOrNull { it.id == 32 && it.tag == med.id }
+                if (current != null) return@withTimeout current
+                delay(25)
+            }
+            error("Unreachable")
+        }
+        val publicCard = card()
+        assertEquals(med.name, publicCard.notification.extras.getCharSequence("android.text")?.toString())
+
+        repo.updatePreferences { it.copy(privateNotifications = true) }
+        alerts.refresh()
+        val privateCard = card()
+        assertEquals(context.getString(R.string.course_end_text),
+            privateCard.notification.extras.getCharSequence("android.text")?.toString())
+        assertFalse(privateCard.notification.extras.getCharSequence("android.bigText")?.toString().orEmpty().contains(med.name))
+        assertTrue(privateCard.notification.visibility == android.app.Notification.VISIBILITY_PRIVATE)
+
+        repo.updatePreferences { it.copy(courseEndAlerts = false) }
+        alerts.refresh()
+        assertTrue(notifications.activeNotifications.none { it.id == 32 && it.tag == med.id })
+    }
 }

@@ -144,6 +144,7 @@
     <string name="schedule_finished">Schedule ended</string>
     <string name="review_history">View history</string>
     <string name="name_required">Enter a name (up to 80 characters).</string>
+    <string name="field_too_long">Too long. Maximum: %1$d characters.</string>
     <string name="invalid_quantity">Enter a valid quantity.</string>
     <string name="invalid_schedule">Choose at least one day and time.</string>
     <string name="invalid_range">The end date must be on or after the start date.</string>
@@ -170,6 +171,9 @@
     <string name="test_notification">Test notification</string>
     <string name="test_notification_body">PillLog can display notifications on this device.</string>
     <string name="test_sent">Test notification sent</string>
+    <string name="reminder_permission_title">Notifications are blocked</string>
+    <string name="reminder_permission_body_visit">The visit was saved, but Android notifications are blocked, so its reminders cannot appear. Allow notifications to receive visit reminders.</string>
+    <string name="open_notification_settings">Open notification settings</string>
     <string name="test_blocked">Android is blocking this notification.</string>
     <string name="private_reminder">You have a scheduled reminder.</string>
     <string name="android_delivery">Android permissions</string>
@@ -190,7 +194,7 @@
     <string name="alert_vibration">Vibration only</string>
     <string name="alert_silent">Silent</string>
     <string name="backup">Backup</string>
-    <string name="backup_summary">Export or restore medications, history, stock, doctors, and preferences.</string>
+    <string name="backup_summary">Export or restore medications, history, stock, home cabinet, doctors, visits, and preferences.</string>
     <string name="backup_privacy">The file contains private health data. Choose a storage location you trust.</string>
     <string name="backup_export">Export backup</string>
     <string name="backup_import">Restore backup</string>
@@ -202,7 +206,8 @@
     <string name="backup_unlock">Unlock backup</string>
     <string name="backup_check">Verify</string>
     <string name="backup_validated">Backup verified</string>
-    <string name="backup_replace">Restoring replaces the current data on this device. Medications: %1$d. Recorded marks: %2$d.</string>
+    <string name="backup_replace">Restoring replaces the current data on this device. Medications: %1$d. Recorded marks: %2$d. Doctors: %3$d. Appointments: %4$d.</string>
+    <string name="backup_invalid_data">Backup not created: some records exceed allowed limits. Open the cabinet and shorten the highlighted items first.</string>
     <string name="backup_restored">Backup restored</string>
     <string name="backup_exported">Backup exported</string>
     <string name="backup_invalid">This backup is damaged or uses an unsupported format.</string>
@@ -326,6 +331,7 @@
     <string name="reminder_sound">Reminder sound</string>
     <string name="appointment_sound_setting">Appointment sound</string>
     <string name="appointment_sound_default">Default</string>
+    <string name="appointment_sound_silent">Silent</string>
     <string name="sound_unavailable">Sound unavailable</string>
     <string name="all_statuses">All statuses</string>
     <string name="history_status">Event status</string>
@@ -380,6 +386,7 @@
     <string name="background_no_restriction">No app restriction reported</string>
     <string name="channel_status">Current default channel</string>
     <string name="channel_importance">Channel importance</string>
+    <string name="appointment_channel_status">Appointment notification channel</string>
     <string name="importance_min">Minimal</string>
     <string name="importance_low">Low</string>
     <string name="importance_default">Default</string>
@@ -572,6 +579,8 @@
     </plurals>
     <string name="cabinet_expires_on">Expires %1$s</string>
     <string name="cabinet_notes">Note</string>
+    <string name="cabinet_needs_edit">Needs editing: shorten a field to fit the backup limits.</string>
+    <string name="cabinet_promote_notes_too_long">Dosage and note together exceed %1$d characters. Shorten them to add this item to medications.</string>
     <string name="cabinet_saved">Cabinet item saved</string>
     <string name="cabinet_deleted">Cabinet item deleted</string>
     <string name="cabinet_delete_title">Delete cabinet item?</string>
@@ -613,7 +622,7 @@
         <item quantity="other">%d appointments</item>
     </plurals>
     <string name="appointments_empty">No appointments yet</string>
-    <string name="appointments_empty_body">Plan a visit and get a reminder the day before and 2 hours ahead.</string>
+    <string name="appointments_empty_body">Plan a visit and choose reminders: the day before, ahead of time, or at the visit time.</string>
     <string name="appointments_need_doctor">Add a doctor, or save the visit without one by giving it a title.</string>
     <string name="appointments_upcoming">Upcoming</string>
     <string name="appointments_past">Past</string>
@@ -622,6 +631,7 @@
     <string name="appointment_no_doctor">No doctor</string>
     <string name="appointment_title_field">Appointment title</string>
     <string name="appointment_choose_doctor">Choose a doctor</string>
+    <string name="appointment_choose_doctor_help">Choose a doctor or No doctor to save this visit.</string>
     <string name="appointment_date">Date</string>
     <string name="appointment_time">Time</string>
     <string name="appointment_mark">Status</string>
@@ -636,7 +646,7 @@
     <string name="appointment_delete_title">Delete appointment?</string>
     <string name="appointment_delete_body">The appointment will be removed from the list.</string>
     <string name="appointment_reminder_setting">Appointment reminders</string>
-    <string name="appointment_reminder_setting_help">A day and 2 hours before a visit.</string>
+    <string name="appointment_reminder_setting_help">Visit reminders can be set for the day before at your chosen time, ahead of the visit, and at the visit time.</string>
     <string name="appointment_channel">Appointment reminders</string>
     <string name="appointment_reminder_title">Doctor appointment</string>
     <string name="appointment_reminder_time_title">Appointment time</string>

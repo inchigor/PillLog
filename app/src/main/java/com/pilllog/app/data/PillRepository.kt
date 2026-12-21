@@ -129,6 +129,10 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
     }
 
     suspend fun normalizeLegacyTemporaryPauses() = database.withTransaction {
+        normalizeLegacyTemporaryPausesInTransaction()
+    }
+
+    private suspend fun normalizeLegacyTemporaryPausesInTransaction() {
         val today = localDateTime(now()).toLocalDate().toEpochDay()
         val cutover = localDateTime(now()).wallMinute() + 1
         dao.medications().forEach { med ->
@@ -136,12 +140,15 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
             val open = dao.currentSchedule(med.id) ?: return@forEach
             val resumeDay = Math.floorDiv(open.effectiveFrom, 1440L)
             if (resumeDay <= today) return@forEach
-            dao.closeSchedule(open.id, open.effectiveFrom)
-            dao.insertSchedules(listOf(open.copy(
-                id = UUID.randomUUID().toString(),
-                effectiveFrom = cutover,
-                effectiveUntil = null,
-            )))
+            // Keep the legacy revision in place so the chronological history stays valid.
+            // Starting after the previous revision avoids overlap when legacy data closed
+            // the previous plan at or near the resume point.
+            val previousEnd = dao.schedules()
+                .filter { it.medicationId == med.id && it.id != open.id }
+                .mapNotNull { it.effectiveUntil }
+                .maxOrNull()
+            val start = if (previousEnd == null) cutover else maxOf(cutover, previousEnd)
+            dao.updateSchedule(open.copy(effectiveFrom = start, effectiveUntil = null))
             dao.saveMedication(med.copy(pauseUntilDay = resumeDay - 1))
             dao.deleteDeliveriesForMedication(med.id)
         }
@@ -199,6 +206,7 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
     }
 
     suspend fun saveCabinetItem(value: CabinetItem) = database.withTransaction {
+        require(validCabinetItem(value)) { "Invalid cabinet item" }
         dao.saveCabinetItem(value)
     }
 
@@ -207,6 +215,7 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
     }
 
     suspend fun saveDoctor(value: Doctor) = database.withTransaction {
+        require(validDoctorItem(value)) { "Invalid doctor" }
         dao.saveDoctor(value)
     }
 
@@ -218,16 +227,32 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
 
     suspend fun saveAppointment(value: Appointment, rearmNotices: Boolean = false) = database.withTransaction {
         // A visit without a doctor and without a title could not be restored from a backup.
+        require(validRecordUuid(value.id))
         require(value.doctorId != null || value.title.isNotBlank())
-        require(value.title.length <= 80)
-        // A reminder may mark the saved visit while its editor is still open; keep those marks
-        // unless the editor changed the time or the notice settings and wants them re-armed.
+        require(value.title.length <= MAX_TITLE_LENGTH && value.notes.length <= MAX_NOTES_LENGTH)
+        require(value.minute in 0..1439 && value.dayNoticeMinute?.let { it in 0..1439 } != false)
+        require(value.leadMinutes in APPOINTMENT_LEAD_MINUTES)
+        // Marks are written by reminders while an editor may still hold an earlier copy.
+        // Keep the database stamps unless the visit moved or that particular notice changed.
         val current = dao.appointment(value.id)
-        dao.saveAppointment(if (!rearmNotices && current != null &&
-            current.day == value.day && current.minute == value.minute
-        ) value.copy(dayNotifiedAt = value.dayNotifiedAt ?: current.dayNotifiedAt,
-            soonNotifiedAt = value.soonNotifiedAt ?: current.soonNotifiedAt)
-        else value)
+        if (current == null) {
+            dao.saveAppointment(value)
+            return@withTransaction
+        }
+        val moved = current.day != value.day || current.minute != value.minute
+        val reset = when {
+            rearmNotices || moved -> AppointmentNotice.entries.toSet()
+            else -> buildSet {
+                if (current.dayNoticeMinute != value.dayNoticeMinute) add(AppointmentNotice.DAY)
+                if (current.leadMinutes != value.leadMinutes) add(AppointmentNotice.LEAD)
+                if (current.visitNotice != value.visitNotice) add(AppointmentNotice.VISIT)
+            }
+        }
+        dao.saveAppointment(value.copy(
+            dayNotifiedAt = if (AppointmentNotice.DAY in reset) null else current.dayNotifiedAt,
+            soonNotifiedAt = if (AppointmentNotice.LEAD in reset) null else current.soonNotifiedAt,
+            visitNotifiedAt = if (AppointmentNotice.VISIT in reset) null else current.visitNotifiedAt,
+        ))
     }
 
     suspend fun deleteAppointment(id: String) = database.withTransaction {
@@ -405,20 +430,22 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
         }
     }
 
-    suspend fun snapshot() = database.withTransaction {
-        BackupData(
-            medications = dao.medications().map { it.copy(lowStockNotified = false) },
-            schedules = dao.schedules(),
-            marks = dao.marks(),
-            stock = dao.stock(),
-            preferences = dao.preferences() ?: Preferences(),
-            cabinet = dao.cabinetItems().map { it.copy(expiryNotifiedOn = null) },
-            doctors = dao.doctors(),
-            appointments = dao.appointments().map { it.copy(dayNotifiedAt = null, soonNotifiedAt = null) },
-        )
-    }
+    private suspend fun buildSnapshot() = BackupData(
+        medications = dao.medications().map { it.copy(lowStockNotified = false) },
+        schedules = dao.schedules(),
+        marks = dao.marks(),
+        stock = dao.stock(),
+        preferences = dao.preferences() ?: Preferences(),
+        cabinet = dao.cabinetItems().map { it.copy(expiryNotifiedOn = null) },
+        doctors = dao.doctors(),
+        // Every delivery timestamp is re-armed after export or restore.
+        appointments = dao.appointments().map { it.withClearedNotices() },
+    )
+
+    suspend fun snapshot() = database.withTransaction { buildSnapshot() }
 
     suspend fun restore(data: BackupData) {
+        Backup.validate(data)
         database.withTransaction {
             dao.clearDeliveries()
             dao.clearCourseNotices()
@@ -436,9 +463,10 @@ class PillRepository(val database: PillDatabase, private val now: () -> Long = S
             dao.insertCabinet(data.cabinet)
             dao.insertDoctors(data.doctors)
             // Notices are re-armed after a restore instead of trusting marks from another device.
-            dao.insertAppointments(data.appointments.map { it.copy(dayNotifiedAt = null, soonNotifiedAt = null) })
+            dao.insertAppointments(data.appointments.map { it.withClearedNotices() })
             dao.savePreferences(data.preferences)
+            normalizeLegacyTemporaryPausesInTransaction()
+            Backup.validate(buildSnapshot())
         }
-        normalizeLegacyTemporaryPauses()
     }
 }

@@ -20,6 +20,7 @@ fun ReminderDiagnostics(prefs: Preferences, ui: UiActions) {
     var access by remember { mutableStateOf<ReminderAccess?>(null) }
     var importance by remember { mutableIntStateOf(NotificationManager.IMPORTANCE_UNSPECIFIED) }
     var channelEnabled by remember { mutableStateOf(false) }
+    var appointmentChannelEnabled by remember { mutableStateOf(false) }
     var sound by remember { mutableStateOf("") }
     val next by reminders.nextScheduled.collectAsStateWithLifecycle()
     fun update() {
@@ -27,6 +28,7 @@ fun ReminderDiagnostics(prefs: Preferences, ui: UiActions) {
         val channel = reminders.globalChannel(prefs)
         importance = channel.importance
         channelEnabled = reminders.isChannelEnabled(channel)
+        appointmentChannelEnabled = reminders.appointmentChannelAvailable(prefs)
         sound = reminders.soundTitle(channel)
     }
     LifecycleResumeEffect(prefs) {
@@ -54,6 +56,8 @@ fun ReminderDiagnostics(prefs: Preferences, ui: UiActions) {
                     NotificationManager.IMPORTANCE_HIGH, NotificationManager.IMPORTANCE_MAX -> R.string.importance_high
                     else -> R.string.backup_never
                 }))
+                RowDivider()
+                DiagnosticValue(R.string.appointment_channel_status, permissionLabel(appointmentChannelEnabled))
                 RowDivider()
                 DiagnosticValue(R.string.reminder_sound, sound)
                 RowDivider()

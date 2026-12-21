@@ -105,6 +105,7 @@ class LocalBackups(private val app: PillLogApplication) {
             val instant = System.currentTimeMillis()
             val name = "PillLog-local-$instant-${UUID.randomUUID().toString().take(8)}.json"
             val snapshot = app.repository.snapshot()
+            Backup.validate(snapshot)
             val document = requireNotNull(DocumentsContract.createDocument(resolver, parent, "application/json", name))
             try {
                 requireNotNull(resolver.openOutputStream(document, "wt")).use { Backup.write(snapshot, it, password) }

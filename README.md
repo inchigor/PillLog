@@ -29,7 +29,7 @@ Free and open source, with no ads, accounts, subscriptions, or paid features.
 - **Keep a home cabinet:** track medicines you keep at home but are not taking right now, with quantity, expiry dates, and a quiet expiry notice; move an item into active medications in one tap.
 - **Review and share your history:** browse seven-day cards and a detailed journal, or export selected medications and dates to PDF or CSV.
 - **Keep control of your data:** No internet permission, no trackers, no analytics. Your data stays on your device. Work offline, export and restore local backups, opt in to encrypted daily or weekly backups in a chosen folder, and optionally lock the app with Android biometrics or device credentials.
-- **Make it yours:** Customize your medications with 11 icon shapes and 24 colors. Choose between light and dark themes. Use the app in English or Russian.
+- **Make it yours:** Customize your medications with 12 icon shapes and 24 colors. Choose between light and dark themes. Use the app in English or Russian.
 
 ## Screenshots
 

@@ -19,6 +19,7 @@ import com.pilllog.app.data.Appointment
 import com.pilllog.app.data.Doctor
 import com.pilllog.app.data.PillRepository
 import com.pilllog.app.data.Preferences
+import com.pilllog.app.data.SILENT_SOUND
 import com.pilllog.app.data.localDateTime
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -70,6 +71,11 @@ class AppointmentAlerts(
         Notice.entries.any { it.id == active.id }
     }
 
+    private fun latestNotifiedAt(appointment: Appointment): Long? =
+        Notice.entries.mapNotNull { notice ->
+            if (notified(appointment, notice) == null) null else noticeAt(appointment, notice)
+        }.maxOrNull()
+
     suspend fun refresh() = mutex.withLock {
         val prefs = repo.dao.preferences() ?: Preferences()
         val at = now()
@@ -81,9 +87,15 @@ class AppointmentAlerts(
         cards().forEach { active ->
             val notice = Notice.entries.firstOrNull { it.id == active.id } ?: return@forEach
             val appointment = active.tag?.let(live::get)
+            val dueAt = appointment?.let { noticeAt(it, notice) }
             if (appointment == null || appointment.attended != null ||
-                appointment.timestamp() + CARD_GRACE_MS < at || noticeAt(appointment, notice) == null
+                appointment.timestamp() + CARD_GRACE_MS < at || dueAt == null || dueAt > at
             ) {
+                // Clock or timezone moved backward after this card was posted: re-arm it so
+                // normal scheduling delivers it again at the recalculated time.
+                if (appointment != null && appointment.attended == null &&
+                    appointment.timestamp() + CARD_GRACE_MS >= at && dueAt != null && dueAt > at
+                ) rearmFutureNotice(appointment.id, notice, at)
                 manager.cancel(active.tag, active.id)
                 return@forEach
             }
@@ -105,9 +117,12 @@ class AppointmentAlerts(
             if (appointment.timestamp() + CARD_GRACE_MS < at) continue
             val doctor = appointment.doctorId?.let(doctors::get)
             // The notice closest to now wins; the marks of everything earlier are set with it.
+            val latestNotified = latestNotifiedAt(appointment)
             val due = Notice.entries.mapNotNull { notice ->
                 val time = noticeAt(appointment, notice) ?: return@mapNotNull null
                 if (notified(appointment, notice) != null || at < time) return@mapNotNull null
+                // A changed earlier notice must not replace a notice already shown later.
+                if (latestNotified != null && time <= latestNotified) return@mapNotNull null
                 notice to time
             }.maxByOrNull { it.second } ?: continue
             if (post(appointment, doctor, prefs, due.first)) mark(appointment, at, due.first)
@@ -122,11 +137,27 @@ class AppointmentAlerts(
             if (appointment.attended != null) return@mapNotNull null
             // A notice due within the slack is still scheduled shortly ahead, so the alarm that
             // just fired posts it instead of losing it to the gap between refresh and this call.
+            val latestNotified = latestNotifiedAt(appointment)
             Notice.entries.mapNotNull { notice ->
-                noticeAt(appointment, notice)
-                    ?.takeIf { notified(appointment, notice) == null && it > at - NOTICE_SLACK_MS }
+                noticeAt(appointment, notice)?.takeIf {
+                    notified(appointment, notice) == null && it > at - NOTICE_SLACK_MS &&
+                        (latestNotified == null || it > latestNotified)
+                }
             }.minOrNull()?.let { maxOf(it, at + 2_000L) }
         }.minOrNull()
+    }
+
+    private suspend fun rearmFutureNotice(appointmentId: String, notice: Notice, at: Long) {
+        repo.database.withTransaction {
+            val current = repo.dao.appointment(appointmentId) ?: return@withTransaction
+            if (noticeAt(current, notice)?.let { it > at } != true) return@withTransaction
+            val updated = when (notice) {
+                Notice.DAY -> current.copy(dayNotifiedAt = null)
+                Notice.LEAD -> current.copy(soonNotifiedAt = null)
+                Notice.VISIT -> current.copy(visitNotifiedAt = null)
+            }
+            if (updated != current) repo.dao.saveAppointment(updated)
+        }
     }
 
     private suspend fun mark(appointment: Appointment, at: Long, notice: Notice) {
@@ -171,11 +202,22 @@ class AppointmentAlerts(
             prefs.vibration -> AlertMode.VIBRATION
             else -> AlertMode.SILENT
         }
-        // "Default" in the UI means the system notification tone, not silence.
-        val sound = (prefs.appointmentSoundUri
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)?.toString())
-            .takeIf { mode == AlertMode.SOUND || mode == AlertMode.SOUND_VIBRATION }
-        val digest = sound?.let {
+        // "Default" in the UI means the system notification tone; "Silent" is stored separately.
+        val audible = mode == AlertMode.SOUND || mode == AlertMode.SOUND_VIBRATION
+        val explicit = prefs.appointmentSoundUri
+        val silent = explicit == SILENT_SOUND
+        val soundKey = when {
+            !audible -> null
+            silent -> SILENT_SOUND
+            explicit != null -> explicit
+            else -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)?.toString()
+        }
+        val sound = when {
+            !audible || silent -> null
+            explicit != null -> explicit
+            else -> soundKey
+        }
+        val digest = soundKey?.let {
             MessageDigest.getInstance("SHA-256").digest(it.encodeToByteArray()).take(6)
                 .joinToString("") { byte -> "%02x".format(byte) }
         }
@@ -190,6 +232,11 @@ class AppointmentAlerts(
         channel.enableVibration(mode == AlertMode.SOUND_VIBRATION || mode == AlertMode.VIBRATION)
         manager.createNotificationChannel(channel)
         return manager.getNotificationChannel(id)
+    }
+
+    fun isChannelAvailable(prefs: Preferences): Boolean {
+        val channel = ensureChannel(prefs) ?: return false
+        return channel.importance != NotificationManager.IMPORTANCE_NONE && manager.isGroupOpen(channel)
     }
 
     private fun post(appointment: Appointment, doctor: Doctor?, prefs: Preferences, notice: Notice, quiet: Boolean = false): Boolean {

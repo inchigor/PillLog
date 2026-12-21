@@ -774,6 +774,7 @@ class RepositoryTest {
             notes = "Fictional visit",
             dayNotifiedAt = now,
             soonNotifiedAt = now + 1,
+            visitNotifiedAt = now + 2,
             dayNoticeMinute = 480,
             leadMinutes = 60,
         )
@@ -781,25 +782,31 @@ class RepositoryTest {
         assertEquals(appointment, repo.dao.appointment(appointment.id))
         assertEquals(listOf(appointment), repo.dao.appointmentsForDoctor(doctor.id))
         // A stale editor copy cannot erase a mark written by the reminder in the meantime.
-        repo.saveAppointment(appointment.copy(dayNotifiedAt = null, soonNotifiedAt = null, notes = "Edited"))
+        repo.saveAppointment(appointment.copy(dayNotifiedAt = null, soonNotifiedAt = null, visitNotifiedAt = null,
+            notes = "Edited"))
         assertEquals("Edited", repo.dao.appointment(appointment.id)?.notes)
         assertEquals(appointment.dayNotifiedAt, repo.dao.appointment(appointment.id)?.dayNotifiedAt)
         assertEquals(appointment.soonNotifiedAt, repo.dao.appointment(appointment.id)?.soonNotifiedAt)
+        assertEquals(appointment.visitNotifiedAt, repo.dao.appointment(appointment.id)?.visitNotifiedAt)
         // An explicit re-arm after a notice setting change clears them.
-        repo.saveAppointment(appointment.copy(dayNotifiedAt = null, soonNotifiedAt = null), rearmNotices = true)
+        repo.saveAppointment(appointment.copy(dayNotifiedAt = null, soonNotifiedAt = null, visitNotifiedAt = null),
+            rearmNotices = true)
         assertNull(repo.dao.appointment(appointment.id)?.dayNotifiedAt)
         assertNull(repo.dao.appointment(appointment.id)?.soonNotifiedAt)
+        assertNull(repo.dao.appointment(appointment.id)?.visitNotifiedAt)
         repo.saveAppointment(appointment)
-        // Moving the visit re-arms both notices.
+        // Moving the visit re-arms all notices.
         repo.saveAppointment(appointment.copy(day = appointment.day + 1, notes = "Edited",
-            dayNotifiedAt = null, soonNotifiedAt = null))
+            dayNotifiedAt = null, soonNotifiedAt = null, visitNotifiedAt = null))
         assertNull(repo.dao.appointment(appointment.id)?.dayNotifiedAt)
         assertNull(repo.dao.appointment(appointment.id)?.soonNotifiedAt)
+        assertNull(repo.dao.appointment(appointment.id)?.visitNotifiedAt)
         repo.saveAppointment(appointment)
 
         val snapshot = repo.snapshot()
         assertEquals(doctor, snapshot.doctors.single())
-        assertEquals(appointment.copy(dayNotifiedAt = null, soonNotifiedAt = null), snapshot.appointments.single())
+        assertEquals(appointment.copy(dayNotifiedAt = null, soonNotifiedAt = null, visitNotifiedAt = null),
+            snapshot.appointments.single())
         val output = ByteArrayOutputStream()
         Backup.write(snapshot, output, null)
         assertEquals(snapshot, Backup.decode(output.toByteArray(), null))
@@ -813,7 +820,145 @@ class RepositoryTest {
         assertNull(repo.dao.appointment(appointment.id))
         repo.restore(snapshot)
         assertEquals(doctor, repo.dao.doctor(doctor.id))
-        assertEquals(appointment.copy(dayNotifiedAt = null, soonNotifiedAt = null), repo.dao.appointment(appointment.id))
+        assertEquals(appointment.copy(dayNotifiedAt = null, soonNotifiedAt = null, visitNotifiedAt = null),
+            repo.dao.appointment(appointment.id))
+    }
+
+    @Test fun cabinetRecordsShareLimitsWithBackupAndKeepFractionalDrafts() = runBlocking {
+        val base = CabinetItem(UUID.randomUUID().toString(), "Fictional cabinet", Form.TABLET, 2, 1_250_000,
+            createdAt = now)
+        repo.saveCabinetItem(base)
+        val valid = repo.snapshot()
+        val output = ByteArrayOutputStream()
+        Backup.write(valid, output, null)
+        assertEquals(valid, Backup.decode(output.toByteArray(), null))
+        Backup.validate(valid)
+
+        val oversizedName = base.copy(id = UUID.randomUUID().toString(), name = "x".repeat(MAX_NAME_LENGTH + 1))
+        val oversizedDosage = base.copy(id = UUID.randomUUID().toString(), dosage = "x".repeat(MAX_DOSAGE_LENGTH + 1))
+        val oversizedNotes = base.copy(id = UUID.randomUUID().toString(), notes = "x".repeat(MAX_NOTES_LENGTH + 1))
+        for (bad in listOf(oversizedName, oversizedDosage, oversizedNotes)) {
+            assertTrue(runCatching { repo.saveCabinetItem(bad) }.isFailure)
+            assertTrue(runCatching { Backup.validate(valid.copy(cabinet = listOf(bad))) }.isFailure)
+        }
+
+        for (separator in listOf(".", ",")) {
+            var draft = ""
+            for (digit in "1${separator}5") {
+                draft += digit
+                assertTrue("Draft $draft is allowed", validQuantityInput(draft))
+            }
+            assertEquals(1_500_000L, parseQuantity(draft))
+            assertTrue(validQuantityInput("1$separator"))
+            assertNull(parseQuantity("1$separator"))
+            assertTrue(validQuantityInput("0${separator}000001"))
+            assertEquals(1L, parseQuantity("0${separator}000001"))
+            assertFalse(validQuantityInput("1${separator}1234567"))
+            assertFalse(validQuantityInput("1234567890$separator"))
+        }
+        assertFalse(validQuantityInput("1.2.3"))
+    }
+
+    @Test fun silentAppointmentSoundPersistsWhileUnsupportedUrisAreRejected() = runBlocking {
+        repo.updatePreferences { it.copy(appointmentSoundUri = SILENT_SOUND) }
+        val snapshot = repo.snapshot()
+        assertEquals(SILENT_SOUND, snapshot.preferences.appointmentSoundUri)
+        val output = ByteArrayOutputStream()
+        Backup.write(snapshot, output, null)
+        assertEquals(snapshot, Backup.decode(output.toByteArray(), null))
+        assertTrue(runCatching {
+            Backup.validate(snapshot.copy(preferences = snapshot.preferences.copy(appointmentSoundUri = "file:///bad")))
+        }.isFailure)
+        assertNull(Preferences().appointmentSoundUri)
+    }
+
+    @Test fun appointmentReminderMarksResetOnlyForTheirOwnChangeAndBackup() = runBlocking {
+        val doctor = Doctor(UUID.randomUUID().toString(), "Fictional doctor")
+        repo.saveDoctor(doctor)
+        val base = Appointment(UUID.randomUUID().toString(), doctor.id, day.toEpochDay() + 5, 600,
+            dayNoticeMinute = 540, leadMinutes = 120, visitNotice = true)
+        repo.saveAppointment(base)
+        repo.dao.saveAppointment(base.copy(dayNotifiedAt = 11L, soonNotifiedAt = 22L, visitNotifiedAt = 33L))
+
+        repo.saveAppointment(base.copy(notes = "Edited"))
+        val preserved = requireNotNull(repo.dao.appointment(base.id))
+        assertEquals(11L, preserved.dayNotifiedAt)
+        assertEquals(22L, preserved.soonNotifiedAt)
+        assertEquals(33L, preserved.visitNotifiedAt)
+
+        repo.saveAppointment(base.copy(visitNotice = false))
+        val visitOff = requireNotNull(repo.dao.appointment(base.id))
+        assertEquals(11L, visitOff.dayNotifiedAt)
+        assertEquals(22L, visitOff.soonNotifiedAt)
+        assertNull(visitOff.visitNotifiedAt)
+
+        repo.dao.saveAppointment(visitOff.copy(visitNotifiedAt = 44L))
+        repo.saveAppointment(base.copy(leadMinutes = 60, visitNotice = false))
+        val leadChanged = requireNotNull(repo.dao.appointment(base.id))
+        assertEquals(11L, leadChanged.dayNotifiedAt)
+        assertNull(leadChanged.soonNotifiedAt)
+        assertEquals(44L, leadChanged.visitNotifiedAt)
+
+        repo.saveAppointment(base.copy(day = base.day + 1, leadMinutes = 60, visitNotice = false))
+        val moved = requireNotNull(repo.dao.appointment(base.id))
+        assertNull(moved.dayNotifiedAt)
+        assertNull(moved.soonNotifiedAt)
+        assertNull(moved.visitNotifiedAt)
+
+        repo.dao.saveAppointment(moved.copy(dayNotifiedAt = 11L, soonNotifiedAt = 22L, visitNotifiedAt = 33L))
+        val snapshot = repo.snapshot()
+        val saved = snapshot.appointments.single()
+        assertNull(saved.dayNotifiedAt)
+        assertNull(saved.soonNotifiedAt)
+        assertNull(saved.visitNotifiedAt)
+        val output = ByteArrayOutputStream()
+        Backup.write(snapshot, output, null)
+        assertEquals(snapshot, Backup.decode(output.toByteArray(), null))
+
+        repo.restore(snapshot.copy(appointments = snapshot.appointments.map {
+            it.copy(dayNotifiedAt = 11L, soonNotifiedAt = 22L, visitNotifiedAt = 33L)
+        }))
+        val restored = requireNotNull(repo.dao.appointment(base.id))
+        assertNull(restored.dayNotifiedAt)
+        assertNull(restored.soonNotifiedAt)
+        assertNull(restored.visitNotifiedAt)
+    }
+
+    @Test fun restoringLegacyTemporaryPauseNormalizesAndExportsCleanly() = runBlocking {
+        now = day.atTime(7, 30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val (med, _) = create()
+        val date = day.toEpochDay()
+        val current = requireNotNull(repo.dao.currentSchedule(med.id))
+        repo.dao.closeSchedule(current.id, 451)
+        repo.dao.insertSchedules(listOf(current.copy(
+            id = UUID.randomUUID().toString(),
+            effectiveFrom = wallMinute(date + 3, 0),
+            effectiveUntil = null,
+        )))
+        val legacy = repo.snapshot()
+        val bytes = ByteArrayOutputStream().also { Backup.write(legacy, it, null) }.toByteArray()
+        val decoded = Backup.decode(bytes, null)
+        repo.restore(decoded)
+
+        assertEquals(date + 2, repo.dao.medication(med.id)?.pauseUntilDay)
+        assertEquals(1, repo.dao.currentSchedules().count { it.medicationId == med.id })
+        val restored = repo.snapshot()
+        val revisions = restored.schedules.filter { it.medicationId == med.id }
+            .sortedWith(compareBy({ it.effectiveFrom }, { it.effectiveUntil ?: Long.MAX_VALUE }))
+        assertTrue(revisions.zipWithNext().all { (a, b) -> a.effectiveUntil?.let { it <= b.effectiveFrom } == true })
+        assertTrue(revisions.last().effectiveUntil == null)
+        val output = ByteArrayOutputStream()
+        Backup.write(restored, output, null)
+        assertEquals(restored, Backup.decode(output.toByteArray(), null))
+    }
+
+    @Test fun appointmentTimestampResolvesDstGapLikeTheScheduler() {
+        val zone = ZoneId.of("America/New_York")
+        val start = LocalDate.of(2026, 3, 8).toEpochDay()
+        val timestamp = appointmentTimestamp(start, 2 * 60 + 30, zone)
+        val clock = java.time.LocalDateTime.of(2026, 3, 8, 3, 5).atZone(zone).toInstant().toEpochMilli()
+        assertTrue(timestamp > clock)
+        assertEquals(java.time.LocalDateTime.of(2026, 3, 8, 3, 30).atZone(zone).toInstant().toEpochMilli(), timestamp)
     }
 
 }

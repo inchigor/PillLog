@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -169,6 +170,15 @@ fun PillApp(
         stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it.toList() }),
     ) { mutableStateOf(listOf("today")) }
     val route = routes.last()
+    val routeStates = rememberSaveableStateHolder()
+    val trackedRoutes = remember { mutableSetOf<String>() }
+    LaunchedEffect(routes) {
+        val active = routes.toSet()
+        trackedRoutes.addAll(active)
+        val stale = trackedRoutes - active
+        stale.forEach(routeStates::removeState)
+        trackedRoutes.removeAll(stale)
+    }
     val calendarCache = remember(repo) { linkedMapOf<Pair<LocalDate, LocalDate>, Map<Long, List<DayEntry>>>() }
     val snackbar = remember(route) { SnackbarHostState() }
     val snackbarScope = key(route) { rememberCoroutineScope() }
@@ -366,91 +376,93 @@ fun PillApp(
             Box(Modifier.fillMaxSize().snowfall(snow).padding(padding).consumeWindowInsets(padding)) {
                 Box(Modifier.widthIn(max = 660.dp).fillMaxSize().align(androidx.compose.ui.Alignment.TopCenter)) {
                     key(route) {
-                        when (section) {
-                            "today" -> TodayScreen(
-                                ui, selectedDay, today, clock, meds,
-                                onDay = { day = it.toEpochDay().takeUnless { d -> d == today.toEpochDay() } },
-                                onAdd = { go("edit") }, reminderRequest = reminderRequest,
-                                todayRequest = todayRequest.takeIf { medications != null },
-                                onTodayRequestHandled = onTodayRequestHandled,
-                                onReminderRequestHandled = onReminderRequestHandled,
-                                header = header, snow = snow,
-                            )
-                            "history" -> HistoryScreen(
-                                ui, historyDay?.let(LocalDate::ofEpochDay) ?: today, today, clock, meds, schedulesById, historyPrefs, historyMed,
-                                historyJournal, onJournal = { historyJournal = it },
-                                onFilter = { historyMed = it },
-                                onSettings = { go("historySettings") }, header = header,
-                                onToday = if (historyJournal && historyDay != null) { { historyDay = null } } else null,
-                                onOpen = { med, date -> go("historyMed/${med.id}/${date.toEpochDay()}") },
-                                onDay = { historyDay = it.toEpochDay().takeUnless { d -> d == today.toEpochDay() } },
-                            )
-                            "historySettings" -> historyPrefs?.let {
-                                HistorySettingsScreen(ui, meds, schedulesById, it, today, back)
-                            }
-                            "historyMed" -> medication?.let { med ->
-                                val date = id.substringAfter('/', "").toLongOrNull()?.let(LocalDate::ofEpochDay) ?: today
-                                MedicationHistoryScreen(ui, med, schedule, historyPrefs ?: HistoryPreferences(), date, today, clock)
-                            }
-                            "medications" -> MedicationsScreen(meds, schedules, today, clock, ui, header,
-                                onAdd = { go("edit") }, onOrder = { go("order") }, onOpen = { go("med/$it") })
-                            "cabinet" -> CabinetScreen(cabinet, meds.filter { it.archived },
-                                lastMarks.associate { it.medicationId to it.lastAt }, today, header,
-                                onAdd = { go("cabinetEdit") },
-                                onOpen = { go("cabinetEdit/$it") },
-                                onOpenMedication = { go("med/$it") },
-                                onRestore = { ui.update { ui.repo.setArchived(it, false) } })
-                            "cabinetEdit" -> if (id.isEmpty() || cabinetItem != null) {
-                                CabinetEditorScreen(cabinetItem, today, ui, close = back,
-                                    onPromoted = { routes = listOf("medications") })
-                            }
-                            "doctors" -> DoctorsScreen(orderedDoctors, appointments, clock, header,
-                                tab = doctorsTab, onTab = { doctorsTab = it },
-                                onAddDoctor = { go("doctorEdit") },
-                                onOpenDoctor = { go("doctorEdit/$it") },
-                                onAddAppointment = { go("appointmentEdit") },
-                                onOpenAppointment = { go("appointmentEdit/$it") })
-                            "doctorEdit" -> if (id.isEmpty() || doctor != null) {
-                                DoctorEditorScreen(doctor, ui, close = back)
-                            }
-                            "appointmentEdit" -> if (id.isEmpty() || appointment != null) {
-                                AppointmentEditorScreen(appointment, orderedDoctors, clock, ui, close = back,
-                                    onAddDoctor = { go("doctorEdit") })
-                            }
-                            "med" -> medication?.let { med ->
-                                MedicationScreen(med, schedule, clock, ui,
-                                    onEdit = { go("edit/$id") },
-                                    onStock = { go("stock/$id") },
-                                    onAlerts = { go("medAlerts/$id") },
-                                    onDeleted = { if (routes.lastOrNull() == "med/$id") back() },
-                                    onHistory = {
-                                        historyJournal = true
-                                        historyMed = id
-                                        historyDay = null
-                                        routes = listOf("history")
-                                    })
-                            }
-                            "edit" -> if (id.isEmpty() || (medication != null && schedule != null)) {
-                                MedicationEditor(medication, schedule, today, ui, onClose = back) { dirty, saving ->
-                                    draftDirty = dirty
-                                    editorSaving = saving
+                        routeStates.SaveableStateProvider(route) {
+                            when (section) {
+                                "today" -> TodayScreen(
+                                    ui, selectedDay, today, clock, meds,
+                                    onDay = { day = it.toEpochDay().takeUnless { d -> d == today.toEpochDay() } },
+                                    onAdd = { go("edit") }, reminderRequest = reminderRequest,
+                                    todayRequest = todayRequest.takeIf { medications != null },
+                                    onTodayRequestHandled = onTodayRequestHandled,
+                                    onReminderRequestHandled = onReminderRequestHandled,
+                                    header = header, snow = snow,
+                                )
+                                "history" -> HistoryScreen(
+                                    ui, historyDay?.let(LocalDate::ofEpochDay) ?: today, today, clock, meds, schedulesById, historyPrefs, historyMed,
+                                    historyJournal, onJournal = { historyJournal = it },
+                                    onFilter = { historyMed = it },
+                                    onSettings = { go("historySettings") }, header = header,
+                                    onToday = if (historyJournal && historyDay != null) { { historyDay = null } } else null,
+                                    onOpen = { med, date -> go("historyMed/${med.id}/${date.toEpochDay()}") },
+                                    onDay = { historyDay = it.toEpochDay().takeUnless { d -> d == today.toEpochDay() } },
+                                )
+                                "historySettings" -> historyPrefs?.let {
+                                    HistorySettingsScreen(ui, meds, schedulesById, it, today, back)
                                 }
-                            }
-                            "order" -> MedicationOrderScreen(meds, ui, close = back)
-                            "stock" -> medication?.let { StockScreen(it, ui) }
-                            "medAlerts" -> medication?.let { MedicationRemindersScreen(it, ui) }
-                            "settings" -> SettingsScreen(prefs, meds.isEmpty(), ui,
-                                onAlerts = { go("alerts") }, onBackup = { go("backup") },
-                                onExport = { go("historyExport") }, onAbout = { go("about") })
-                            "about" -> AboutScreen(ui)
-                            "alerts" -> ReminderSettingsScreen(prefs, access, ui, onDiagnostics = { go("reminderDiagnostics") }) { access = app.reminders.access() }
-                            "reminderDiagnostics" -> ReminderDiagnostics(prefs, ui)
-                            "autoBackup" -> LocalBackupScreen(ui)
-                            "historyExport" -> HistoryExportScreen(ui, meds, today)
-                            "backup" -> BackupScreen(ui, onAutomatic = { go("autoBackup") }) {
-                                historyMed = null
-                                historyDay = null
-                                day = null
+                                "historyMed" -> medication?.let { med ->
+                                    val date = id.substringAfter('/', "").toLongOrNull()?.let(LocalDate::ofEpochDay) ?: today
+                                    MedicationHistoryScreen(ui, med, schedule, historyPrefs ?: HistoryPreferences(), date, today, clock)
+                                }
+                                "medications" -> MedicationsScreen(meds, schedules, today, clock, ui, header,
+                                    onAdd = { go("edit") }, onOrder = { go("order") }, onOpen = { go("med/$it") })
+                                "cabinet" -> CabinetScreen(cabinet, meds.filter { it.archived },
+                                    lastMarks.associate { it.medicationId to it.lastAt }, today, header,
+                                    onAdd = { go("cabinetEdit") },
+                                    onOpen = { go("cabinetEdit/$it") },
+                                    onOpenMedication = { go("med/$it") },
+                                    onRestore = { ui.update { ui.repo.setArchived(it, false) } })
+                                "cabinetEdit" -> if (id.isEmpty() || cabinetItem != null) {
+                                    CabinetEditorScreen(cabinetItem, today, ui, close = back,
+                                        onPromoted = { routes = listOf("medications") })
+                                }
+                                "doctors" -> DoctorsScreen(orderedDoctors, appointments, clock, header,
+                                    tab = doctorsTab, onTab = { doctorsTab = it },
+                                    onAddDoctor = { go("doctorEdit") },
+                                    onOpenDoctor = { go("doctorEdit/$it") },
+                                    onAddAppointment = { go("appointmentEdit") },
+                                    onOpenAppointment = { go("appointmentEdit/$it") })
+                                "doctorEdit" -> if (id.isEmpty() || doctor != null) {
+                                    DoctorEditorScreen(doctor, ui, close = back)
+                                }
+                                "appointmentEdit" -> if (id.isEmpty() || appointment != null) {
+                                    AppointmentEditorScreen(appointment, orderedDoctors, clock, ui, close = back,
+                                        onAddDoctor = { go("doctorEdit") })
+                                }
+                                "med" -> medication?.let { med ->
+                                    MedicationScreen(med, schedule, clock, ui,
+                                        onEdit = { go("edit/$id") },
+                                        onStock = { go("stock/$id") },
+                                        onAlerts = { go("medAlerts/$id") },
+                                        onDeleted = { if (routes.lastOrNull() == "med/$id") back() },
+                                        onHistory = {
+                                            historyJournal = true
+                                            historyMed = id
+                                            historyDay = null
+                                            routes = listOf("history")
+                                        })
+                                }
+                                "edit" -> if (id.isEmpty() || (medication != null && schedule != null)) {
+                                    MedicationEditor(medication, schedule, today, ui, onClose = back) { dirty, saving ->
+                                        draftDirty = dirty
+                                        editorSaving = saving
+                                    }
+                                }
+                                "order" -> MedicationOrderScreen(meds, ui, close = back)
+                                "stock" -> medication?.let { StockScreen(it, ui) }
+                                "medAlerts" -> medication?.let { MedicationRemindersScreen(it, ui) }
+                                "settings" -> SettingsScreen(prefs, meds.isEmpty(), ui,
+                                    onAlerts = { go("alerts") }, onBackup = { go("backup") },
+                                    onExport = { go("historyExport") }, onAbout = { go("about") })
+                                "about" -> AboutScreen(ui)
+                                "alerts" -> ReminderSettingsScreen(prefs, access, ui, onDiagnostics = { go("reminderDiagnostics") }) { access = app.reminders.access() }
+                                "reminderDiagnostics" -> ReminderDiagnostics(prefs, ui)
+                                "autoBackup" -> LocalBackupScreen(ui)
+                                "historyExport" -> HistoryExportScreen(ui, meds, today)
+                                "backup" -> BackupScreen(ui, onAutomatic = { go("autoBackup") }) {
+                                    historyMed = null
+                                    historyDay = null
+                                    day = null
+                                }
                             }
                         }
                     }

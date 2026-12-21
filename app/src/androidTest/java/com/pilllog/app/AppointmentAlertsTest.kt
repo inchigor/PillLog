@@ -1,8 +1,11 @@
 package com.pilllog.app
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -10,7 +13,10 @@ import com.pilllog.app.data.Appointment
 import com.pilllog.app.data.Doctor
 import com.pilllog.app.data.PillDatabase
 import com.pilllog.app.data.PillRepository
+import com.pilllog.app.data.appointmentTimestamp
 import com.pilllog.app.reminder.AppointmentAlerts
+import com.pilllog.app.reminder.ReminderReceiver
+import com.pilllog.app.reminder.Reminders
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -184,6 +190,108 @@ class AppointmentAlertsTest {
         val text = posted(free).extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
         assertTrue(text.contains("Fictional lab"))
         assertEquals(clock, repo.dao.appointment(free.id)?.dayNotifiedAt)
+    }
+
+    @Test fun changingLeadAfterVisitNoticeDoesNotPostObsoleteSoonCard() = runBlocking {
+        assumeTrue("Grant POST_NOTIFICATIONS before running this test", notifications.areNotificationsEnabled())
+        repo.updatePreferences { it.copy(appointmentAlerts = true, privateNotifications = true) }
+        val (_, base) = create()
+        val visit = base.copy(dayNoticeMinute = null, leadMinutes = 0, visitNotice = true)
+        repo.saveAppointment(visit, rearmNotices = true)
+        clock = visit.timestamp()
+        alerts.refresh()
+        assertEquals(clock, repo.dao.appointment(visit.id)?.visitNotifiedAt)
+        assertEquals(context.getString(R.string.appointment_reminder_time_title),
+            posted(visit).extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+
+        repo.saveAppointment(visit.copy(leadMinutes = 120))
+        assertNull(repo.dao.appointment(visit.id)?.soonNotifiedAt)
+        alerts.refresh()
+        val cards = notifications.activeNotifications.filter { it.tag == visit.id }
+        assertEquals(listOf(36), cards.map { it.id })
+        assertEquals(context.getString(R.string.appointment_reminder_time_title),
+            cards.single().notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertNull(repo.dao.appointment(visit.id)?.soonNotifiedAt)
+    }
+
+    @Test fun backwardClockRearmsActiveCardForTheRecalculatedTime() = runBlocking {
+        assumeTrue("Grant POST_NOTIFICATIONS before running this test", notifications.areNotificationsEnabled())
+        repo.updatePreferences { it.copy(appointmentAlerts = true, privateNotifications = true) }
+        val (_, base) = create()
+        val visit = base.copy(dayNoticeMinute = null, leadMinutes = 0, visitNotice = true)
+        repo.saveAppointment(visit, rearmNotices = true)
+        clock = visit.timestamp()
+        alerts.refresh()
+        assertEquals(clock, repo.dao.appointment(visit.id)?.visitNotifiedAt)
+
+        clock -= 60 * 60_000L
+        alerts.refresh()
+        assertTrue(notifications.activeNotifications.none { it.tag == visit.id })
+        assertNull(repo.dao.appointment(visit.id)?.visitNotifiedAt)
+        assertEquals(visit.timestamp(), alerts.nextCheckAt())
+
+        clock = visit.timestamp()
+        alerts.refresh()
+        assertEquals(clock, repo.dao.appointment(visit.id)?.visitNotifiedAt)
+        assertEquals(context.getString(R.string.appointment_reminder_time_title),
+            posted(visit).extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+    }
+
+    @Test fun movingVisitOrLeadIntoFutureCancelsStaleCard() = runBlocking {
+        assumeTrue("Grant POST_NOTIFICATIONS before running this test", notifications.areNotificationsEnabled())
+        repo.updatePreferences { it.copy(appointmentAlerts = true, privateNotifications = true) }
+        val (_, base) = create()
+        val visit = base.copy(dayNoticeMinute = null, leadMinutes = 0, visitNotice = true)
+        repo.saveAppointment(visit, rearmNotices = true)
+        clock = visit.timestamp()
+        alerts.refresh()
+        assertEquals(context.getString(R.string.appointment_reminder_time_title),
+            posted(visit).extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        val moved = visit.copy(day = visit.day + 7)
+        repo.saveAppointment(moved)
+        alerts.refresh()
+        assertTrue(notifications.activeNotifications.none { it.tag == visit.id })
+        assertEquals(moved.timestamp(), alerts.nextCheckAt())
+
+        val (_, leadBase) = create(hour = 9, minute = 0)
+        val lead = leadBase.copy(dayNoticeMinute = null, leadMinutes = 120, visitNotice = false)
+        repo.saveAppointment(lead, rearmNotices = true)
+        clock = lead.timestamp() - 2 * 60 * 60_000L
+        alerts.refresh()
+        assertEquals(context.getString(R.string.appointment_reminder_soon_title),
+            posted(lead).extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        val movedLead = lead.copy(day = lead.day + 7)
+        repo.saveAppointment(movedLead)
+        alerts.refresh()
+        assertTrue(notifications.activeNotifications.none { it.tag == lead.id })
+    }
+
+    @Test fun reminderDiagnosticsReportsAppointmentAlarmWithMedicationRemindersOff() = runBlocking {
+        assumeTrue("Grant POST_NOTIFICATIONS before running this test", notifications.areNotificationsEnabled())
+        val alarm = context.getSystemService(AlarmManager::class.java)
+        fun pending(requestCode: Int) = PendingIntent.getBroadcast(context, requestCode,
+            Intent(context, ReminderReceiver::class.java).setAction("com.pilllog.app.ALARM"),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        try {
+            val today = LocalDate.now()
+            clock = today.atTime(8, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            repo.updatePreferences { it.copy(reminders = false, appointmentAlerts = true) }
+            val doctor = Doctor(UUID.randomUUID().toString(), "Fictional doctor")
+            repo.saveDoctor(doctor)
+            val appointment = Appointment(UUID.randomUUID().toString(), doctor.id, today.plusDays(3).toEpochDay(), 600)
+            repo.saveAppointment(appointment)
+            val reminders = Reminders(context, repo) { clock }
+            reminders.refresh()
+            val expected = today.plusDays(2).atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            assertEquals(expected, reminders.nextScheduled.value)
+            val prefs = requireNotNull(repo.dao.preferences())
+            assertTrue(reminders.appointmentChannelAvailable(prefs))
+            assertEquals(appointment.timestamp(), today.plusDays(3).atTime(10, 0)
+                .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        } finally {
+            alarm.cancel(pending(0))
+            alarm.cancel(pending(1))
+        }
     }
 
     @Test fun publicNoticeNamesTheDoctorAndAttendedVisitsAreNotScheduled() = runBlocking {

@@ -39,11 +39,17 @@ import androidx.compose.ui.unit.dp
 import com.pilllog.app.R
 import com.pilllog.app.data.CabinetItem
 import com.pilllog.app.data.Form
+import com.pilllog.app.data.MAX_DOSAGE_LENGTH
+import com.pilllog.app.data.MAX_NAME_LENGTH
+import com.pilllog.app.data.MAX_NOTES_LENGTH
+import com.pilllog.app.data.MEDICATION_COLOR_COUNT
 import com.pilllog.app.data.Medication
 import com.pilllog.app.data.defaultIcon
 import com.pilllog.app.data.localDateTime
 import com.pilllog.app.data.parseQuantity
 import com.pilllog.app.data.quantityString
+import com.pilllog.app.data.validCabinetItem
+import com.pilllog.app.data.validQuantityInput
 import java.time.LocalDate
 import java.util.UUID
 
@@ -167,6 +173,10 @@ private fun CabinetCard(item: CabinetItem, today: LocalDate, onOpen: () -> Unit)
                 Text(item.notes, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (!validCabinetItem(item)) {
+                Text(stringResource(R.string.cabinet_needs_edit), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error)
+            }
         }
     }
 }
@@ -208,19 +218,28 @@ fun CabinetEditorScreen(
     var deleteDialog by rememberSaveable { mutableStateOf(false) }
     var promoteDialog by rememberSaveable { mutableStateOf(false) }
     val parsedQuantity = if (quantity.isBlank()) 0L else parseQuantity(quantity)
-    val valid = name.isNotBlank() && (quantity.isBlank() || parsedQuantity != null)
+    val trimmedName = name.trim()
+    val trimmedDosage = dosage.trim()
+    val trimmedNotes = notes.trim()
+    val nameTooLong = trimmedName.length > MAX_NAME_LENGTH
+    val dosageTooLong = trimmedDosage.length > MAX_DOSAGE_LENGTH
+    val notesTooLong = trimmedNotes.length > MAX_NOTES_LENGTH
+    val valid = trimmedName.isNotBlank() && !nameTooLong && !dosageTooLong && !notesTooLong &&
+        color in 0 until MEDICATION_COLOR_COUNT && (quantity.isBlank() || parsedQuantity != null)
+    val promoteNotes = listOf(trimmedDosage, trimmedNotes).filter { it.isNotEmpty() }.joinToString("\n")
+    val promotable = valid && promoteNotes.length <= MAX_NOTES_LENGTH
 
     fun save() {
         val amount = parsedQuantity ?: return
         val now = System.currentTimeMillis()
         val value = item?.copy(
-            name = name.trim(), form = form, color = color, quantity = amount, expiresOn = expiresOn,
-            notes = notes.trim(), dosage = dosage.trim(),
+            name = trimmedName, form = form, color = color, quantity = amount, expiresOn = expiresOn,
+            notes = trimmedNotes, dosage = trimmedDosage,
             expiryNotifiedOn = if (expiresOn != item.expiresOn) null else item.expiryNotifiedOn,
         ) ?: CabinetItem(
-            id = UUID.randomUUID().toString(), name = name.trim(), form = form,
+            id = UUID.randomUUID().toString(), name = trimmedName, form = form,
             color = color, quantity = amount, expiresOn = expiresOn,
-            notes = notes.trim(), dosage = dosage.trim(), createdAt = now,
+            notes = trimmedNotes, dosage = trimmedDosage, createdAt = now,
         )
         ui.update(R.string.cabinet_saved) {
             ui.repo.saveCabinetItem(value)
@@ -231,9 +250,10 @@ fun CabinetEditorScreen(
     fun promote() {
         val current = item ?: return
         val amount = parsedQuantity ?: return
+        if (!promotable) return
         val medication = Medication(
-            id = UUID.randomUUID().toString(), name = name.trim(), form = form, color = color,
-            notes = listOf(dosage.trim(), notes.trim()).filter { it.isNotEmpty() }.joinToString("\\n"), stockEnabled = amount > 0, stock = 0,
+            id = UUID.randomUUID().toString(), name = trimmedName, form = form, color = color,
+            notes = promoteNotes, stockEnabled = amount > 0, stock = 0,
         )
         ui.update(R.string.cabinet_promoted) {
             ui.repo.saveMedication(medication, schedule = null, openingStock = amount.takeIf { it > 0 })
@@ -250,8 +270,14 @@ fun CabinetEditorScreen(
         GroupCard {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 MedicationField(name, { name = it }, R.string.cabinet_name, required = true)
-                MedicationField(dosage, { dosage = it.take(120) }, R.string.cabinet_dosage,
+                if (trimmedName.isBlank()) Text(stringResource(R.string.name_required), color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall)
+                else if (nameTooLong) Text(stringResource(R.string.field_too_long, MAX_NAME_LENGTH),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                MedicationField(dosage, { dosage = it }, R.string.cabinet_dosage,
                     helper = R.string.cabinet_dosage_help)
+                if (dosageTooLong) Text(stringResource(R.string.field_too_long, MAX_DOSAGE_LENGTH),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 if (paper) {
                     PaperPickerField(stringResource(R.string.cabinet_form), stringResource(formLabel(form)), form, color) {
                         choosingForm = true
@@ -282,7 +308,7 @@ fun CabinetEditorScreen(
                 }
                 MedicationField(
                     quantity,
-                    { value -> if (value.isBlank() || parseQuantity(value) != null) quantity = value },
+                    { value -> if (validQuantityInput(value)) quantity = value },
                     R.string.cabinet_quantity,
                     helper = R.string.cabinet_quantity_help,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -316,6 +342,8 @@ fun CabinetEditorScreen(
         GroupCard {
             Column(Modifier.padding(15.dp)) {
                 MedicationField(notes, { notes = it }, R.string.cabinet_notes, minLines = 3, maxLines = 5)
+                if (notesTooLong) Text(stringResource(R.string.field_too_long, MAX_NOTES_LENGTH),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         }
 
@@ -323,7 +351,10 @@ fun CabinetEditorScreen(
             Text(stringResource(R.string.save))
         }
         if (item != null) {
-            SecondaryAction(onClick = { promoteDialog = true }, enabled = valid,
+            if (valid && !promotable) Text(stringResource(R.string.cabinet_promote_notes_too_long, MAX_NOTES_LENGTH),
+                Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error)
+            SecondaryAction(onClick = { promoteDialog = true }, enabled = promotable,
                 modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.cabinet_promote))
             }

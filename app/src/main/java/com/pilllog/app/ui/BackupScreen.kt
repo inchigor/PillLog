@@ -59,6 +59,10 @@ fun BackupScreen(ui: UiActions, onAutomatic: () -> Unit, onRestored: () -> Unit)
         if (uri != null && request == null) ui.message(R.string.backup_io)
         if (uri != null && request != null) work(R.string.backup_io) {
             val snapshot = ui.repo.snapshot()
+            if (runCatching { Backup.validate(snapshot) }.isFailure) {
+                ui.message(R.string.backup_invalid_data)
+                return@work
+            }
             withContext(Dispatchers.IO) {
                 requireNotNull(resolver.openOutputStream(uri, "wt")).use { Backup.write(snapshot, it, request.password) }
             }
@@ -146,7 +150,8 @@ fun BackupScreen(ui: UiActions, onAutomatic: () -> Unit, onRestored: () -> Unit)
     verified?.let { snapshot ->
         PillAlertDialog(onDismissRequest = { verified = null },
             title = { Text(stringResource(R.string.backup_validated)) },
-            text = { Text(stringResource(R.string.backup_replace, snapshot.medications.size, snapshot.marks.size)) },
+            text = { Text(stringResource(R.string.backup_replace, snapshot.medications.size, snapshot.marks.size,
+                snapshot.doctors.size, snapshot.appointments.size)) },
             confirmButton = {
                 DialogAction(onClick = {
                     verified = null

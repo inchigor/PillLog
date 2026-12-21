@@ -317,31 +317,50 @@ fun ReminderSettingsScreen(prefs: Preferences, access: ReminderAccess, ui: UiAct
         readSoundTitle()
         onPauseOrDispose {}
     }
-    val appointmentSoundUri = prefs.appointmentSoundUri?.let(Uri::parse)
-    val appointmentSoundTitle = remember(context, appointmentSoundUri) {
-        if (appointmentSoundUri == null) context.getString(R.string.appointment_sound_default)
-        else runCatching { RingtoneManager.getRingtone(context, appointmentSoundUri)?.getTitle(context) }.getOrNull()
-            ?: context.getString(R.string.sound_unavailable)
+    fun formatAppointmentSoundTitle(stored: String?): String = when {
+        stored == null -> context.getString(R.string.appointment_sound_default)
+        stored == SILENT_SOUND -> context.getString(R.string.appointment_sound_silent)
+        else -> {
+            val uri = Uri.parse(stored)
+            if (RingtoneManager.isDefault(uri)) context.getString(R.string.appointment_sound_default)
+            else runCatching { RingtoneManager.getRingtone(context, uri)?.getTitle(context) }.getOrNull()
+                ?: context.getString(R.string.sound_unavailable)
+        }
     }
+    val appointmentSoundTitle = remember(context, prefs.appointmentSoundUri) { formatAppointmentSoundTitle(prefs.appointmentSoundUri) }
     var pickingAppointmentSound by rememberSaveable { mutableStateOf(false) }
     val ringtonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
         if (result.resultCode == Activity.RESULT_OK && data?.hasExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI) == true) {
             val picked = IntentCompat.getParcelableExtra(data, RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)?.toString()
-            if (validReminderSound(picked)) {
-                if (pickingAppointmentSound) update { it.copy(appointmentSoundUri = picked) }
-                else update { it.copy(sound = picked != null, reminderSoundUri = picked ?: it.reminderSoundUri) }
+            if (pickingAppointmentSound) {
+                val stored = when {
+                    picked == null -> SILENT_SOUND
+                    !validReminderSound(picked) -> null
+                    picked == RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)?.toString() ||
+                        RingtoneManager.isDefault(Uri.parse(picked)) -> null
+                    else -> picked
+                }
+                if (picked == null || validReminderSound(picked)) update { it.copy(appointmentSoundUri = stored) }
+            } else if (validReminderSound(picked)) {
+                update { it.copy(sound = picked != null, reminderSoundUri = picked ?: it.reminderSoundUri) }
             }
         }
     }
     fun pickSound(appointment: Boolean) {
         ui.update {
-            val current = if (appointment) appointmentSoundUri else ui.app.reminders.globalChannel(prefs).sound
+            val current = if (appointment) when (val stored = prefs.appointmentSoundUri) {
+                null -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                SILENT_SOUND -> null
+                else -> Uri.parse(stored)
+            } else ui.app.reminders.globalChannel(prefs).sound
             val title = if (appointment) R.string.appointment_sound_setting else R.string.reminder_sound
             pickingAppointmentSound = appointment
             ringtonePicker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
                 .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI,
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
                 .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, context.getString(title))
                 .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, current))

@@ -35,9 +35,24 @@ class CourseEndAlerts(
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val mutex = Mutex()
 
+    private fun visibility(prefs: Preferences) =
+        if (prefs.privateNotifications) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC
+
     suspend fun refresh() = mutex.withLock {
         val prefs = repo.dao.preferences() ?: Preferences()
-        if (!prefs.courseEndAlerts || !manager.areNotificationsEnabled()) return@withLock
+        val activeCards = manager.activeNotifications.filter { it.id == NOTIFICATION_ID }
+        if (!prefs.courseEndAlerts || !manager.areNotificationsEnabled()) {
+            activeCards.forEach { manager.cancel(it.tag, NOTIFICATION_ID) }
+            return@withLock
+        }
+        activeCards.forEach { active ->
+            val med = active.tag?.let { repo.dao.medication(it) }
+            if (med == null || med.archived) {
+                manager.cancel(active.tag, NOTIFICATION_ID)
+            } else if (active.notification.visibility != visibility(prefs)) {
+                if (!post(med, prefs)) manager.cancel(active.tag, NOTIFICATION_ID)
+            }
+        }
         val at = now()
         val today = localDateTime(at).toLocalDate().toEpochDay()
         val time = localDateTime(at).toLocalTime()
@@ -113,7 +128,7 @@ class CourseEndAlerts(
                     if (private) context.getString(R.string.course_end_text)
                     else "${med.name}\n${context.getString(R.string.course_end_text)}"))
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
-                .setVisibility(if (private) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC)
+                .setVisibility(visibility(prefs))
                 .setPublicVersion(public)
                 .setContentIntent(open)
                 .setAutoCancel(true)

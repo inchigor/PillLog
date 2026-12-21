@@ -83,7 +83,12 @@ class Reminders(
             mayNotify(),
             Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms(),
             Build.VERSION.SDK_INT >= 28 && manager.isBackgroundRestricted,
-            notifications.notificationChannels.any { it.id.startsWith("reminders_") && it.importance == NotificationManager.IMPORTANCE_NONE },
+            notifications.notificationChannels.any { channel ->
+                channel.importance == NotificationManager.IMPORTANCE_NONE && (
+                    channel.id.startsWith("reminders_") || channel.id.startsWith("appointments_") ||
+                        channel.id in setOf("course_end", "cabinet_expiry", "stock_low")
+                    )
+            },
         )
     }
 
@@ -232,10 +237,11 @@ class Reminders(
         if (!prefs.reminders) {
             alarm.cancel(pending)
             alarm.cancel(fallback)
-            nextAlarm.value = null
             sound.stopAll()
             cancelReminders()
-            listOfNotNull(courseAt, cabinetAt, appointmentAt).minOrNull()?.let { scheduleAlarm(it, pending, fallback) }
+            val next = listOfNotNull(courseAt, cabinetAt, appointmentAt).minOrNull()
+            nextAlarm.value = next
+            if (next != null) scheduleAlarm(next, pending, fallback)
             return
         }
         val now = now()
@@ -344,7 +350,7 @@ class Reminders(
             return
         }
         scheduleAlarm(next, pending, fallback)
-        nextAlarm.value = listOfNotNull(initialAt, reminderRetryAt, appointmentAt).minOrNull()
+        nextAlarm.value = next
     }
 
     private fun scheduleAlarm(next: Long, pending: PendingIntent, fallback: PendingIntent) {
@@ -497,6 +503,8 @@ class Reminders(
             notifications.isGroupOpen(channel)
 
     fun globalChannel(prefs: Preferences): NotificationChannel = ensureChannel(mode(prefs, null), prefs)
+
+    fun appointmentChannelAvailable(prefs: Preferences): Boolean = appointmentAlerts.isChannelAvailable(prefs)
 
     fun soundTitle(channel: NotificationChannel): String {
         if (channel.importance < NotificationManager.IMPORTANCE_DEFAULT)
