@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.0 · 2027-01-01
+
+- Fix editing medications that have no schedule: the General tab now opens and saves correctly.
+- Add medication-level dosage and expiry date fields to the editor and medication details for both scheduled and unscheduled medications.
+- Preserve dosage, expiry date and notes when moving a cabinet item into medications; the move is atomic and does not overwrite existing medications.
+- Keep disabled schedules off across archiving and restoring, and correctly re-enable a schedule with the same settings.
+- Migrate the database to schema 15 and use backup format version 4 while continuing to read older backups.
+- Medication expiry dates are displayed in medication details; quiet expiry notices remain tied to cabinet items.
+- Update privacy and backup documentation.
+
 ## 1.5.1 · 2026-12-21
 
 - Keep backups restorable: the cabinet editor, repository and backup validator share the same field limits; manual and scheduled exports validate the snapshot before writing; existing oversized cabinet items are flagged for editing instead of being truncated silently.
