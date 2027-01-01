@@ -226,8 +226,6 @@ fun CabinetEditorScreen(
     val notesTooLong = trimmedNotes.length > MAX_NOTES_LENGTH
     val valid = trimmedName.isNotBlank() && !nameTooLong && !dosageTooLong && !notesTooLong &&
         color in 0 until MEDICATION_COLOR_COUNT && (quantity.isBlank() || parsedQuantity != null)
-    val promoteNotes = listOf(trimmedDosage, trimmedNotes).filter { it.isNotEmpty() }.joinToString("\n")
-    val promotable = valid && promoteNotes.length <= MAX_NOTES_LENGTH
 
     fun save() {
         val amount = parsedQuantity ?: return
@@ -250,14 +248,14 @@ fun CabinetEditorScreen(
     fun promote() {
         val current = item ?: return
         val amount = parsedQuantity ?: return
-        if (!promotable) return
+        if (!valid) return
         val medication = Medication(
             id = UUID.randomUUID().toString(), name = trimmedName, form = form, color = color,
-            notes = promoteNotes, stockEnabled = amount > 0, stock = 0,
+            dosage = trimmedDosage, expiresOn = expiresOn,
+            notes = trimmedNotes, stockEnabled = amount > 0, stock = 0,
         )
         ui.update(R.string.cabinet_promoted) {
-            ui.repo.saveMedication(medication, schedule = null, openingStock = amount.takeIf { it > 0 })
-            ui.repo.deleteCabinetItem(current.id)
+            check(ui.repo.promoteCabinetItem(current.id, medication, amount.takeIf { it > 0 }))
             onPromoted()
         }
     }
@@ -351,10 +349,7 @@ fun CabinetEditorScreen(
             Text(stringResource(R.string.save))
         }
         if (item != null) {
-            if (valid && !promotable) Text(stringResource(R.string.cabinet_promote_notes_too_long, MAX_NOTES_LENGTH),
-                Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error)
-            SecondaryAction(onClick = { promoteDialog = true }, enabled = promotable,
+            SecondaryAction(onClick = { promoteDialog = true }, enabled = valid,
                 modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.cabinet_promote))
             }

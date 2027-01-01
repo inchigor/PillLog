@@ -134,7 +134,7 @@ interface PillDao {
 @Database(
     entities = [Medication::class, Schedule::class, EventMark::class, StockChange::class, Preferences::class,
         Delivery::class, CourseNotice::class, CabinetItem::class, Doctor::class, Appointment::class],
-    version = 14,
+    version = 15,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -297,5 +297,25 @@ val MIGRATION_13_14 = object : Migration(13, 14) {
         db.execSQL("ALTER TABLE Appointment ADD COLUMN visitNotice INTEGER NOT NULL DEFAULT 1")
         db.execSQL("ALTER TABLE Appointment ADD COLUMN visitNotifiedAt INTEGER")
         db.execSQL("ALTER TABLE Preferences ADD COLUMN appointmentSoundUri TEXT")
+    }
+}
+
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Medication ADD COLUMN dosage TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE Medication ADD COLUMN expiresOn INTEGER")
+        db.execSQL("ALTER TABLE Medication ADD COLUMN scheduleEnabled INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("""UPDATE Medication SET dosage = COALESCE((
+            SELECT s.dosage FROM Schedule s
+            WHERE s.medicationId = Medication.id
+            ORDER BY s.effectiveUntil IS NULL DESC, s.effectiveFrom DESC, s.rowid DESC
+            LIMIT 1
+        ), '') WHERE dosage = ''""")
+        db.execSQL("""UPDATE Medication SET scheduleEnabled = CASE WHEN
+            EXISTS (SELECT 1 FROM Schedule s WHERE s.medicationId = Medication.id AND s.effectiveUntil IS NULL)
+            OR schedulePaused = 1
+            OR (archived = 1 AND defaultQuantity IS NULL
+                AND EXISTS (SELECT 1 FROM Schedule s WHERE s.medicationId = Medication.id))
+            THEN 1 ELSE 0 END""")
     }
 }

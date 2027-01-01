@@ -315,7 +315,6 @@
         <item quantity="other">%1$s scoops</item>
     </plurals>
     <string name="stock_unit_sachet">%1$s pkt.</string>
-    <string name="intake_optional_note">Intake note (optional)</string>
     <string name="course_duration">Course duration</string>
     <string name="course_open">No end date</string>
     <string name="course_date">Until a date</string>
@@ -580,7 +579,6 @@
     <string name="cabinet_expires_on">Expires %1$s</string>
     <string name="cabinet_notes">Note</string>
     <string name="cabinet_needs_edit">Needs editing: shorten a field to fit the backup limits.</string>
-    <string name="cabinet_promote_notes_too_long">Dosage and note together exceed %1$d characters. Shorten them to add this item to medications.</string>
     <string name="cabinet_saved">Cabinet item saved</string>
     <string name="cabinet_deleted">Cabinet item deleted</string>
     <string name="cabinet_delete_title">Delete cabinet item?</string>
@@ -588,7 +586,7 @@
     <string name="cabinet_promote">Add to medications</string>
     <string name="cabinet_promoted">Medication added</string>
     <string name="cabinet_promote_title">Add to medications?</string>
-    <string name="cabinet_promote_body">Create an active medication from “%1$s” and move its quantity to stock. You can set a schedule next.</string>
+    <string name="cabinet_promote_body">Create an active medication from “%1$s”, keep its dosage and expiry date, and move its quantity to stock. You can set a schedule next.</string>
     <string name="cabinet_promote_confirm">Add</string>
     <string name="cabinet_expiry_channel">Cabinet expiry</string>
     <string name="cabinet_expiry_notification_title">Cabinet expiry</string>

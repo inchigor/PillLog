@@ -286,9 +286,13 @@ fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiAc
             SectionLabel(stringResource(R.string.general), Modifier.padding(start = 4.dp))
             GroupCard {
                 MedicationDetail(R.string.med_intake_amount_field, scheduleDose(schedule), editSchedule)
-                if (schedule.dosage.isNotBlank()) {
+                if (med.dosage.isNotBlank()) {
                     RowDivider()
-                    MedicationDetail(R.string.intake_optional_note, schedule.dosage, editSchedule)
+                    MedicationDetail(R.string.cabinet_dosage, med.dosage, editSchedule)
+                }
+                med.expiresOn?.let { expires ->
+                    RowDivider()
+                    MedicationDetail(R.string.cabinet_expiry, localDate(LocalDate.ofEpochDay(expires)), editSchedule)
                 }
                 RowDivider()
                 MedicationDetail(R.string.schedule, "${scheduleDays(schedule)} · ${scheduleTimes(schedule)}", editSchedule)
@@ -310,6 +314,14 @@ fun MedicationScreen(med: Medication, schedule: Schedule?, clock: Long, ui: UiAc
                 MedicationDetail(R.string.med_intake_amount_field,
                     med.defaultQuantity?.let { displayAmount(med.form, it) } ?: stringResource(R.string.not_set),
                     editSchedule)
+                if (med.dosage.isNotBlank()) {
+                    RowDivider()
+                    MedicationDetail(R.string.cabinet_dosage, med.dosage, editSchedule)
+                }
+                med.expiresOn?.let { expires ->
+                    RowDivider()
+                    MedicationDetail(R.string.cabinet_expiry, localDate(LocalDate.ofEpochDay(expires)), editSchedule)
+                }
                 if (med.notes.isNotBlank()) {
                     RowDivider()
                     MedicationDetail(R.string.notes, med.notes, editSchedule)
@@ -517,7 +529,9 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
     var iconShape by rememberSaveable { mutableStateOf(med?.iconShape) }
     var chooseForm by rememberSaveable { mutableStateOf(false) }
     var color by rememberSaveable { mutableIntStateOf(med?.color ?: DEFAULT_MEDICATION_COLOR) }
-    var dosage by rememberSaveable { mutableStateOf(schedule?.dosage.orEmpty()) }
+    var dosage by rememberSaveable { mutableStateOf(med?.dosage.orEmpty()) }
+    var expiresOn by rememberSaveable { mutableStateOf(med?.expiresOn) }
+    var pickingExpiry by rememberSaveable { mutableStateOf(false) }
     var amount by rememberSaveable {
         mutableStateOf(schedule?.let { quantityString(it.quantity) }
             ?: med?.defaultQuantity?.let(::quantityString).orEmpty())
@@ -569,8 +583,9 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
     val originalNoSchedule = med != null && schedule == null
     val originalAmount = if (med != null && schedule == null) med.defaultQuantity?.let(::quantityString).orEmpty()
     else schedule?.let { quantityString(it.quantity) }.orEmpty()
+    val originalDosage = med?.dosage.orEmpty()
     val dirty = name != med?.name.orEmpty() || form != (med?.form ?: Form.CAPSULE) || color != (med?.color ?: DEFAULT_MEDICATION_COLOR) || iconShape != med?.iconShape ||
-        dosage != schedule?.dosage.orEmpty() || amount != originalAmount || noSchedule != originalNoSchedule ||
+        dosage != originalDosage || expiresOn != med?.expiresOn || amount != originalAmount || noSchedule != originalNoSchedule ||
         notes != med?.notes.orEmpty() || start != originalStart || end != schedule?.endDay || duration != schedule?.courseDays ||
         (courseMode == CourseMode.DAYS && end == null) ||
         weekdays != (schedule?.weekdays ?: 127) || times != schedule?.minutes.orEmpty() ||
@@ -631,8 +646,21 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
                             SettingRow(stringResource(R.string.accounting_form), stringResource(formLabel(form))) { chooseForm = true }
                         }
                     }
-                    QuantityField(amount, { amount = it }, R.string.med_intake_amount_field, R.string.dose_amount_help, required = true)
-                    MedicationField(dosage, { dosage = it.take(120) }, R.string.intake_optional_note, maxLines = 3)
+                    QuantityField(amount, { amount = it }, R.string.med_intake_amount_field, R.string.dose_amount_help,
+                        required = !noSchedule)
+                    MedicationField(dosage, { dosage = it.take(MAX_DOSAGE_LENGTH) }, R.string.cabinet_dosage,
+                        helper = R.string.cabinet_dosage_help, maxLines = 2)
+                    GroupCard {
+                        SettingRow(stringResource(R.string.cabinet_expiry),
+                            expiresOn?.let { localDate(LocalDate.ofEpochDay(it)) }
+                                ?: stringResource(R.string.cabinet_no_expiry)) { pickingExpiry = true }
+                        if (expiresOn != null) {
+                            RowDivider()
+                            TextButton(onClick = { expiresOn = null }, modifier = Modifier.padding(horizontal = 10.dp)) {
+                                Text(stringResource(R.string.cabinet_clear_expiry))
+                            }
+                        }
+                    }
                 }
                 1 -> {
                     GroupCard {
@@ -731,9 +759,11 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
             if (!paper) error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
         MainAction(onClick = {
+            val invalidAmount = if (noSchedule) amount.isNotBlank() && (parsed == null || parsed < 1)
+                else parsed == null || parsed < 1
             val issue = when {
                 name.isBlank() -> 0 to R.string.name_required
-                parsed == null || parsed < 1 -> 0 to R.string.invalid_quantity
+                invalidAmount -> 0 to R.string.invalid_quantity
                 !noSchedule && times.isEmpty() -> 1 to R.string.invalid_schedule
                 !noSchedule && intervalMode && intervalDays !in 2..365 -> 1 to R.string.invalid_interval
                 !noSchedule && !intervalMode && weekdays == 0 -> 1 to R.string.invalid_schedule
@@ -751,11 +781,13 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
                 keyboard?.hide()
                 ui.update {
                     try {
+                        val trimmedDosage = dosage.trim()
                         val draft = (med ?: Medication(id, name, form, color, stockEnabled = stockEnabled))
                             .copy(name = name.trim(), notes = notes.trim(), form = form, color = color, iconShape = iconShape,
+                                dosage = trimmedDosage, expiresOn = expiresOn,
                                 defaultQuantity = if (noSchedule) parsed else null)
                         val plan = if (noSchedule) null else Schedule(
-                            "", id, draft.name, form, color, dosage.trim(), requireNotNull(parsed),
+                            "", id, draft.name, form, color, trimmedDosage, requireNotNull(parsed),
                             start, end, if (intervalMode) 127 else weekdays, times.toList(), 0,
                             iconShape = iconShape, courseDays = duration,
                             intervalDays = intervalDays,
@@ -822,6 +854,13 @@ fun MedicationEditor(med: Medication?, schedule: Schedule?, today: LocalDate, ui
                 }
             }
             editingMinute = null
+        }
+    }
+    if (pickingExpiry) {
+        ScheduleDatePicker(expiresOn?.let(LocalDate::ofEpochDay) ?: today,
+            onDismiss = { pickingExpiry = false }) {
+            expiresOn = it.toEpochDay()
+            pickingExpiry = false
         }
     }
 }

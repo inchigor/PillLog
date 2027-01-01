@@ -555,7 +555,8 @@ private suspend fun seedDemo(repo: PillRepository, names: List<String>, dosage: 
     val events = names.mapIndexed { index, name ->
         val id = UUID.randomUUID().toString()
         repo.dao.saveMedication(Medication(id, name, forms[index], index, paused = true,
-            stockEnabled = true, threshold = if (index == 2) 3_000_000 else 5_000_000))
+            stockEnabled = true, threshold = if (index == 2) 3_000_000 else 5_000_000,
+            dosage = dosage, scheduleEnabled = true))
         repo.changeStock(id, StockKind.COUNT, listOf(24_000_000L, 13_000_000L, 2_500_000L)[index])
         Schedule(UUID.randomUUID().toString(), id, name, forms[index], index, dosage,
             if (index == 2) 500_000L else 1_000_000L, day, null, 127, slots[index], wallMinute(day, 0))

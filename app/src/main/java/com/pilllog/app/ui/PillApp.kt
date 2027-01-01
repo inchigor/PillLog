@@ -156,7 +156,7 @@ fun PillApp(
     val prefs by repo.preferences.collectAsStateWithLifecycle(Preferences())
     val medications by repo.medications.collectAsStateWithLifecycle(initialValue = null)
     val meds = medications.orEmpty()
-    val schedules by repo.schedules.collectAsStateWithLifecycle(emptyList())
+    val schedules by repo.schedules.collectAsStateWithLifecycle(initialValue = null)
     val cabinet by repo.cabinet.collectAsStateWithLifecycle(emptyList())
     val doctors by repo.doctors.collectAsStateWithLifecycle(emptyList())
     // SQLite NOCASE does not fold Cyrillic, so every doctor list is ordered here.
@@ -164,7 +164,7 @@ fun PillApp(
     val appointments by repo.appointments.collectAsStateWithLifecycle(emptyList())
     val lastMarks by remember { repo.dao.observeLastMarks() }.collectAsStateWithLifecycle(emptyList())
     val historyPrefs by app.historyPreferences.collectAsStateWithLifecycle(null)
-    val schedulesById = remember(schedules) { schedules.associateBy { it.medicationId } }
+    val schedulesById = remember(schedules) { schedules.orEmpty().associateBy { it.medicationId } }
     val scope = rememberCoroutineScope()
     var routes by rememberSaveable(
         stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it.toList() }),
@@ -403,7 +403,7 @@ fun PillApp(
                                     val date = id.substringAfter('/', "").toLongOrNull()?.let(LocalDate::ofEpochDay) ?: today
                                     MedicationHistoryScreen(ui, med, schedule, historyPrefs ?: HistoryPreferences(), date, today, clock)
                                 }
-                                "medications" -> MedicationsScreen(meds, schedules, today, clock, ui, header,
+                                "medications" -> MedicationsScreen(meds, schedules.orEmpty(), today, clock, ui, header,
                                     onAdd = { go("edit") }, onOrder = { go("order") }, onOpen = { go("med/$it") })
                                 "cabinet" -> CabinetScreen(cabinet, meds.filter { it.archived },
                                     lastMarks.associate { it.medicationId to it.lastAt }, today, header,
@@ -441,7 +441,7 @@ fun PillApp(
                                             routes = listOf("history")
                                         })
                                 }
-                                "edit" -> if (id.isEmpty() || (medication != null && schedule != null)) {
+                                "edit" -> if (id.isEmpty() || (medication != null && schedules != null)) {
                                     MedicationEditor(medication, schedule, today, ui, onClose = back) { dirty, saving ->
                                         draftDirty = dirty
                                         editorSaving = saving

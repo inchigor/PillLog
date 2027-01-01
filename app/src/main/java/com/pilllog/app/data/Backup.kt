@@ -41,7 +41,7 @@ private data class Envelope(
 object Backup {
     const val MAX_BYTES = 64 * 1024 * 1024
     private const val FORMAT = "PillLog"
-    private const val VERSION = 3
+    private const val VERSION = 4
     private const val ITERATIONS = 310_000
     private val json = Json { encodeDefaults = true }
     private val random = SecureRandom()
@@ -88,7 +88,31 @@ object Backup {
                 decodeText(envelope.nonce), envelope.version)
                 .doFinal(payload)
         } else payload
-        json.decodeFromString<BackupData>(data.decodeToString(throwOnInvalidSequence = true)).also(::validate)
+        val decoded = json.decodeFromString<BackupData>(data.decodeToString(throwOnInvalidSequence = true))
+        val normalized = if (envelope.version <= 3) withLegacyMedicationDefaults(decoded) else decoded
+        normalized.also(::validate)
+    }
+
+    private fun withLegacyMedicationDefaults(data: BackupData): BackupData {
+        // Old backups predate medication-level dosage and scheduleEnabled.
+        val latestDosage = data.schedules.withIndex().groupBy { it.value.medicationId }.mapValues { (_, revisions) ->
+            revisions.maxWithOrNull(compareBy<IndexedValue<Schedule>>(
+                { it.value.effectiveUntil == null }, { it.value.effectiveFrom }, { it.index },
+            ))?.value?.dosage.orEmpty()
+        }
+        val openMedicationIds = data.schedules.asSequence().filter { it.effectiveUntil == null }
+            .map { it.medicationId }.toSet()
+        val scheduledMedicationIds = data.schedules.asSequence().map { it.medicationId }.toSet()
+        return data.copy(medications = data.medications.map { med ->
+            var updated = med
+            if (updated.dosage.isBlank()) updated = updated.copy(dosage = latestDosage[med.id].orEmpty())
+            if (!updated.scheduleEnabled) {
+                val enabled = updated.id in openMedicationIds || updated.schedulePaused ||
+                    (updated.archived && updated.defaultQuantity == null && updated.id in scheduledMedicationIds)
+                if (enabled) updated = updated.copy(scheduleEnabled = true)
+            }
+            updated
+        })
     }
 
     private fun envelope(bytes: ByteArray): Envelope {
@@ -135,6 +159,7 @@ object Backup {
         require(meds.size == data.medications.size)
         meds.values.forEach {
             require(uuid(it.id) && it.notes.length <= MAX_NOTES_LENGTH)
+            require(validDosage(it.dosage) && validExpiryDate(it.expiresOn))
             identity(it.name, it.color)
             require(it.sortOrder == null || it.sortOrder >= 0)
             require(it.lastPackageSize == null || it.lastPackageSize in PACKAGE_SIZES)
@@ -161,11 +186,18 @@ object Backup {
             require(it.effectiveFrom in wallRange)
             require(it.effectiveUntil == null || it.effectiveUntil in it.effectiveFrom..wallRange.last)
         }
-        data.schedules.groupBy { it.medicationId }.forEach { (medicationId, revisions) ->
+        val schedulesByMedication = data.schedules.groupBy { it.medicationId }
+        schedulesByMedication.forEach { (medicationId, revisions) ->
             val ordered = revisions.sortedWith(compareBy({ it.effectiveFrom }, { it.effectiveUntil ?: Long.MAX_VALUE }))
             require(ordered.zipWithNext().all { (a, b) -> a.effectiveUntil?.let { it <= b.effectiveFrom } == true })
             val med = meds.getValue(medicationId)
             if (med.archived || med.schedulePaused) require(ordered.last().effectiveUntil != null)
+        }
+        meds.values.forEach { med ->
+            if (!med.scheduleEnabled) {
+                val revisions = schedulesByMedication[med.id].orEmpty()
+                require(!med.schedulePaused && revisions.none { it.effectiveUntil == null })
+            }
         }
 
         val stockEntries = data.stock.associateBy { it.seq }

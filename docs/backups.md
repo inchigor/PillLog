@@ -6,7 +6,7 @@ PillLog keeps its working database on the device. Backups are optional local fil
 
 ## What a backup contains
 
-A backup contains medications, schedule revisions, intake history, stock records, home cabinet items, doctors and their contact details and notes, visits and their attendance status, and the preferences stored in the app database. It does not contain Android permissions, notification-channel settings, the selected backup folder permission, the app-lock setting, or the password used for scheduled backups. Configure those again after moving to a new installation.
+A backup contains medications with their dosages and expiry dates, schedule revisions, intake history, stock records, home cabinet items, doctors and their contact details and notes, visits and their attendance status, and the preferences stored in the app database. It does not contain Android permissions, notification-channel settings, the selected backup folder permission, the app-lock setting, or the password used for scheduled backups. Configure those again after moving to a new installation.
 
 ## Manual backup
 
@@ -37,6 +37,7 @@ Restoring a backup replaces the current medication, doctor and visit data and da
 ## Compatibility
 
 - PillLog 1.5.0 uses backup format version 3 and includes doctors and visits. Restore these backups in 1.5.0 or newer.
+- PillLog 1.6.0 uses backup format version 4 and adds medication dosage and expiry dates. Restore these backups in 1.6.0 or newer.
 - PillLog 1.2.0 can restore backups created by 1.1.0 and 1.0.x; missing fields receive their defaults.
 - Backups created by PillLog 1.2.0 are **not backwards compatible with 1.1.0**. They include home cabinet items that 1.1.0 does not read. Restore them only in PillLog 1.2.0 or newer.
 - Backups created by PillLog 1.1.0 are not backwards compatible with 1.0.x. They include schedule and history fields that 1.0.x does not read.

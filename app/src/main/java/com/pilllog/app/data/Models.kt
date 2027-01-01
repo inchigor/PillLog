@@ -85,6 +85,9 @@ data class Medication(
     val pauseUntilDay: Long? = null,
     @kotlinx.serialization.Transient
     @ColumnInfo(defaultValue = "0") val lowStockNotified: Boolean = false,
+    @ColumnInfo(defaultValue = "") val dosage: String = "",
+    val expiresOn: Long? = null,
+    @ColumnInfo(defaultValue = "0") val scheduleEnabled: Boolean = false,
 )
 
 val Medication.isLowStock: Boolean

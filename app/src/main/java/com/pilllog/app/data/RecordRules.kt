@@ -22,6 +22,9 @@ internal val RECORD_TIMESTAMPS = -2_209_075_200_000L..253_402_300_799_999L
 internal fun validRecordUuid(id: String): Boolean =
     runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false)
 
+internal fun validDosage(text: String): Boolean = text.length <= MAX_DOSAGE_LENGTH
+internal fun validExpiryDate(day: Long?): Boolean = day == null || day in RECORD_FIRST_DAY..RECORD_LAST_DAY
+
 fun validAppointmentSound(uri: String?): Boolean =
     uri == null || uri == SILENT_SOUND || validReminderSound(uri)
 
@@ -31,9 +34,9 @@ internal fun validCabinetItem(item: CabinetItem): Boolean =
         item.name.isNotBlank() && item.name.length <= MAX_NAME_LENGTH &&
         item.color in 0 until MEDICATION_COLOR_COUNT &&
         item.quantity in 0..MAX_QUANTITY &&
-        (item.expiresOn == null || item.expiresOn in RECORD_FIRST_DAY..RECORD_LAST_DAY) &&
+        validExpiryDate(item.expiresOn) &&
         item.notes.length <= MAX_NOTES_LENGTH &&
-        item.dosage.length <= MAX_DOSAGE_LENGTH &&
+        validDosage(item.dosage) &&
         item.createdAt in RECORD_TIMESTAMPS &&
         (item.expiryNotifiedOn == null || item.expiryNotifiedOn in RECORD_FIRST_DAY..RECORD_LAST_DAY) &&
         (item.sortOrder == null || item.sortOrder >= 0)

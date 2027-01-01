@@ -10,6 +10,7 @@ import com.pilllog.app.data.MIGRATION_10_11
 import com.pilllog.app.data.MIGRATION_11_12
 import com.pilllog.app.data.MIGRATION_12_13
 import com.pilllog.app.data.MIGRATION_13_14
+import com.pilllog.app.data.MIGRATION_14_15
 import com.pilllog.app.data.PillDatabase
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -92,6 +93,43 @@ class MigrationTest {
                 assertEquals(true, cursor.moveToFirst())
                 assertEquals("Fictional", cursor.getString(0))
                 assertEquals("", cursor.getString(1))
+            }
+        }
+    }
+
+    @Test fun migrate14To15AddsMedicationDosageAndExpiryAndKeepsScheduleData() {
+        val name = "migration-14-15.db"
+        val scheduled = "11111111-1111-1111-1111-111111111111"
+        val manual = "22222222-2222-2222-2222-222222222222"
+        val schedule = "33333333-3333-3333-3333-333333333333"
+        helper.createDatabase(name, 14).apply {
+            execSQL("""INSERT INTO Medication
+                (id,name,form,color,notes,archived,paused,stockEnabled,stock,threshold,alertMode,repeats,repeatMinutes,iconShape,lastPackageSize,schedulePaused,sortOrder,defaultQuantity,pauseUntilDay,lowStockNotified)
+                VALUES ('$scheduled','Fictional scheduled','TABLET',1,'',0,0,1,125000,NULL,'DEFAULT',NULL,NULL,NULL,NULL,0,NULL,NULL,NULL,0)""")
+            execSQL("""INSERT INTO Medication
+                (id,name,form,color,notes,archived,paused,stockEnabled,stock,threshold,alertMode,repeats,repeatMinutes,iconShape,lastPackageSize,schedulePaused,sortOrder,defaultQuantity,pauseUntilDay,lowStockNotified)
+                VALUES ('$manual','Fictional manual','TABLET',2,'',0,0,0,0,NULL,'DEFAULT',NULL,NULL,NULL,NULL,0,NULL,1000000,NULL,0)""")
+            execSQL("""INSERT INTO Schedule
+                (id,medicationId,name,form,color,dosage,quantity,startDay,endDay,weekdays,minutes,effectiveFrom,effectiveUntil,iconShape,courseDays,intervalDays,quantities)
+                VALUES ('$schedule','$scheduled','Fictional scheduled','TABLET',1,'500 mg',125000,20325,NULL,127,'480',29313001,NULL,NULL,NULL,1,'{}')""")
+            close()
+        }
+        helper.runMigrationsAndValidate(name, 15, true, MIGRATION_14_15).use { db ->
+            db.query("SELECT dosage, expiresOn, scheduleEnabled FROM Medication WHERE id = '$scheduled'").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals("500 mg", cursor.getString(0))
+                assertEquals(true, cursor.isNull(1))
+                assertEquals(1, cursor.getInt(2))
+            }
+            db.query("SELECT dosage, expiresOn, scheduleEnabled FROM Medication WHERE id = '$manual'").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals("", cursor.getString(0))
+                assertEquals(true, cursor.isNull(1))
+                assertEquals(0, cursor.getInt(2))
+            }
+            db.query("SELECT dosage FROM Schedule WHERE id = '$schedule'").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals("500 mg", cursor.getString(0))
             }
         }
     }

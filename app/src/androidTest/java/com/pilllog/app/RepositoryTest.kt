@@ -53,7 +53,8 @@ class RepositoryTest {
         name: String = "Fictional A",
         minutes: List<Int> = listOf(480, 540),
     ): Pair<Medication, Schedule> {
-        val med = Medication(UUID.randomUUID().toString(), name, Form.TABLET, 1, stockEnabled = true)
+        val med = Medication(UUID.randomUUID().toString(), name, Form.TABLET, 1, stockEnabled = true,
+            dosage = "Example only")
         val plan = Schedule("", med.id, med.name, med.form, med.color, "Example only",
             125_000, day.toEpochDay(), null, 127, minutes, 0)
         repo.saveMedication(med, plan, 2_000_000)
@@ -950,6 +951,157 @@ class RepositoryTest {
         val output = ByteArrayOutputStream()
         Backup.write(restored, output, null)
         assertEquals(restored, Backup.decode(output.toByteArray(), null))
+    }
+
+    @Test fun backupFormatVersionFourReadsOlderMedicationsWithoutNewFields() = runBlocking {
+        fun base64(bytes: ByteArray) = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        val id = UUID.randomUUID().toString()
+        val legacyPayload = """{"medications":[{"id":"$id","name":"Fictional legacy","form":"TABLET","color":1,"notes":"","archived":false,"paused":false,"stockEnabled":false,"stock":0,"threshold":null,"alertMode":"DEFAULT","repeats":null,"repeatMinutes":null,"iconShape":null,"lastPackageSize":null,"schedulePaused":false,"sortOrder":null,"defaultQuantity":null,"pauseUntilDay":null}],"schedules":[],"marks":[],"stock":[],"preferences":{"id":0}}""".encodeToByteArray()
+        val hash = base64(java.security.MessageDigest.getInstance("SHA-256").digest(legacyPayload))
+        val legacy = """{"format":"PillLog","version":3,"payload":"${base64(legacyPayload)}","sha256":"$hash"}"""
+        val decoded = Backup.decode(legacy.encodeToByteArray(), null)
+        val legacyMed = decoded.medications.single()
+        assertEquals("", legacyMed.dosage)
+        assertNull(legacyMed.expiresOn)
+        val output = ByteArrayOutputStream()
+        Backup.write(decoded, output, null)
+        assertTrue(output.toString(Charsets.UTF_8.name()).contains("\"version\":4"))
+    }
+
+    @Test fun medicationDosageAndExpiryRoundTripAndRestoreLegacyDosage() = runBlocking {
+        val med = Medication(UUID.randomUUID().toString(), "Fictional dosed", Form.TABLET, 1,
+            notes = "Fictional note", stockEnabled = true, dosage = "500 mg",
+            expiresOn = day.plusDays(30).toEpochDay(), defaultQuantity = 1_000_000)
+        repo.saveMedication(med, null, 2_000_000)
+        val saved = requireNotNull(repo.dao.medication(med.id))
+        assertEquals("500 mg", saved.dosage)
+        assertEquals(day.plusDays(30).toEpochDay(), saved.expiresOn)
+        val snapshot = repo.snapshot()
+        val output = ByteArrayOutputStream()
+        Backup.write(snapshot, output, null)
+        val decoded = Backup.decode(output.toByteArray(), null)
+        assertEquals(snapshot, decoded)
+        assertEquals("500 mg", decoded.medications.single().dosage)
+        assertEquals(med.expiresOn, decoded.medications.single().expiresOn)
+        assertTrue(runCatching {
+            Backup.validate(snapshot.copy(medications = listOf(saved.copy(dosage = "x".repeat(MAX_DOSAGE_LENGTH + 1)))))
+        }.isFailure)
+        assertTrue(runCatching {
+            Backup.validate(snapshot.copy(medications = listOf(saved.copy(expiresOn = Long.MAX_VALUE))))
+        }.isFailure)
+        assertTrue(runCatching {
+            repo.saveMedication(saved.copy(dosage = "x".repeat(MAX_DOSAGE_LENGTH + 1)), null)
+        }.isFailure)
+        // A format 4 backup keeps an explicitly cleared medication dosage even when
+        // older schedule revisions still contain their historical dosage.
+        val (oldMed, oldPlan) = create("Fictional cleared dosage")
+        val oldSnapshot = repo.snapshot()
+        val cleared = oldSnapshot.copy(medications = oldSnapshot.medications.map {
+            if (it.id == oldMed.id) it.copy(dosage = "") else it
+        }, schedules = oldSnapshot.schedules.map {
+            if (it.id == oldPlan.id) it.copy(dosage = "250 mg") else it
+        })
+        val clearedBytes = ByteArrayOutputStream().also { Backup.write(cleared, it, null) }.toByteArray()
+        val decodedCleared = Backup.decode(clearedBytes, null)
+        assertEquals("", decodedCleared.medications.first { it.id == oldMed.id }.dosage)
+        repo.restore(decodedCleared)
+        assertEquals("", requireNotNull(repo.dao.medication(oldMed.id)).dosage)
+        assertEquals("250 mg", requireNotNull(repo.dao.latestSchedule(oldMed.id)).dosage)
+    }
+
+    @Test fun legacyVersionThreeBackupsRecoverMedicationDosageFromLatestSchedule() = runBlocking {
+        val (med, plan) = create("Fictional v3 dosage")
+        val data = repo.snapshot().let { snapshot ->
+            snapshot.copy(
+                medications = snapshot.medications.map { if (it.id == med.id) it.copy(dosage = "", expiresOn = null) else it },
+                schedules = snapshot.schedules.map { if (it.id == plan.id) it.copy(dosage = "250 mg") else it },
+            )
+        }
+        val output = ByteArrayOutputStream().also { Backup.write(data, it, null) }.toByteArray()
+        fun base64(bytes: ByteArray) = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        val envelope = org.json.JSONObject(output.decodeToString())
+        val payload = org.json.JSONObject(android.util.Base64.decode(envelope.getString("payload"), android.util.Base64.NO_WRAP).toString(Charsets.UTF_8))
+        val meds = payload.getJSONArray("medications")
+        for (i in 0 until meds.length()) {
+            meds.getJSONObject(i).remove("dosage")
+            meds.getJSONObject(i).remove("expiresOn")
+        }
+        val legacyPayload = payload.toString().encodeToByteArray()
+        val hash = base64(java.security.MessageDigest.getInstance("SHA-256").digest(legacyPayload))
+        val legacy = """{"format":"PillLog","version":3,"payload":"${base64(legacyPayload)}","sha256":"$hash"}"""
+        val decoded = Backup.decode(legacy.encodeToByteArray(), null)
+        assertEquals("250 mg", decoded.medications.single { it.id == med.id }.dosage)
+        assertNull(decoded.medications.single { it.id == med.id }.expiresOn)
+    }
+
+    @Test fun promotingCabinetItemTransfersFieldsAndIsAtomic() = runBlocking {
+        val expires = day.plusDays(45).toEpochDay()
+        val item = CabinetItem(UUID.randomUUID().toString(), "Fictional cabinet", Form.TABLET, 3, 1_250_000,
+            expires, "Fictional note", now, dosage = "500 mg")
+        repo.saveCabinetItem(item)
+        val medication = Medication(UUID.randomUUID().toString(), item.name, item.form, item.color,
+            notes = item.notes, stockEnabled = true, stock = 0, dosage = item.dosage, expiresOn = item.expiresOn)
+        assertTrue(repo.promoteCabinetItem(item.id, medication, item.quantity))
+        assertNull(repo.dao.cabinetItem(item.id))
+        val promoted = requireNotNull(repo.dao.medication(medication.id))
+        assertEquals("500 mg", promoted.dosage)
+        assertEquals(expires, promoted.expiresOn)
+        assertEquals("Fictional note", promoted.notes)
+        assertEquals(1_250_000L, promoted.stock)
+        assertFalse(repo.promoteCabinetItem(item.id, medication.copy(id = UUID.randomUUID().toString()), item.quantity))
+
+        val existingMedication = Medication(UUID.randomUUID().toString(), "Fictional existing", Form.TABLET, 4)
+        repo.saveMedication(existingMedication, null)
+        val second = item.copy(id = UUID.randomUUID().toString())
+        repo.saveCabinetItem(second)
+        assertFalse(repo.promoteCabinetItem(second.id, medication.copy(id = existingMedication.id), second.quantity))
+        assertEquals("Fictional existing", requireNotNull(repo.dao.medication(existingMedication.id)).name)
+        assertNotNull(repo.dao.cabinetItem(second.id))
+
+        val secondItem = item.copy(id = UUID.randomUUID().toString())
+        repo.saveCabinetItem(secondItem)
+        val invalid = medication.copy(id = UUID.randomUUID().toString(), dosage = "x".repeat(MAX_DOSAGE_LENGTH + 1))
+        assertTrue(runCatching { repo.promoteCabinetItem(secondItem.id, invalid, secondItem.quantity) }.isFailure)
+        assertNotNull(repo.dao.cabinetItem(secondItem.id))
+        assertNull(repo.dao.medication(invalid.id))
+    }
+
+    @Test fun closedScheduleIsHiddenExceptWhilePausedOrArchived() = runBlocking {
+        val (disabled, _) = create("Fictional disabled")
+        repo.saveMedication(disabled, null)
+        val (paused, _) = create("Fictional paused")
+        repo.setSchedulePaused(paused.id, true)
+        assertEquals(listOf(paused.id), repo.schedules.first().map { it.medicationId })
+    }
+
+    @Test fun disabledScheduleStaysOffAfterArchiveAndCanBeReenabledWithSamePlan() = runBlocking {
+        val (med, plan) = create("Fictional disabled archive")
+        repo.saveMedication(med, null)
+        assertNull(repo.dao.currentSchedule(med.id))
+        assertFalse(requireNotNull(repo.dao.medication(med.id)).scheduleEnabled)
+        repo.setSchedulePaused(med.id, true)
+        assertFalse(requireNotNull(repo.dao.medication(med.id)).schedulePaused)
+        repo.setArchived(med.id, true)
+        repo.setArchived(med.id, false)
+        assertNull(repo.dao.currentSchedule(med.id))
+        assertTrue(repo.schedules.first().none { it.medicationId == med.id })
+        repo.saveMedication(requireNotNull(repo.dao.medication(med.id)), plan)
+        assertNotNull(repo.dao.currentSchedule(med.id))
+        assertTrue(requireNotNull(repo.dao.medication(med.id)).scheduleEnabled)
+        // A format 4 snapshot must not combine a disabled flag with an open schedule.
+        val invalid = repo.snapshot().let { snapshot ->
+            snapshot.copy(medications = snapshot.medications.map { if (it.id == med.id) it.copy(scheduleEnabled = false) else it })
+        }
+        assertTrue(runCatching { Backup.validate(invalid) }.isFailure)
+    }
+
+    @Test fun editingDosageKeepsScheduleHistoryAndSyncsCurrentRevision() = runBlocking {
+        val (med, plan) = create("Fictional revision")
+        repo.saveMedication(med.copy(dosage = "500 mg"), plan.copy(dosage = "500 mg"))
+        assertEquals("500 mg", requireNotNull(repo.dao.medication(med.id)).dosage)
+        assertEquals("500 mg", requireNotNull(repo.dao.currentSchedule(med.id)).dosage)
+        val doses = repo.dao.schedules().filter { it.medicationId == med.id }.map { it.dosage }.toSet()
+        assertEquals(setOf("Example only", "500 mg"), doses)
     }
 
     @Test fun appointmentTimestampResolvesDstGapLikeTheScheduler() {

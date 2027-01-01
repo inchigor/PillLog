@@ -327,7 +327,6 @@
         <item quantity="other">%1$s скупа</item>
     </plurals>
     <string name="stock_unit_sachet">%1$s пак.</string>
-    <string name="intake_optional_note">Примечание к приёму (необязательно)</string>
     <string name="course_duration">Продолжительность курса</string>
     <string name="course_open">Без даты окончания</string>
     <string name="course_date">До определённой даты</string>
@@ -600,7 +599,6 @@
     <string name="cabinet_expires_on">Годен до %1$s</string>
     <string name="cabinet_notes">Заметка</string>
     <string name="cabinet_needs_edit">Нужно исправить: сократите слишком длинное поле, чтобы запись поместилась в резервную копию.</string>
-    <string name="cabinet_promote_notes_too_long">Дозировка и заметка вместе длиннее %1$d символов. Сократите их, чтобы добавить запись в лекарства.</string>
     <string name="cabinet_saved">Запись в аптечке сохранена</string>
     <string name="cabinet_deleted">Запись из аптечки удалена</string>
     <string name="cabinet_delete_title">Удалить запись из аптечки?</string>
@@ -608,7 +606,7 @@
     <string name="cabinet_promote">Добавить в лекарства</string>
     <string name="cabinet_promoted">Лекарство добавлено</string>
     <string name="cabinet_promote_title">Добавить в лекарства?</string>
-    <string name="cabinet_promote_body">Создать активное лекарство из «%1$s» и перенести количество в запас. Расписание можно настроить далее.</string>
+    <string name="cabinet_promote_body">Создать активное лекарство из «%1$s», сохранить дозировку и срок годности и перенести количество в запас. Расписание можно настроить далее.</string>
     <string name="cabinet_promote_confirm">Добавить</string>
     <string name="cabinet_expiry_channel">Сроки годности</string>
     <string name="cabinet_expiry_notification_title">Сроки годности</string>
